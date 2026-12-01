@@ -36,10 +36,37 @@ export async function POST(request) {
       exampleVentureName,    // e.g. "PocketVet.zig"
       exampleVentureId,
       exampleStage,          // e.g. "MVP"
+      plainFormat,           // true = plain personal-looking email (no box, no button) so it lands in Gmail Primary
+      subjectOverride,       // optional subject, used as-is
     } = body || {};
 
     if (!email || !ventureName || !newPhaseTitle || !newPhaseMessage) {
       return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
+    }
+
+    // Plain format (used by the short ZigPulse track only): looks like a personal email,
+    // no box, no button, no footer styling, and a plain-text version alongside.
+    if (plainFormat) {
+      const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      const lines = newPhaseMessage.split("\n").map(l => l.trim()).filter(Boolean);
+      const greeting = `Hi${founderName ? ` ${founderName}` : ""},`;
+      const plainHtml = `<div style="font-family: Arial, sans-serif; font-size: 15px; line-height: 1.6; color: #222;">` +
+        `<p>${esc(greeting)}</p>` +
+        lines.map(l => `<p>${esc(l)}</p>`).join("") +
+        `<p>The StartZig team</p></div>`;
+      const plainText = [greeting, ...lines, "The StartZig team"].join("\n\n");
+      const { data: pData, error: pError } = await resend.emails.send({
+        from: "StartZig <hello@startzig.com>",
+        to: [email],
+        subject: subjectOverride || newPhaseTitle.replace(/^[^\w]+/, ""),
+        html: plainHtml,
+        text: plainText,
+      });
+      if (pError) {
+        console.error("Resend phase-transition (plain) email error:", pError);
+        return NextResponse.json({ error: pError }, { status: 400 });
+      }
+      return NextResponse.json({ data: pData });
     }
 
     const baseUrl = getBaseUrl(request);
