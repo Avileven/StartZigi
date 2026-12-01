@@ -254,7 +254,7 @@ export default function ClientLayout({ children }) {
   let landingPageItem = {
     url: "#",
     isExternal: false,
-    title: "Landing Page",
+    title: "Public page",
   };
 
   if (venture) {

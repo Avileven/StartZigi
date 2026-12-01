@@ -71,7 +71,9 @@ import {
   Megaphone,
   CalendarClock,
   Wrench,
-  Loader2
+  Loader2,
+  Activity,
+  ClipboardList
 } from "lucide-react";
 import { format, differenceInDays } from "date-fns";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
@@ -1437,18 +1439,19 @@ if (currentPhaseIndex >= PHASES_ORDER.indexOf('business_plan')) {
     // it directly from createventure, but nothing in the dashboard itself
     // pointed here before).
     if (currentVenture.phase === 'growth') {
+      // [CHANGED] The single "ZigPulse" card is replaced by "My Profile" and "Insights", same as the mobile bar.
       assets.push({
         id: 'growth_development',
-        title: 'ZigPulse',
-        icon: Rocket,
-        // [FLAG — not fully verified] A stale comment elsewhere in this
-        // same function claims createPageUrl strips hyphens (e.g.
-        // 'beta-development' → '/betadevelopment'), but the real folder
-        // this session directly confirmed is hyphenated
-        // (C:\STARTZIG\app\beta-development). Using the hyphenated slug
-        // here to match the real route — verify this resolves correctly,
-        // since createPageUrl's actual implementation wasn't available.
+        title: 'My Profile',
+        icon: Activity,
         page: 'growth-development',
+        highlighted: true
+      });
+      assets.push({
+        id: 'growth_insights',
+        title: 'Insights',
+        icon: ClipboardList,
+        page: 'growth-development/feedback',
         highlighted: true
       });
     }
@@ -1462,7 +1465,7 @@ if (currentPhaseIndex >= PHASES_ORDER.indexOf('business_plan')) {
     // (easy to miss one), Growth's toolbox is filtered down to exactly the
     // confirmed list as a final step.
     if (currentVenture.phase === 'growth') {
-      const growthAllowedIds = ['promotion_center', 'zigforge', 'product_feedback', 'growth_development'];
+      const growthAllowedIds = ['promotion_center', 'zigforge', 'product_feedback', 'growth_development', 'growth_insights'];
       // [FIX] Was inconsistent — promotion_center/zigforge's highlighted
       // conditions never included growth, while product_feedback/
       // growth_development did, so only some cards appeared highlighted
