@@ -181,6 +181,15 @@ export default function ClientLayout({ children }) {
           return;
         }
 
+        // [NEW] Terms of Service come first, on every path. A signed-in user who has not accepted the terms
+        // is sent to the dashboard, where the terms dialog is shown; after accepting, the dashboard sends
+        // a user with no venture on to create one. The terms pages themselves stay readable.
+        const tosOpenPaths = ["/dashboard", "/terms", "/privacypolicy", "/disclaimer"];
+        if (!currentUser.accepted_tos_date && !tosOpenPaths.some((p) => pathname === p || pathname?.startsWith(p + "/"))) {
+          router.replace("/dashboard");
+          return;
+        }
+
         // ✅ NOTE: keep original behavior (ventures owned by created_by)
         // If you later want "co-founder ventures" too, we’ll change this intentionally.
         const ventures = await Venture.filter(
