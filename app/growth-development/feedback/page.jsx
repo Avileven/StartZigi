@@ -80,6 +80,7 @@ export default function GrowthFeedbackSetup() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [currentUser, setCurrentUser] = useState(null);
   const router = useRouter();
   const isMobile = useIsMobile();
 
@@ -116,6 +117,7 @@ export default function GrowthFeedbackSetup() {
     setIsLoading(true);
     try {
       const user = await User.me();
+      setCurrentUser(user);
       const ventures = await Venture.filter({ created_by: user.email }, "-created_date");
       if (ventures.length > 0) {
         const currentVenture = ventures[0];
@@ -216,6 +218,30 @@ export default function GrowthFeedbackSetup() {
         }
       } catch (verifyErr) {
         console.error('[Save verification] could not read back:', verifyErr);
+      }
+      // [NEW] One email the first time the Insights page is finished: the public page is ready, go to the Promotion Center.
+      // A flag in growth_data keeps it from being sent again on later saves. Non-blocking.
+      try {
+        const latest = await Venture.get(venture.id);
+        const alreadySent = (latest.growth_data || {}).insights_email_sent;
+        if (!alreadySent && currentUser && currentUser.email) {
+          await fetch("/api/send-phase-transition", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              email: currentUser.email,
+              founderName: currentUser.username || currentUser.full_name || currentUser.name || "",
+              ventureName: venture.name,
+              newPhaseTitle: "Your public page is ready",
+              plainFormat: true,
+              subjectOverride: "Your public page is ready",
+              newPhaseMessage: `Your public page for ${venture.name} is ready. All that's left is to go to the Promotion Center, name your brief and choose how many people to reach.\n\nYou can follow the results on the Product Feedback page.`,
+            }),
+          });
+          await Venture.update(venture.id, { growth_data: { ...(latest.growth_data || {}), insights_email_sent: true } });
+        }
+      } catch (emailErr) {
+        console.error("Insights-finished email failed (non-critical):", emailErr);
       }
       // The public page is ready: show the animated screen, its button opens /promotion?type=in-app.
       setSaved(true);
