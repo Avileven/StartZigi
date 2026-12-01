@@ -425,7 +425,7 @@ export default function GrowthDevelopment() {
               newPhaseTitle: "Welcome to StartZig",
               plainFormat: true,
               subjectOverride: "Welcome to StartZig",
-              newPhaseMessage: "Your page is ready. Here is what to do next:\n\n1. Open the Promotion Center, name your brief and choose how many people to reach.\n2. Follow the results on the Product Feedback page.\n\nWant more feedback requests? You earn them for free by giving feedback to other founders. You can also upgrade at any time to increase your quota.\n\nOne more thing: if this email landed in Promotions or Spam, drag it to your Primary inbox and click \"Yes\" when Gmail asks to do the same for future messages. Using Apple Mail? Tap hello@startzig.com and choose \"Add to VIP\". That way you won't miss your feedback.",
+              newPhaseMessage: `${targetVenture.name} is now live on StartZig. Your next steps:\n\n1. Open the Promotion Center, name your brief and choose how many people to reach.\n2. Follow the results on the Product Feedback page.\n\nWant more feedback requests? You earn them for free by giving feedback to other founders. You can also upgrade at any time to increase your quota.\n\nOne more thing: if this email landed in Promotions or Spam, drag it to your Primary inbox and click "Yes" when Gmail asks to do the same for future messages. Using Apple Mail? Tap hello@startzig.com and choose "Add to VIP". That way you won't miss your feedback.`,
             }),
           });
         } catch (emailErr) {
