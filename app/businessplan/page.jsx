@@ -618,7 +618,9 @@ fetch('/api/send-phase-transition', {
       ]
     : MOBILE_SECTIONS_BASE;
 
-  if (isMobile) {
+  // [CHANGED] The short-track idea stage (isIdeaPulse) uses this same flow on desktop too, so the content and
+  // structure are identical on every device. The long track keeps its own desktop layout below.
+  if (isMobile || isIdeaPulse) {
     const nextSection = MOBILE_SECTIONS.find(s => !isMobileSectionDone(s));
     const completedCount = MOBILE_SECTIONS.filter(isMobileSectionDone).length;
     const section = MOBILE_SECTIONS.find(s => s.key === expandedField);
@@ -631,7 +633,8 @@ fetch('/api/send-phase-transition', {
 
     if (section) {
       return (
-        <div className="fixed inset-0 bg-white z-50 flex flex-col p-4 overflow-y-auto">
+        <div className="fixed inset-0 bg-white z-50 overflow-y-auto">
+        <div className="max-w-2xl mx-auto min-h-full flex flex-col p-4">
           {isIdeaPulse && (
             <div className="mb-3">
               <p className="font-bold text-lg text-gray-900">{venture?.name || 'Plan'}</p>
@@ -722,11 +725,13 @@ fetch('/api/send-phase-transition', {
             ventureId={venture?.id}
           />
         </div>
+        </div>
       );
     }
 
     return (
       <div className="min-h-screen bg-gray-50 p-4 relative">
+      <div className="max-w-2xl mx-auto">
         {/* [FIX 020826] Removed the duplicate name/phase header and bell —
             this was built before the icon row + notifications page were
             centralized into ClientLayout.jsx; it was a leftover from before
@@ -808,6 +813,7 @@ fetch('/api/send-phase-transition', {
         >
           {isSaving ? (<><Loader2 className="w-4 h-4 mr-2 animate-spin" />Saving...</>) : (<><Save className="w-4 h-4 mr-2" />Save Plan</>)}
         </Button>
+      </div>
       </div>
     );
   }
