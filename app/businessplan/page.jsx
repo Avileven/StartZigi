@@ -618,9 +618,7 @@ fetch('/api/send-phase-transition', {
       ]
     : MOBILE_SECTIONS_BASE;
 
-  // [CHANGED] The short-track idea stage (isIdeaPulse) uses this same flow on desktop too, so the content and
-  // structure are identical on every device. The long track keeps its own desktop layout below.
-  if (isMobile || isIdeaPulse) {
+  if (isMobile) {
     const nextSection = MOBILE_SECTIONS.find(s => !isMobileSectionDone(s));
     const completedCount = MOBILE_SECTIONS.filter(isMobileSectionDone).length;
     const section = MOBILE_SECTIONS.find(s => s.key === expandedField);
@@ -633,8 +631,7 @@ fetch('/api/send-phase-transition', {
 
     if (section) {
       return (
-        <div className="fixed inset-0 bg-white z-50 overflow-y-auto">
-        <div className="max-w-2xl mx-auto min-h-full flex flex-col p-4">
+        <div className="fixed inset-0 bg-white z-50 flex flex-col p-4 overflow-y-auto">
           {isIdeaPulse && (
             <div className="mb-3">
               <p className="font-bold text-lg text-gray-900">{venture?.name || 'Plan'}</p>
@@ -725,13 +722,11 @@ fetch('/api/send-phase-transition', {
             ventureId={venture?.id}
           />
         </div>
-        </div>
       );
     }
 
     return (
       <div className="min-h-screen bg-gray-50 p-4 relative">
-      <div className="max-w-2xl mx-auto">
         {/* [FIX 020826] Removed the duplicate name/phase header and bell —
             this was built before the icon row + notifications page were
             centralized into ClientLayout.jsx; it was a leftover from before
@@ -814,7 +809,6 @@ fetch('/api/send-phase-transition', {
           {isSaving ? (<><Loader2 className="w-4 h-4 mr-2 animate-spin" />Saving...</>) : (<><Save className="w-4 h-4 mr-2" />Save Plan</>)}
         </Button>
       </div>
-      </div>
     );
   }
 
@@ -826,6 +820,13 @@ fetch('/api/send-phase-transition', {
           {/* Header */}
           <div className="flex items-center justify-between mb-4">
             <div>
+              {isIdeaPulse ? (
+                <>
+                  <p className="font-bold text-lg text-gray-900">{venture?.name || 'Plan'}</p>
+                  <p className="text-xs text-gray-400">Idea Analysis</p>
+                </>
+              ) : (
+                <>
               <h1 className="text-3xl font-bold text-gray-900">Plan &amp; Foundation</h1>
               <p className="text-gray-600 mt-1 text-sm max-w-2xl">
                 To sharpen a raw idea into something grounded and concrete, you need to connect it to the entrepreneurial and business environment it actually operates in. This stage isn't asking for deep competitor analysis or precise financial modeling — but it's where you start building the foundations for that, and put your core assumptions to the test.
@@ -833,6 +834,8 @@ fetch('/api/send-phase-transition', {
               <p className="text-gray-600 mt-2 text-sm max-w-2xl">
                 Like any lean business plan, this isn't a document you fill out once and file away — it's a <strong>living document</strong>. In practice, new insights keep surfacing throughout the journey, and you're expected to come back and update the plan as you learn.
               </p>
+                </>
+              )}
             </div>
             <Button variant="outline" onClick={() => router.push(isIdeaPulse ? '/growth-development' : createPageUrl("Dashboard"))}>
               <ArrowLeft className="w-4 h-4 mr-2" />
@@ -840,6 +843,25 @@ fetch('/api/send-phase-transition', {
             </Button>
           </div>
 
+          {isIdeaPulse ? (
+            <div className="mb-6">
+              <div className="mb-4">
+                <h3 className="font-semibold text-lg text-gray-900 text-center">How It Works</h3>
+                <ExplainerRows rows={[
+                  { wide: true, icon: <Pencil className="w-6 h-6 text-indigo-600" />, text: 'To get more information about your idea, we recommend filling in all the fields.' },
+                  { wide: true, icon: <><ModePill>Help me</ModePill><ZigItBadge /></>, text: <>Having trouble phrasing it, or finding the information? Select <b>Help me</b> and click <b>Z</b>.</> },
+                  { wide: true, icon: <><ModePill>Feedback</ModePill><ZigItBadge /></>, text: <>Want feedback on what you wrote? Select <b>Feedback</b> and click <b>Z</b>.</> },
+                ]} />
+              </div>
+              <div className="flex gap-1 mb-2">
+                {MOBILE_SECTIONS.map((sec) => (
+                  <div key={sec.key} className={`flex-1 h-1.5 rounded-full ${isMobileSectionDone(sec) ? 'bg-green-500' : 'bg-gray-200'}`} />
+                ))}
+              </div>
+              <p className="text-xs text-gray-400 text-center">{MOBILE_SECTIONS.filter(isMobileSectionDone).length} of {MOBILE_SECTIONS.length} sections complete</p>
+            </div>
+          ) : (
+            <>
           {/* Overall progress */}
           <Card className="mb-6">
             <CardContent className="pt-4 pb-4">
@@ -853,8 +875,11 @@ fetch('/api/send-phase-transition', {
               <p className="text-xs text-gray-500 mt-2">Each section requires at least 50 characters</p>
             </CardContent>
           </Card>
+            </>
+          )}
 
-          {/* Tabs */}
+          {/* Tabs (long track only) */}
+          {!isIdeaPulse && (
           <div className="flex gap-2 mb-6">
             {tabs.map((tab, idx) => (
               <button
@@ -880,14 +905,15 @@ fetch('/api/send-phase-transition', {
               </button>
             ))}
           </div>
+          )}
 
           {/* Tab 1 - Foundation */}
-          {activeTab === 0 && (
+          {(activeTab === 0 || isIdeaPulse) && (
             <div className={isIdeaPulse ? 'flex flex-col gap-6' : 'space-y-6'}>
               <Card className={`border-indigo-200 ${cardOrder('problem')}`}>
                 <CardHeader className="bg-indigo-50 rounded-t-xl">
                   <div className="flex justify-between items-start">
-                    <div><CardTitle className="text-indigo-800">{planNum.problem}. Problem Statement</CardTitle><CardDescription>What specific problem does your venture solve?</CardDescription></div>
+                    <div><CardTitle className="text-indigo-800">{isIdeaPulse ? 'The Problem' : `${planNum.problem}. Problem Statement`}</CardTitle>{!isIdeaPulse && <CardDescription>What specific problem does your venture solve?</CardDescription>}</div>
                     <div className="flex gap-2">
                       <div className="relative">
                         {showTipsHint && (
@@ -911,7 +937,7 @@ fetch('/api/send-phase-transition', {
                   </div>
                 </CardHeader>
                 <CardContent>
-                  <Textarea value={problem} onChange={(e) => setProblem(e.target.value)} placeholder="Describe the problem..." className="min-h-[100px]" />
+                  <Textarea value={problem} onChange={(e) => setProblem(e.target.value)} placeholder={isIdeaPulse ? "What problem are you solving?" : "Describe the problem..."} className="min-h-[100px]" />
                   <p className="text-xs text-gray-500 mt-1">{problem.trim().length}/50 characters minimum</p>
                 </CardContent>
               </Card>
@@ -919,7 +945,7 @@ fetch('/api/send-phase-transition', {
               <Card className={`border-indigo-200 ${cardOrder('target')}`}>
                 <CardHeader className="bg-indigo-50 rounded-t-xl">
                   <div className="flex justify-between items-start">
-                    <div><CardTitle className="text-indigo-800">{planNum.target}. Target Customers</CardTitle><CardDescription>Who are your ideal customers?</CardDescription></div>
+                    <div><CardTitle className="text-indigo-800">{isIdeaPulse ? 'Target Customers' : `${planNum.target}. Target Customers`}</CardTitle>{!isIdeaPulse && <CardDescription>Who are your ideal customers?</CardDescription>}</div>
                     <div className="flex gap-2">
                       <Button type="button" variant="outline" size="sm" onClick={() => setStaticGuidanceModal({ isOpen: true, sectionId: 'target_customers' })} className="text-green-600 hover:text-green-700 hover:bg-green-50 border-green-200">Tips</Button>
                       <MentorButton onClick={() => openMentorModal('target_customers', 'Target Customers', 'targetCustomers')} />
@@ -927,7 +953,7 @@ fetch('/api/send-phase-transition', {
                   </div>
                 </CardHeader>
                 <CardContent>
-                  <Textarea value={targetCustomers} onChange={(e) => setTargetCustomers(e.target.value)} placeholder="Describe your target customers..." className="min-h-[100px]" />
+                  <Textarea value={targetCustomers} onChange={(e) => setTargetCustomers(e.target.value)} placeholder={isIdeaPulse ? "Who is this for?" : "Describe your target customers..."} className="min-h-[100px]" />
                   <p className="text-xs text-gray-500 mt-1">{targetCustomers.trim().length}/50 characters minimum</p>
                 </CardContent>
               </Card>
@@ -935,7 +961,7 @@ fetch('/api/send-phase-transition', {
               <Card className={`border-indigo-200 ${cardOrder('competition')}`}>
                 <CardHeader className="bg-indigo-50 rounded-t-xl">
                   <div className="flex justify-between items-start">
-                    <div><CardTitle className="text-indigo-800">{planNum.competition}. Competitive Landscape</CardTitle><CardDescription>Who are your main competitors and what's your advantage?</CardDescription></div>
+                    <div><CardTitle className="text-indigo-800">{isIdeaPulse ? 'Competition' : `${planNum.competition}. Competitive Landscape`}</CardTitle>{!isIdeaPulse && <CardDescription>Who are your main competitors and what's your advantage?</CardDescription>}</div>
                     <div className="flex gap-2">
                       <Button type="button" variant="outline" size="sm" onClick={() => setStaticGuidanceModal({ isOpen: true, sectionId: 'competitive_landscape' })} className="text-green-600 hover:text-green-700 hover:bg-green-50 border-green-200">Tips</Button>
                       <MentorButton onClick={() => openMentorModal('competition', 'Competitive Landscape', 'competition')} />
@@ -943,7 +969,7 @@ fetch('/api/send-phase-transition', {
                   </div>
                 </CardHeader>
                 <CardContent>
-                  <Textarea value={competition} onChange={(e) => setCompetition(e.target.value)} placeholder="Describe your competition..." className="min-h-[100px]" />
+                  <Textarea value={competition} onChange={(e) => setCompetition(e.target.value)} placeholder={isIdeaPulse ? "Who else solves this?" : "Describe your competition..."} className="min-h-[100px]" />
                   <p className="text-xs text-gray-500 mt-1">{competition.trim().length}/50 characters minimum</p>
                 </CardContent>
               </Card>
@@ -951,7 +977,7 @@ fetch('/api/send-phase-transition', {
               <Card className={`border-indigo-200 ${cardOrder('market')}`}>
                 <CardHeader className="bg-indigo-50 rounded-t-xl">
                   <div className="flex justify-between items-start">
-                    <div><CardTitle className="text-indigo-800">{planNum.market}. Market Size & Opportunity</CardTitle><CardDescription>What is the size of your target market?</CardDescription></div>
+                    <div><CardTitle className="text-indigo-800">{isIdeaPulse ? 'Market Size' : `${planNum.market}. Market Size & Opportunity`}</CardTitle>{!isIdeaPulse && <CardDescription>What is the size of your target market?</CardDescription>}</div>
                     <div className="flex gap-2">
                       <Button type="button" variant="outline" size="sm" onClick={() => setStaticGuidanceModal({ isOpen: true, sectionId: 'market_size' })} className="text-green-600 hover:text-green-700 hover:bg-green-50 border-green-200">Tips</Button>
                       <MentorButton onClick={() => openMentorModal('market_size', 'Market Size & Opportunity', 'marketSize')} />
@@ -959,7 +985,7 @@ fetch('/api/send-phase-transition', {
                   </div>
                 </CardHeader>
                 <CardContent>
-                  <Textarea value={marketSize} onChange={(e) => setMarketSize(e.target.value)} placeholder="Describe your market..." className="min-h-[100px]" />
+                  <Textarea value={marketSize} onChange={(e) => setMarketSize(e.target.value)} placeholder={isIdeaPulse ? "How big is the opportunity?" : "Describe your market..."} className="min-h-[100px]" />
                   <p className="text-xs text-gray-500 mt-1">{marketSize.trim().length}/50 characters minimum</p>
                 </CardContent>
               </Card>
@@ -967,7 +993,7 @@ fetch('/api/send-phase-transition', {
               <Card className={`border-indigo-200 ${cardOrder('solution')}`}>
                 <CardHeader className="bg-indigo-50 rounded-t-xl">
                   <div className="flex justify-between items-start">
-                    <div><CardTitle className="text-indigo-800">{planNum.solution}. Solution Overview</CardTitle><CardDescription>How does your venture solve this problem?</CardDescription></div>
+                    <div><CardTitle className="text-indigo-800">{isIdeaPulse ? 'Your Solution' : `${planNum.solution}. Solution Overview`}</CardTitle>{!isIdeaPulse && <CardDescription>How does your venture solve this problem?</CardDescription>}</div>
                     <div className="flex gap-2">
                       <Button type="button" variant="outline" size="sm" onClick={() => setStaticGuidanceModal({ isOpen: true, sectionId: 'proposed_solution' })} className="text-green-600 hover:text-green-700 hover:bg-green-50 border-green-200">Tips</Button>
                       <MentorButton onClick={() => openMentorModal('proposed_solution', 'Solution Overview', 'solution')} />
@@ -975,7 +1001,7 @@ fetch('/api/send-phase-transition', {
                   </div>
                 </CardHeader>
                 <CardContent>
-                  <Textarea value={solution} onChange={(e) => setSolution(e.target.value)} placeholder="Describe your solution..." className="min-h-[100px]" />
+                  <Textarea value={solution} onChange={(e) => setSolution(e.target.value)} placeholder={isIdeaPulse ? "How do you solve it?" : "Describe your solution..."} className="min-h-[100px]" />
                   <p className="text-xs text-gray-500 mt-1">{solution.trim().length}/50 characters minimum</p>
                 </CardContent>
               </Card>
@@ -983,7 +1009,7 @@ fetch('/api/send-phase-transition', {
               <Card className={`border-indigo-200 ${cardOrder('product')}`}>
                 <CardHeader className="bg-indigo-50 rounded-t-xl">
                   <div className="flex justify-between items-start">
-                    <div><CardTitle className="text-indigo-800">{planNum.product}. Product/Service Details</CardTitle><CardDescription>Describe your product or service features</CardDescription></div>
+                    <div><CardTitle className="text-indigo-800">{isIdeaPulse ? 'Product Details' : `${planNum.product}. Product/Service Details`}</CardTitle>{!isIdeaPulse && <CardDescription>Describe your product or service features</CardDescription>}</div>
                     <div className="flex gap-2">
                       <Button type="button" variant="outline" size="sm" onClick={() => setStaticGuidanceModal({ isOpen: true, sectionId: 'product_details' })} className="text-green-600 hover:text-green-700 hover:bg-green-50 border-green-200">Tips</Button>
                       <MentorButton onClick={() => openMentorModal('product_details', 'Product/Service Details', 'productDetails')} />
@@ -991,26 +1017,28 @@ fetch('/api/send-phase-transition', {
                   </div>
                 </CardHeader>
                 <CardContent>
-                  <Textarea value={productDetails} onChange={(e) => setProductDetails(e.target.value)} placeholder="Describe your product..." className="min-h-[100px]" />
+                  <Textarea value={productDetails} onChange={(e) => setProductDetails(e.target.value)} placeholder={isIdeaPulse ? "Describe your product." : "Describe your product..."} className="min-h-[100px]" />
                   <p className="text-xs text-gray-500 mt-1">{productDetails.trim().length}/50 characters minimum</p>
                 </CardContent>
               </Card>
 
+              {!isIdeaPulse && (
               <div className="flex justify-end">
                 <Button onClick={() => handleTabChange(1)} className="bg-indigo-600 hover:bg-indigo-700">
                   Next: Venture Plan →
                 </Button>
               </div>
+              )}
             </div>
           )}
 
           {/* Tab 2 - Venture Plan */}
-          {activeTab === 1 && (
-            <div className="space-y-6">
-              <Card className="border-purple-200">
+          {(activeTab === 1 || isIdeaPulse) && (
+            <div className={isIdeaPulse ? 'flex flex-col gap-6' : 'space-y-6'}>
+              <Card className={`border-purple-200 ${isIdeaPulse ? 'order-2' : ''}`}>
                 <CardHeader className="bg-purple-50 rounded-t-xl">
                   <div className="flex justify-between items-start">
-                    <div><CardTitle className="text-purple-800">7. Founding Team</CardTitle><CardDescription>What roles or expertise will this venture need, and where are the gaps today?</CardDescription></div>
+                    <div><CardTitle className="text-purple-800">{isIdeaPulse ? 'Founding Team' : '7. Founding Team'}</CardTitle>{!isIdeaPulse && <CardDescription>What roles or expertise will this venture need, and where are the gaps today?</CardDescription>}</div>
                     <div className="flex gap-2">
                       <Button type="button" variant="outline" size="sm" onClick={() => setStaticGuidanceModal({ isOpen: true, sectionId: 'founding_team' })} className="text-green-600 hover:text-green-700 hover:bg-green-50 border-green-200">Tips</Button>
                       <MentorButton onClick={() => openMentorModal('founding_team', 'Founding Team', 'entrepreneurBackground')} />
@@ -1018,16 +1046,16 @@ fetch('/api/send-phase-transition', {
                   </div>
                 </CardHeader>
                 <CardContent>
-                  <Textarea value={entrepreneurBackground} onChange={(e) => setEntrepreneurBackground(e.target.value)} placeholder="Describe the team and roles this venture will need..." className="min-h-[100px]" />
+                  <Textarea value={entrepreneurBackground} onChange={(e) => setEntrepreneurBackground(e.target.value)} placeholder={isIdeaPulse ? "Why are you the right team?" : "Describe the team and roles this venture will need..."} className="min-h-[100px]" />
                   <p className="text-xs text-gray-500 mt-1">{entrepreneurBackground.trim().length}/50 characters minimum</p>
                 </CardContent>
               </Card>
 
               {/* Revenue Model */}
-              <Card className="border-purple-200">
+              <Card className={`border-purple-200 ${isIdeaPulse ? 'order-3' : ''}`}>
                 <CardHeader className="bg-purple-50 rounded-t-xl">
                   <div className="flex justify-between items-start">
-                    <div><CardTitle className="text-purple-800">8. Revenue Model</CardTitle><CardDescription>How will your venture make money?</CardDescription></div>
+                    <div><CardTitle className="text-purple-800">{isIdeaPulse ? 'Revenue Model' : '8. Revenue Model'}</CardTitle>{!isIdeaPulse && <CardDescription>How will your venture make money?</CardDescription>}</div>
                     <div className="flex gap-2">
                       <Button type="button" variant="outline" size="sm" onClick={() => setStaticGuidanceModal({ isOpen: true, sectionId: 'revenue_model' })} className="text-green-600 hover:text-green-700 hover:bg-green-50 border-green-200">Tips</Button>
                       <MentorButton onClick={() => openMentorModal('revenue_model', 'Revenue Model', 'revenueModel')} />
@@ -1035,16 +1063,16 @@ fetch('/api/send-phase-transition', {
                   </div>
                 </CardHeader>
                 <CardContent>
-                  <Textarea value={revenueModel} onChange={(e) => setRevenueModel(e.target.value)} placeholder="Describe how you'll make money..." className="min-h-[100px]" />
+                  <Textarea value={revenueModel} onChange={(e) => setRevenueModel(e.target.value)} placeholder={isIdeaPulse ? "How will you make money?" : "Describe how you'll make money..."} className="min-h-[100px]" />
                   <p className="text-xs text-gray-500 mt-1">{revenueModel.trim().length}/50 characters minimum</p>
                 </CardContent>
               </Card>
 
               {/* Mission Statement */}
-              <Card className="border-purple-200">
+              <Card className={`border-purple-200 ${isIdeaPulse ? 'order-1' : ''}`}>
                 <CardHeader className="bg-purple-50 rounded-t-xl">
                   <div className="flex justify-between items-start">
-                    <div><CardTitle className="text-purple-800">9. Mission Statement</CardTitle><CardDescription>Now that you've mapped the problem, market, and solution — what's the core purpose behind it?</CardDescription></div>
+                    <div><CardTitle className="text-purple-800">{isIdeaPulse ? 'Mission' : '9. Mission Statement'}</CardTitle>{!isIdeaPulse && <CardDescription>Now that you've mapped the problem, market, and solution — what's the core purpose behind it?</CardDescription>}</div>
                     <div className="flex gap-2">
                       <Button type="button" variant="outline" size="sm" onClick={() => setStaticGuidanceModal({ isOpen: true, sectionId: 'mission_statement' })} className="text-green-600 hover:text-green-700 hover:bg-green-50 border-green-200">Tips</Button>
                       <MentorButton onClick={() => openMentorModal('mission_statement', 'Mission Statement', 'mission')} />
@@ -1052,16 +1080,16 @@ fetch('/api/send-phase-transition', {
                   </div>
                 </CardHeader>
                 <CardContent>
-                  <Textarea value={mission} onChange={(e) => setMission(e.target.value)} placeholder="Describe your company's mission..." className="min-h-[100px]" />
+                  <Textarea value={mission} onChange={(e) => setMission(e.target.value)} placeholder={isIdeaPulse ? "What's your venture's mission?" : "Describe your company's mission..."} className="min-h-[100px]" />
                   <p className="text-xs text-gray-500 mt-1">{mission.trim().length}/50 characters minimum</p>
                 </CardContent>
               </Card>
 
               {/* Funding Requirements */}
-              <Card className="border-purple-200">
+              <Card className={`border-purple-200 ${isIdeaPulse ? 'order-4' : ''}`}>
                 <CardHeader className="bg-purple-50 rounded-t-xl">
                   <div className="flex justify-between items-start">
-                    <div><CardTitle className="text-purple-800">10. Funding Requirements</CardTitle><CardDescription>How much funding do you need and how will you use it?</CardDescription></div>
+                    <div><CardTitle className="text-purple-800">{isIdeaPulse ? 'Funding Requirements' : '10. Funding Requirements'}</CardTitle>{!isIdeaPulse && <CardDescription>How much funding do you need and how will you use it?</CardDescription>}</div>
                     <div className="flex gap-2">
                       <Button type="button" variant="outline" size="sm" onClick={() => setStaticGuidanceModal({ isOpen: true, sectionId: 'funding_requirements' })} className="text-green-600 hover:text-green-700 hover:bg-green-50 border-green-200">Tips</Button>
                       <MentorButton onClick={() => openMentorModal('funding_requirements', 'Funding Requirements', 'fundingRequirements')} />
@@ -1069,12 +1097,13 @@ fetch('/api/send-phase-transition', {
                   </div>
                 </CardHeader>
                 <CardContent>
-                  <Textarea value={fundingRequirements} onChange={(e) => setFundingRequirements(e.target.value)} placeholder="Describe your funding needs..." className="min-h-[100px]" />
+                  <Textarea value={fundingRequirements} onChange={(e) => setFundingRequirements(e.target.value)} placeholder={isIdeaPulse ? "What funding do you need?" : "Describe your funding needs..."} className="min-h-[100px]" />
                   <p className="text-xs text-gray-500 mt-1">{fundingRequirements.trim().length}/50 characters minimum</p>
                 </CardContent>
               </Card>
 
-              {/* Budget */}
+              {/* Budget (long track only) */}
+              {!isIdeaPulse && (
               <Card className="border-purple-200">
                 <CardHeader className="bg-purple-50 rounded-t-xl">
                   <div className="flex justify-between items-start">
@@ -1258,9 +1287,10 @@ fetch('/api/send-phase-transition', {
                   </div>
                 </CardContent>
               </Card>
+              )}
 
-              <div className="flex justify-between items-center">
-                <Button variant="outline" onClick={() => handleTabChange(0)}>← Back</Button>
+              <div className="flex justify-between items-center order-last">
+                {!isIdeaPulse ? <Button variant="outline" onClick={() => handleTabChange(0)}>← Back</Button> : <span />}
 
 
                 {!allComplete && (
