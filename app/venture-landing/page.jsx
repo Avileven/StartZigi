@@ -1608,6 +1608,12 @@ export default function VentureLanding() {
                   <p className="mt-4 text-xs text-[#6b7a77]">{(venture.growth_data.stage || 'product') === 'prototype' ? 'Concept mockup, not the working product' : 'Illustration of the product'}</p>
                 </div>
               )}
+              {/* [NEW] Prototype: the demo / image comes right after the need and the product, before the features. */}
+              {(venture.growth_data.stage || 'product') === 'prototype' && venture.growth_data.uploaded_files && venture.growth_data.uploaded_files.length > 0 && (
+                <div className="mb-10 max-w-3xl mx-auto">
+                  {renderGrowthMedia(venture.growth_data.uploaded_files[0], growthHtmlContents)}
+                </div>
+              )}
               {(venture.growth_data.stage || 'product') === 'prototype' && Array.isArray(venture.growth_data.features) && venture.growth_data.features.some((f) => f && f.name && f.name.trim()) && (
                 <div className="mb-10 max-w-2xl mx-auto">
                   <h2 className="text-2xl font-bold text-[#d97706] text-center mb-4">Key features</h2>
@@ -1662,7 +1668,7 @@ export default function VentureLanding() {
               )}
 
               {/* [FIX] "Demo" heading removed per explicit request. */}
-              {venture.growth_data.uploaded_files && venture.growth_data.uploaded_files.length > 0 && (
+              {venture.growth_data.uploaded_files && ((venture.growth_data.stage || 'product') === 'prototype') === false && venture.growth_data.uploaded_files.length > 0 && (
                 <div className="mb-12 max-w-3xl mx-auto">
                   {renderGrowthMedia(venture.growth_data.uploaded_files[0], growthHtmlContents)}
                 </div>
@@ -1721,7 +1727,7 @@ export default function VentureLanding() {
                       <p className="text-[#6b7a77] text-sm mt-1">Your response helps the founder communicate this product more accurately.</p>
                     </div>
                   ) : (
-                    <form onSubmit={handleGrowthFeedbackSubmit} className="space-y-5">
+                    <form onSubmit={handleGrowthFeedbackSubmit} className="flex flex-col gap-5">
 
                       {/* --- Idea stage questions (Quick track) --- */}
                       {(venture.growth_data.stage || 'product') === 'idea' && (
@@ -1853,7 +1859,7 @@ export default function VentureLanding() {
 
                       {/* --- Business Model (conditional on founder selection) --- */}
                       {venture.growth_data.selected_categories.includes('business_model') && getPricing(venture.growth_data).length > 0 && (
-                        <div className="bg-[#fffdf9] rounded-2xl p-3 md:p-4 shadow-[0_4px_16px_rgba(31,111,92,0.06)]">
+                        <div className="bg-[#fffdf9] rounded-2xl p-3 md:p-4 shadow-[0_4px_16px_rgba(31,111,92,0.06)]" style={(venture.growth_data.stage || 'product') === 'prototype' ? { order: -1 } : undefined}>
                           <div className="flex items-center gap-2 mb-2">
                             <DollarSign className="w-5 h-5 text-[#1f6f5c]" />
                             <p className="text-xs font-bold uppercase tracking-wide text-[#c2561f]">Business Model</p>
@@ -1897,7 +1903,7 @@ export default function VentureLanding() {
 
                       {/* --- Core Features (conditional) — shown together, rated once --- */}
                       {(venture.growth_data.stage || 'product') !== 'idea' && venture.growth_data.core_features && venture.growth_data.core_features.length > 0 && (
-                        <div className="bg-[#fffdf9] rounded-2xl p-3 md:p-4 shadow-[0_4px_16px_rgba(31,111,92,0.06)]">
+                        <div className="bg-[#fffdf9] rounded-2xl p-3 md:p-4 shadow-[0_4px_16px_rgba(31,111,92,0.06)]" style={(venture.growth_data.stage || 'product') === 'prototype' ? { order: -2 } : undefined}>
                           <div className="flex items-center gap-2 mb-2">
                             <Layers className="w-5 h-5 text-[#1f6f5c]" />
                             <p className="text-xs font-bold uppercase tracking-wide text-[#c2561f]">Key features</p>
@@ -1980,7 +1986,7 @@ export default function VentureLanding() {
                       {/* --- Product Definition (conditional) --- */}
 
                       {(venture.growth_data.selected_categories.includes('product_definition') || venture.growth_data.selected_categories.includes('proto_product')) && (
-                        <div className="bg-[#fffdf9] rounded-2xl p-3 md:p-4 shadow-[0_4px_16px_rgba(31,111,92,0.06)]">
+                        <div className="bg-[#fffdf9] rounded-2xl p-3 md:p-4 shadow-[0_4px_16px_rgba(31,111,92,0.06)]" style={(venture.growth_data.stage || 'product') === 'prototype' ? { order: -3 } : undefined}>
                           <div className="flex items-center gap-2 mb-2">
                             <Target className="w-5 h-5 text-[#1f6f5c]" />
                             <p className="text-xs font-bold uppercase tracking-wide text-[#c2561f]">{(venture.growth_data.stage || 'product') === 'prototype' ? 'The Product' : 'Product Definition'}</p>
