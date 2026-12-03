@@ -20,7 +20,7 @@ import {
   Loader2, ExternalLink, Sparkles, MessageSquare, Send,
   DollarSign, Layers, Megaphone, ClipboardList, HelpCircle, Compass, X, Home, Focus,
   Linkedin, Facebook, Twitter, Instagram, Globe,
-  Activity, Bell, UserCircle, Image as ImageIcon,
+  Activity, Bell, UserCircle, Image as ImageIcon, ChevronDown,
 } from "lucide-react";
 import Footer from "@/components/layout/Footer";
 import WelcomeOverlay from "@/components/ventures/WelcomeOverlay";
@@ -581,6 +581,7 @@ export default function VentureLanding() {
   const [showInsightAnimation, setShowInsightAnimation] = useState(false);
   // [NEW — public experiment] simple "feedback received" overlay (no credits, no redirect).
   const [showExperimentThanks, setShowExperimentThanks] = useState(false);
+  const [showHowItWorks, setShowHowItWorks] = useState(false);
   // [NEW — Feedback quality] credits actually earned (shown to the giver) and
   // a one-time "please rephrase" warning flag for nonsense text.
   const [earnedCredits, setEarnedCredits] = useState(null);
@@ -1500,24 +1501,29 @@ export default function VentureLanding() {
                   />
                 </div>
               )}
-              {/* [NEW — public experiment] Fixed "How it works" block, shown above the venture only for the experiment venture. */}
+              {/* [NEW — public experiment] "How It Works": a title with a button, closed by default. */}
               {venture.is_public_experiment && (
-                <div className="mb-8 max-w-2xl mx-auto bg-[#fffdf9] rounded-3xl p-6 md:p-7 shadow-[0_6px_24px_rgba(31,111,92,0.08)]">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#e8743b] mb-4">How it works</p>
-                  <ol className="space-y-3">
-                    {[
-                      ['Generate', 'AI generates initial business ideas based on potential needs and opportunities.'],
-                      ['Explore', 'Entrepreneurs examine the ideas, challenge assumptions, share perspectives and assess their potential.'],
-                      ['Shape', 'Together, we explore which ideas deserve to move forward, what solutions make sense and what business model or direction could work.'],
-                      ['Develop', 'Ideas that show potential are refined and brought back to the community in a more mature form.'],
-                      ['Take it forward', "Entrepreneurs can discover these developed ideas and choose opportunities they'd like to pursue."],
-                    ].map(([t, d], i) => (
-                      <li key={t} className="flex gap-3 items-start">
-                        <span className="flex-none w-7 h-7 rounded-full bg-[#e3f1ec] text-[#1f6f5c] text-sm font-bold flex items-center justify-center">{i + 1}</span>
-                        <p className="text-sm leading-relaxed text-[#1c2b2a]"><span className="font-semibold">{t}.</span> {d}</p>
-                      </li>
-                    ))}
-                  </ol>
+                <div className="mb-8 max-w-2xl mx-auto bg-[#fffdf9] rounded-3xl shadow-[0_6px_24px_rgba(31,111,92,0.08)]">
+                  <button type="button" onClick={() => setShowHowItWorks((v) => !v)} aria-expanded={showHowItWorks} className="w-full flex items-center justify-between gap-3 px-6 py-4 text-left">
+                    <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#e8743b]">How It Works</span>
+                    <ChevronDown className={`w-4 h-4 text-[#e8743b] transition-transform ${showHowItWorks ? 'rotate-180' : ''}`} />
+                  </button>
+                  {showHowItWorks && (
+                    <div className="px-6 pb-6 space-y-4 text-sm leading-relaxed text-[#1c2b2a]">
+                      <p>StartZig explores a new way of discovering and developing business opportunities through AI and collective entrepreneurial thinking.</p>
+                      {[
+                        ['1. Discover Business Opportunities', 'AI-powered algorithms identify potential business opportunities based on emerging needs, problems and market gaps.'],
+                        ['2. Community Evaluation and Shaping', 'These opportunities are presented to the entrepreneurial community for evaluation, refinement and positioning. Entrepreneurs examine their potential, challenge assumptions, share insights and explore possible directions.'],
+                        ['3. From Opportunity to Venture', 'Opportunities that generate interest move into a further research and refinement stage. They are developed into more structured business concepts and presented again to the community as potential ventures to explore and develop.'],
+                        ['4. Open to Everyone', 'The ideas evolve through the contributions of the community. They are not reserved for the person who first generated them. Everyone can explore them, contribute insights and potentially take an opportunity forward.'],
+                      ].map(([t, d]) => (
+                        <div key={t}>
+                          <p className="font-semibold">{t}</p>
+                          <p className="text-[#3a4a48]">{d}</p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
               {/* Header — venture name + social icons together, then
