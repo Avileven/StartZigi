@@ -1611,7 +1611,9 @@ export default function VentureLanding() {
               {/* [NEW] Prototype: the demo / image comes right after the need and the product, before the features. */}
               {(venture.growth_data.stage || 'product') === 'prototype' && venture.growth_data.uploaded_files && venture.growth_data.uploaded_files.length > 0 && (
                 <div className="mb-10 max-w-3xl mx-auto">
-                  {renderGrowthMedia(venture.growth_data.uploaded_files[0], growthHtmlContents)}
+                  {venture.growth_data.uploaded_files[0].type === 'image' ? (
+                    <img src={venture.growth_data.uploaded_files[0].url} alt="" className="w-full max-w-2xl mx-auto block rounded-3xl shadow-[0_6px_24px_rgba(31,111,92,0.12)]" />
+                  ) : renderGrowthMedia(venture.growth_data.uploaded_files[0], growthHtmlContents)}
                 </div>
               )}
               {(venture.growth_data.stage || 'product') === 'prototype' && Array.isArray(venture.growth_data.features) && venture.growth_data.features.some((f) => f && f.name && f.name.trim()) && (
@@ -1670,7 +1672,9 @@ export default function VentureLanding() {
               {/* [FIX] "Demo" heading removed per explicit request. */}
               {venture.growth_data.uploaded_files && ((venture.growth_data.stage || 'product') === 'prototype') === false && venture.growth_data.uploaded_files.length > 0 && (
                 <div className="mb-12 max-w-3xl mx-auto">
-                  {renderGrowthMedia(venture.growth_data.uploaded_files[0], growthHtmlContents)}
+                  {venture.growth_data.uploaded_files[0].type === 'image' ? (
+                    <img src={venture.growth_data.uploaded_files[0].url} alt="" className="w-full max-w-2xl mx-auto block rounded-3xl shadow-[0_6px_24px_rgba(31,111,92,0.12)]" />
+                  ) : renderGrowthMedia(venture.growth_data.uploaded_files[0], growthHtmlContents)}
                 </div>
               )}
 
