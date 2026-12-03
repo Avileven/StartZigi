@@ -579,6 +579,8 @@ export default function VentureLanding() {
   const [mlpFeedbackSubmitted, setMlpFeedbackSubmitted] = useState(false);
   // [ADDED 020826] Insight Credits project, step 2.
   const [showInsightAnimation, setShowInsightAnimation] = useState(false);
+  // [NEW — public experiment] simple "feedback received" overlay (no credits, no redirect).
+  const [showExperimentThanks, setShowExperimentThanks] = useState(false);
   // [NEW — Feedback quality] credits actually earned (shown to the giver) and
   // a one-time "please rephrase" warning flag for nonsense text.
   const [earnedCredits, setEarnedCredits] = useState(null);
@@ -1088,7 +1090,11 @@ export default function VentureLanding() {
         ideaAnswered ? ideaProblemRating : null,
         ideaAnswered ? ideaSolutionRating : null,
       ];
-      const growthQuality = await runFeedbackQualityGate(growthItems, growthRatings);
+      // [NEW — public experiment] No AI check and no credits for the experiment venture.
+      const isExperiment = !!venture.is_public_experiment;
+      const growthQuality = isExperiment
+        ? { needsRewrite: false, dropped: new Set(), credits: null, analysis: { experiment: true } }
+        : await runFeedbackQualityGate(growthItems, growthRatings);
       if (growthQuality.needsRewrite) {
         alert(`This part of your feedback isn't clear: ${growthQuality.fieldNames.join(', ')}. Please rephrase it, or leave it empty, and submit again.`);
         setIsSubmittingGrowthFeedback(false);
@@ -1102,7 +1108,7 @@ export default function VentureLanding() {
         updated_date: now,
         venture_id: venture.id,
         business_model_rating: selected.includes('business_model') ? businessModelRating : null,
-        business_model_note: selected.includes('business_model') && businessModelRating < GROWTH_LOW_SCORE_THRESHOLD ? (gKeep('business_model_note', businessModelNote.trim()) || null) : null,
+        business_model_note: selected.includes('business_model') && (isExperiment || businessModelRating < GROWTH_LOW_SCORE_THRESHOLD) ? (gKeep('business_model_note', businessModelNote.trim()) || null) : null,
         core_features_rating: hasCF ? coreFeaturesRating : null,
         // The explanation (low score only) and the suggested feature share the one stored note, labelled so the analysis can tell them apart.
         core_features_note: hasCF
@@ -1151,6 +1157,10 @@ export default function VentureLanding() {
       });
       if (insertError) throw insertError;
       setGrowthFeedbackSubmitted(true);
+      if (isExperiment) {
+        setShowExperimentThanks(true);
+        setTimeout(() => setShowExperimentThanks(false), 2800);
+      }
 
       // Follower — identical pattern to the MLP handler above.
       // [FIX — Followers] Same skip as the MLP handler: already following
@@ -1488,6 +1498,26 @@ export default function VentureLanding() {
                     isIdeaStage={venture.growth_data?.stage === 'idea'}
                     activeKey="public"
                   />
+                </div>
+              )}
+              {/* [NEW — public experiment] Fixed "How it works" block, shown above the venture only for the experiment venture. */}
+              {venture.is_public_experiment && (
+                <div className="mb-8 max-w-2xl mx-auto bg-[#fffdf9] rounded-3xl p-6 md:p-7 shadow-[0_6px_24px_rgba(31,111,92,0.08)]">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#e8743b] mb-4">How it works</p>
+                  <ol className="space-y-3">
+                    {[
+                      ['Generate', 'AI generates initial business ideas based on potential needs and opportunities.'],
+                      ['Explore', 'Entrepreneurs examine the ideas, challenge assumptions, share perspectives and assess their potential.'],
+                      ['Shape', 'Together, we explore which ideas deserve to move forward, what solutions make sense and what business model or direction could work.'],
+                      ['Develop', 'Ideas that show potential are refined and brought back to the community in a more mature form.'],
+                      ['Take it forward', "Entrepreneurs can discover these developed ideas and choose opportunities they'd like to pursue."],
+                    ].map(([t, d], i) => (
+                      <li key={t} className="flex gap-3 items-start">
+                        <span className="flex-none w-7 h-7 rounded-full bg-[#e3f1ec] text-[#1f6f5c] text-sm font-bold flex items-center justify-center">{i + 1}</span>
+                        <p className="text-sm leading-relaxed text-[#1c2b2a]"><span className="font-semibold">{t}.</span> {d}</p>
+                      </li>
+                    ))}
+                  </ol>
                 </div>
               )}
               {/* Header — venture name + social icons together, then
@@ -1855,9 +1885,9 @@ export default function VentureLanding() {
                                 [&_[role=slider]]:shadow-md"
                             />
                             <div className="text-center text-sm font-semibold" style={{ color: growthScoreColor(businessModelRating) }}>{businessModelRating}</div>
-                            {businessModelRating < GROWTH_LOW_SCORE_THRESHOLD && (
+                            {(venture.is_public_experiment || businessModelRating < GROWTH_LOW_SCORE_THRESHOLD) && (
                               <div className="mt-2">
-                                <Label className="text-xs text-[#6b7a77]">What doesn't feel right about it? (optional)</Label>
+                                <Label className="text-xs text-[#6b7a77]">{venture.is_public_experiment ? 'Any thoughts on the business model? (optional)' : "What doesn't feel right about it? (optional)"}</Label>
                                 <Textarea value={businessModelNote} onChange={(e) => setBusinessModelNote(e.target.value)} className="min-h-[60px] mt-1 text-sm" disabled={isSubmittingGrowthFeedback} />
                               </div>
                             )}
@@ -2286,6 +2316,14 @@ export default function VentureLanding() {
       </div>
       {/* [NEW] ZigPulse public page: site footer, no sidebar. */}
       {venture?.phase === 'growth' && <Footer />}
+      {showExperimentThanks && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 px-4" onClick={() => setShowExperimentThanks(false)}>
+          <div className="bg-[#fffdf9] rounded-3xl px-8 py-7 text-center shadow-[0_12px_40px_rgba(0,0,0,0.18)] animate-in fade-in zoom-in-95">
+            <CheckCircle className="w-14 h-14 text-[#1f6f5c] mx-auto mb-3" />
+            <p className="text-[#c2561f] font-semibold text-lg">Feedback received</p>
+          </div>
+        </div>
+      )}
       {showInsightAnimation && (
         <InsightEarnedAnimation credits={earnedCredits ?? 1} onComplete={() => { window.location.href = '/dashboard'; }} />
       )}
