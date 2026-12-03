@@ -26,7 +26,7 @@ import { Card, CardContent } from '@/components/ui/card.jsx';
 import {
   Lightbulb, Check, Upload, Trash2, Loader2, ArrowRight, ChevronDown, Link as LinkIcon,
   Tag, Compass, Megaphone, FileText, Target, Image as ImageIcon, Share2, Pencil,
-  Linkedin, Facebook, Twitter, Instagram, Globe, Sparkles, DollarSign,
+  Linkedin, Facebook, Twitter, Instagram, Globe, Sparkles, DollarSign, Plus,
 } from 'lucide-react';
 import { Check as FIcCheck, Video as FIcVideo, Clock as FIcClock, ShieldCheck as FIcShieldCheck, FileText as FIcFileText, MessageSquare as FIcMessageSquare, MapPin as FIcMapPin, DollarSign as FIcDollarSign, Zap as FIcZap, Users as FIcUsers, Bell as FIcBell, Heart as FIcHeart, Search as FIcSearch, Calendar as FIcCalendar, Lock as FIcLock, Smartphone as FIcSmartphone } from 'lucide-react';
 import { useRouter } from 'next/navigation';
@@ -126,7 +126,10 @@ export default function GrowthDevelopment() {
   // Which field's Zig it / Tips is open ('need' | 'solution' | null).
   const [zigField, setZigField] = useState(null);
   const [tipsField, setTipsField] = useState(null);
-  const [iconPickerRow, setIconPickerRow] = useState(null);
+  // [NEW] Key features / Business model: one item is edited at a time in a small form; saved items are shown as cards.
+  // { index: number | null (null = new), draft: {...} } or null when no form is open.
+  const [featEdit, setFeatEdit] = useState(null);
+  const [planEdit, setPlanEdit] = useState(null);
 
   const [growthData, setGrowthData] = useState({
     stage: 'product',
@@ -209,16 +212,15 @@ export default function GrowthDevelopment() {
   const withSyncedFeatures = (g) => g.stage === 'prototype'
     ? { ...g, core_features: (g.features || []).filter((f) => f && f.name && f.name.trim()).map((f, i) => ({ id: 'pf_' + i, name: f.name.trim(), description: (f.text || '').trim() })) }
     : g;
-  const setFeature = (i, field, value) => setGrowthData(prev => {
-    const list = Array.from({ length: FEATURE_SLOTS }, (_, k) => ({ icon: 'check', name: '', text: '', ...((prev.features || [])[k] || {}) }));
-    list[i] = { ...list[i], [field]: value };
-    return { ...prev, features: list };
-  });
-  const setPlan = (i, field, value) => setGrowthData(prev => {
-    const list = Array.from({ length: PRICING_SLOTS }, (_, k) => ({ name: '', price: '', currency: '$', period: 'month', text: '', ...((prev.pricing || [])[k] || {}) }));
-    list[i] = { ...list[i], [field]: value };
-    return { ...prev, pricing: list };
-  });
+  // Only filled items are stored (an item without a name is dropped), so the saved format is the same as before.
+  const filledFeatures = () => (growthData.features || []).filter((f) => f && f.name && f.name.trim());
+  const filledPlans = () => (growthData.pricing || []).filter((p) => p && p.name && p.name.trim());
+  const putItem = (key, list, max, index, item) => {
+    const next = [...list];
+    if (index === null) next.push(item); else next[index] = item;
+    setGrowthData(prev => ({ ...prev, [key]: next.slice(0, max) }));
+  };
+  const removeItem = (key, list, index) => setGrowthData(prev => ({ ...prev, [key]: list.filter((_, k) => k !== index) }));
   const handleChange = (field, value) => setGrowthData(prev => ({ ...prev, [field]: value }));
   const handleSocialLinkChange = (platform, value) =>
     setGrowthData(prev => ({ ...prev, social_links: { ...prev.social_links, [platform]: value } }));
@@ -627,71 +629,130 @@ export default function GrowthDevelopment() {
             </>
           )}
 
-          {isPrototype && (
+          {isPrototype && (() => {
+            const list = filledFeatures();
+            const draft = featEdit ? featEdit.draft : null;
+            const DraftIcon = draft ? (FEATURE_ICONS[draft.icon] || FEATURE_ICONS.check) : null;
+            return (
             <FieldCard Icon={Sparkles} title="Key features" description="Define up to 3 of the most important features of your product. They appear on your public page and are included in your feedback questions.">
-              <p className="text-xs text-gray-500 mb-3">Tap the icon next to a feature to choose one.</p>
-              <div className="space-y-4">
-                {Array.from({ length: FEATURE_SLOTS }, (_, i) => {
-                  const f = { icon: 'check', name: '', text: '', ...((growthData.features || [])[i] || {}) };
+              <div className="space-y-3">
+                {list.map((f, i) => {
                   const IconC = FEATURE_ICONS[f.icon] || FEATURE_ICONS.check;
                   return (
-                    <div key={i} className="rounded-xl border border-gray-200 p-3">
-                      <div className="flex items-start gap-3">
-                        <button type="button" aria-label="Choose an icon" onClick={() => setIconPickerRow(iconPickerRow === i ? null : i)}
-                          className="flex-none w-11 h-11 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center">
-                          <IconC className="w-5 h-5" />
+                    <div key={i} className="rounded-xl border border-gray-200 p-3 flex items-start gap-3">
+                      <span className="flex-none w-11 h-11 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center"><IconC className="w-5 h-5" /></span>
+                      <div className="flex-1 min-w-0">
+                        <p className="font-semibold text-gray-900 leading-snug break-words">{f.name}</p>
+                        {f.text && f.text.trim() && <p className="text-sm text-gray-600 mt-0.5 break-words">{f.text}</p>}
+                      </div>
+                      <div className="flex-none flex gap-1">
+                        <Button type="button" variant="ghost" size="icon" aria-label="Edit feature" onClick={() => setFeatEdit({ index: i, draft: { icon: 'check', name: '', text: '', ...f } })}><Pencil className="w-4 h-4 text-gray-600" /></Button>
+                        <Button type="button" variant="ghost" size="icon" aria-label="Delete feature" onClick={() => { removeItem('features', list, i); setFeatEdit(null); }}><Trash2 className="w-4 h-4 text-red-500" /></Button>
+                      </div>
+                    </div>
+                  );
+                })}
+                {list.length === 0 && !featEdit && <p className="text-sm text-gray-500">No features added yet.</p>}
+              </div>
+              {featEdit ? (
+                <div className="mt-3 rounded-xl border-2 border-emerald-200 bg-emerald-50/40 p-3 space-y-3">
+                  <p className="text-sm font-semibold text-gray-900">{featEdit.index === null ? 'New feature' : 'Edit feature'}</p>
+                  <div>
+                    <Label className="text-xs text-gray-700">Icon</Label>
+                    <div className="mt-1 grid grid-cols-8 gap-2">
+                      {Object.entries(FEATURE_ICONS).map(([key, Ic]) => (
+                        <button key={key} type="button" aria-label={key} onClick={() => setFeatEdit({ ...featEdit, draft: { ...draft, icon: key } })}
+                          className={`h-10 rounded-lg border flex items-center justify-center ${draft.icon === key ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-gray-600 border-gray-200'}`}>
+                          <Ic className="w-4 h-4" />
                         </button>
-                        <div className="flex-1 min-w-0 space-y-2">
-                          <Input value={f.name} maxLength={40} onChange={(e) => setFeature(i, 'name', e.target.value)} placeholder={['e.g., Live video with a vet', 'e.g., Open day and night', 'e.g., Licensed vets only'][i]} />
-                          <Input value={f.text} maxLength={120} onChange={(e) => setFeature(i, 'text', e.target.value)} placeholder="One short line about it" />
-                        </div>
-                      </div>
-                      {iconPickerRow === i && (
-                        <>
-                        <p className="mt-3 text-xs font-medium text-gray-700">Choose an icon</p>
-                        <div className="mt-2 grid grid-cols-8 gap-2">
-                          {Object.entries(FEATURE_ICONS).map(([key, Ic]) => (
-                            <button key={key} type="button" aria-label={key} onClick={() => { setFeature(i, 'icon', key); setIconPickerRow(null); }}
-                              className={`h-10 rounded-lg border flex items-center justify-center ${f.icon === key ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-gray-600 border-gray-200'}`}>
-                              <Ic className="w-4 h-4" />
-                            </button>
-                          ))}
-                        </div>
-                        </>
-                      )}
+                      ))}
                     </div>
-                  );
-                })}
-              </div>
-              <p className="text-xs text-gray-500 mt-2">Optional. Leave a row empty to skip it.</p>
+                  </div>
+                  <div>
+                    <Label className="text-xs text-gray-700">Feature name (up to 40 characters)</Label>
+                    <Input className="mt-1" value={draft.name} maxLength={40} onChange={(e) => setFeatEdit({ ...featEdit, draft: { ...draft, name: e.target.value } })} />
+                  </div>
+                  <div>
+                    <Label className="text-xs text-gray-700">One short line about it (up to 120 characters)</Label>
+                    <Input className="mt-1" value={draft.text} maxLength={120} onChange={(e) => setFeatEdit({ ...featEdit, draft: { ...draft, text: e.target.value } })} />
+                  </div>
+                  <div className="flex gap-2">
+                    <Button type="button" disabled={!draft.name.trim()} className="bg-emerald-600 hover:bg-emerald-700" onClick={() => { putItem('features', list, FEATURE_SLOTS, featEdit.index, { icon: draft.icon, name: draft.name.trim(), text: draft.text.trim() }); setFeatEdit(null); }}>Save feature</Button>
+                    <Button type="button" variant="outline" onClick={() => setFeatEdit(null)}>Cancel</Button>
+                  </div>
+                </div>
+              ) : (
+                list.length < FEATURE_SLOTS ? (
+                  <Button type="button" variant="outline" className="mt-3 w-full md:w-auto" onClick={() => setFeatEdit({ index: null, draft: { icon: 'check', name: '', text: '' } })}>
+                    <Plus className="w-4 h-4 mr-2" />Add feature
+                  </Button>
+                ) : <p className="text-xs text-gray-500 mt-3">You have added the maximum of {FEATURE_SLOTS} features.</p>
+              )}
             </FieldCard>
-          )}
+            );
+          })()}
 
-          {(isPrototype || isProduct) && (
-            <FieldCard Icon={DollarSign} title="Business model">
-              <div className="space-y-4">
-                {Array.from({ length: PRICING_SLOTS }, (_, i) => {
-                  const f = { name: '', price: '', currency: '$', period: 'month', text: '', ...((growthData.pricing || [])[i] || {}) };
+          {(isPrototype || isProduct) && (() => {
+            const list = filledPlans();
+            const draft = planEdit ? planEdit.draft : null;
+            return (
+            <FieldCard Icon={DollarSign} title="Business model" description="Add up to 3 pricing plans. They appear on your public page.">
+              <div className="space-y-3">
+                {list.map((p, i) => {
+                  const pr = splitPrice(p);
                   return (
-                    <div key={i} className="rounded-xl border border-gray-200 p-3 space-y-2">
-                      <Input value={f.name} maxLength={40} onChange={(e) => setPlan(i, 'name', e.target.value)} placeholder={['e.g., Free', 'e.g., Pro', 'e.g., Team'][i]} />
-                      <div className="flex gap-2">
-                        <select value={f.currency} onChange={(e) => setPlan(i, 'currency', e.target.value)} className="h-10 rounded-md border border-gray-200 bg-white px-2 text-sm">
-                          {PRICING_CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
-                        </select>
-                        <Input className="min-w-0 flex-1" value={f.price} maxLength={20} onChange={(e) => setPlan(i, 'price', e.target.value)} placeholder="9" />
-                        <select value={f.period} onChange={(e) => setPlan(i, 'period', e.target.value)} className="h-10 rounded-md border border-gray-200 bg-white px-2 text-sm">
-                          {PRICING_PERIODS.map((c) => <option key={c} value={c}>{c}</option>)}
-                        </select>
+                    <div key={i} className="rounded-xl border border-gray-200 p-3 flex items-start gap-3">
+                      <div className="flex-1 min-w-0">
+                        <p className="font-semibold text-gray-900 leading-snug break-words">{p.name}{pr.main ? ' · ' + pr.main + (pr.per ? ' ' + perText(pr.per) : '') : ''}</p>
+                        {p.text && p.text.trim() && <p className="text-sm text-gray-600 mt-0.5 break-words">{p.text}</p>}
                       </div>
-                      <Input value={f.text} maxLength={120} onChange={(e) => setPlan(i, 'text', e.target.value)} placeholder="One short line about it" />
+                      <div className="flex-none flex gap-1">
+                        <Button type="button" variant="ghost" size="icon" aria-label="Edit plan" onClick={() => setPlanEdit({ index: i, draft: { name: '', price: '', currency: '$', period: 'month', text: '', ...p } })}><Pencil className="w-4 h-4 text-gray-600" /></Button>
+                        <Button type="button" variant="ghost" size="icon" aria-label="Delete plan" onClick={() => { removeItem('pricing', list, i); setPlanEdit(null); }}><Trash2 className="w-4 h-4 text-red-500" /></Button>
+                      </div>
                     </div>
                   );
                 })}
+                {list.length === 0 && !planEdit && <p className="text-sm text-gray-500">No plans added yet.</p>}
               </div>
-              <p className="text-xs text-gray-500 mt-2">Optional. Leave a row empty to skip it.</p>
+              {planEdit ? (
+                <div className="mt-3 rounded-xl border-2 border-emerald-200 bg-emerald-50/40 p-3 space-y-3">
+                  <p className="text-sm font-semibold text-gray-900">{planEdit.index === null ? 'New plan' : 'Edit plan'}</p>
+                  <div>
+                    <Label className="text-xs text-gray-700">Plan name, for example Free, Pro or Team (up to 40 characters)</Label>
+                    <Input className="mt-1" value={draft.name} maxLength={40} onChange={(e) => setPlanEdit({ ...planEdit, draft: { ...draft, name: e.target.value } })} />
+                  </div>
+                  <div>
+                    <Label className="text-xs text-gray-700">Price: numbers only. Enter 0 for a free plan.</Label>
+                    <div className="mt-1 flex gap-2">
+                      <select aria-label="Currency" value={draft.currency} onChange={(e) => setPlanEdit({ ...planEdit, draft: { ...draft, currency: e.target.value } })} className="h-10 rounded-md border border-gray-200 bg-white px-2 text-sm">
+                        {PRICING_CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                      </select>
+                      <Input className="min-w-0 flex-1" inputMode="decimal" value={draft.price} maxLength={20} onChange={(e) => setPlanEdit({ ...planEdit, draft: { ...draft, price: e.target.value.replace(/[^0-9.,]/g, '') } })} placeholder="9" />
+                      <select aria-label="Period" value={draft.period} onChange={(e) => setPlanEdit({ ...planEdit, draft: { ...draft, period: e.target.value } })} className="h-10 rounded-md border border-gray-200 bg-white px-2 text-sm">
+                        {PRICING_PERIODS.map((c) => <option key={c} value={c}>{c}</option>)}
+                      </select>
+                    </div>
+                  </div>
+                  <div>
+                    <Label className="text-xs text-gray-700">What the plan includes (up to 120 characters)</Label>
+                    <Input className="mt-1" value={draft.text} maxLength={120} onChange={(e) => setPlanEdit({ ...planEdit, draft: { ...draft, text: e.target.value } })} />
+                  </div>
+                  <div className="flex gap-2">
+                    <Button type="button" disabled={!draft.name.trim()} className="bg-emerald-600 hover:bg-emerald-700" onClick={() => { putItem('pricing', list, PRICING_SLOTS, planEdit.index, { name: draft.name.trim(), price: draft.price.trim(), currency: draft.currency, period: draft.period, text: draft.text.trim() }); setPlanEdit(null); }}>Save plan</Button>
+                    <Button type="button" variant="outline" onClick={() => setPlanEdit(null)}>Cancel</Button>
+                  </div>
+                </div>
+              ) : (
+                list.length < PRICING_SLOTS ? (
+                  <Button type="button" variant="outline" className="mt-3 w-full md:w-auto" onClick={() => setPlanEdit({ index: null, draft: { name: '', price: '', currency: '$', period: 'month', text: '' } })}>
+                    <Plus className="w-4 h-4 mr-2" />Add plan
+                  </Button>
+                ) : <p className="text-xs text-gray-500 mt-3">You have added the maximum of {PRICING_SLOTS} plans.</p>
+              )}
             </FieldCard>
-          )}
+            );
+          })()}
 
           {isProduct && (
             <FieldCard Icon={LinkIcon} title="Product Link" description="Link to your product">
