@@ -554,6 +554,11 @@ export default function VentureLanding() {
   const [ideaPay, setIdeaPay] = useState(null); // 'yes' | 'maybe' | 'no'
   const [missingField, setMissingField] = useState(null); // 'proto_note' | 'final' — highlights the required field the reviewer skipped
   const [ideaPayAmount, setIdeaPayAmount] = useState('');
+  // [NEW — opportunity pages] interest / potential / change questions (Idea stage, opportunity ventures only).
+  const [interestRating, setInterestRating] = useState(5);
+  const [interestNote, setInterestNote] = useState('');
+  const [potentialRating, setPotentialRating] = useState(5);
+  const [changeNote, setChangeNote] = useState('');
 
   const [mlpFeedbackText, setMlpFeedbackText] = useState("");
   const [featuresRating, setFeaturesRating] = useState(5);
@@ -1021,11 +1026,11 @@ export default function VentureLanding() {
     }
     // [NEW — ZigPulse Idea] Examples are required when the reviewer knows of similar solutions.
     // Innovation is always asked at the Idea stage, with examples when similar solutions are known.
-    if (isIdeaStage && !ideaAwareness) {
+    if (isIdeaStage && !venture.is_public_experiment && !ideaAwareness) {
       alert("Please answer whether you think this idea is innovative.");
       return;
     }
-    if (isIdeaStage && ideaAwareness !== 'none' && !ideaAwareWhich.trim()) {
+    if (isIdeaStage && !venture.is_public_experiment && ideaAwareness !== 'none' && !ideaAwareWhich.trim()) {
       alert("Please give examples of the similar solutions you know.");
       return;
     }
@@ -1139,7 +1144,12 @@ export default function VentureLanding() {
         // and `idea_answers jsonb`. Only written for Idea / Prototype, so Product
         // submissions keep working even before the columns exist.
         ...(!isProductStage ? { stage } : {}),
-        ...(isIdeaStage ? { idea_answers: {
+        ...(isIdeaStage ? { idea_answers: isExperiment ? {
+          interest_rating: interestRating,
+          interest_note: interestNote.trim() || null,
+          potential_rating: potentialRating,
+          change_note: changeNote.trim() || null,
+        } : {
           problem_rating: ideaProblemRating,
           problem_note: ideaProblemLow ? (gKeep('idea_problem_note', ideaProblemNote.trim()) || null) : null,
           solution_rating: ideaSolutionRating,
@@ -1592,13 +1602,13 @@ export default function VentureLanding() {
                 <div className="mb-8 max-w-2xl mx-auto flex flex-col gap-4">
                   {venture.growth_data.need && (
                     <div className="bg-[#fffdf9] rounded-3xl p-6 md:p-7 shadow-[0_6px_24px_rgba(31,111,92,0.08)]">
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#e8743b] mb-2">The need</p>
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#e8743b] mb-2">{venture.is_public_experiment ? 'The Need' : 'The need'}</p>
                       <p className="text-base leading-relaxed text-[#1c2b2a] whitespace-pre-line">{venture.growth_data.need}</p>
                     </div>
                   )}
                   {venture.growth_data.solution && (
                     <div className="bg-[#1f6f5c] rounded-3xl p-6 md:p-7 shadow-[0_6px_24px_rgba(31,111,92,0.18)]">
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#bfe6d9] mb-2">{(venture.growth_data.stage || 'product') === 'prototype' ? 'The product' : 'The solution'}</p>
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#bfe6d9] mb-2">{venture.is_public_experiment ? 'The Opportunity' : ((venture.growth_data.stage || 'product') === 'prototype' ? 'The product' : 'The solution')}</p>
                       <p className="text-base leading-relaxed text-white whitespace-pre-line">{venture.growth_data.solution}</p>
                     </div>
                   )}
@@ -1622,7 +1632,7 @@ export default function VentureLanding() {
                 </div>
               )}
               {/* [NEW] Prototype: the demo / image comes right after the need and the product, before the features. */}
-              {(venture.growth_data.stage || 'product') === 'prototype' && venture.growth_data.uploaded_files && venture.growth_data.uploaded_files.length > 0 && (
+              {((venture.growth_data.stage || 'product') === 'prototype' || ((venture.growth_data.stage || 'product') === 'idea' && venture.is_public_experiment)) && venture.growth_data.uploaded_files && venture.growth_data.uploaded_files.length > 0 && (
                 <div className="mb-10 max-w-3xl mx-auto">
                   {venture.growth_data.uploaded_files[0].type === 'image' ? (
                     <img src={venture.growth_data.uploaded_files[0].url} alt="" className="w-full max-w-2xl mx-auto block rounded-3xl shadow-[0_6px_24px_rgba(31,111,92,0.12)]" />
@@ -1683,7 +1693,7 @@ export default function VentureLanding() {
               )}
 
               {/* [FIX] "Demo" heading removed per explicit request. */}
-              {venture.growth_data.uploaded_files && ((venture.growth_data.stage || 'product') === 'prototype') === false && venture.growth_data.uploaded_files.length > 0 && (
+              {venture.growth_data.uploaded_files && (((venture.growth_data.stage || 'product') === 'prototype' || ((venture.growth_data.stage || 'product') === 'idea' && venture.is_public_experiment)) === false) && venture.growth_data.uploaded_files.length > 0 && (
                 <div className="mb-12 max-w-3xl mx-auto">
                   {venture.growth_data.uploaded_files[0].type === 'image' ? (
                     <img src={venture.growth_data.uploaded_files[0].url} alt="" className="w-full max-w-2xl mx-auto block rounded-3xl shadow-[0_6px_24px_rgba(31,111,92,0.12)]" />
@@ -1746,8 +1756,60 @@ export default function VentureLanding() {
                   ) : (
                     <form onSubmit={handleGrowthFeedbackSubmit} className="flex flex-col gap-5">
 
+                      {/* --- [NEW] Opportunity pages (Idea stage): interest, potential, what to change --- */}
+                      {(venture.growth_data.stage || 'product') === 'idea' && venture.is_public_experiment && (
+                        <>
+                          <div className="bg-[#fffdf9] rounded-2xl p-3 md:p-4 shadow-[0_4px_16px_rgba(31,111,92,0.06)]">
+                            <div className="flex items-center gap-2 mb-2">
+                              <Lightbulb className="w-5 h-5 text-[#1f6f5c]" />
+                              <p className="text-xs font-bold uppercase tracking-wide text-[#c2561f]">Interest</p>
+                            </div>
+                            <Label className="text-sm leading-snug [text-wrap:balance]">How interesting do you find this business opportunity? (1-10)</Label>
+                            <Slider style={{ '--sc': growthScoreColor(interestRating) }} value={[interestRating]} onValueChange={(value) => setInterestRating(value[0])} max={10} min={1} step={1} disabled={isSubmittingGrowthFeedback}
+                              className="mt-1 mb-0
+                                  [&>span]:h-2 [&>span]:bg-[#e6ddcc] [&>span]:rounded-full
+                                  [&>span>span]:bg-[var(--sc)] [&>span>span]:rounded-full
+                                  [&_[role=slider]]:h-5 [&_[role=slider]]:w-5
+                                  [&_[role=slider]]:bg-[#fffdf9] [&_[role=slider]]:border-2 [&_[role=slider]]:border-[var(--sc)]
+                                  [&_[role=slider]]:shadow-md" />
+                            <div className="flex justify-between text-xs text-[#8a9794] mb-0"><span>Not interesting</span><span>Very interesting</span></div>
+                            <div className="text-center text-sm font-semibold" style={{ color: growthScoreColor(interestRating) }}>{interestRating}</div>
+                            <div className="mt-2">
+                              <Label className="text-xs text-[#6b7a77]">What is the main reason for your rating? (optional)</Label>
+                              <Textarea value={interestNote} onChange={(e) => setInterestNote(e.target.value)} className="min-h-[60px] mt-1 text-sm" disabled={isSubmittingGrowthFeedback} />
+                            </div>
+                          </div>
+
+                          <div className="bg-[#fffdf9] rounded-2xl p-3 md:p-4 shadow-[0_4px_16px_rgba(31,111,92,0.06)]">
+                            <div className="flex items-center gap-2 mb-2">
+                              <Target className="w-5 h-5 text-[#1f6f5c]" />
+                              <p className="text-xs font-bold uppercase tracking-wide text-[#c2561f]">Business potential</p>
+                            </div>
+                            <Label className="text-sm leading-snug [text-wrap:balance]">Do you think this opportunity has business potential? (1-10)</Label>
+                            <Slider style={{ '--sc': growthScoreColor(potentialRating) }} value={[potentialRating]} onValueChange={(value) => setPotentialRating(value[0])} max={10} min={1} step={1} disabled={isSubmittingGrowthFeedback}
+                              className="mt-1 mb-0
+                                  [&>span]:h-2 [&>span]:bg-[#e6ddcc] [&>span]:rounded-full
+                                  [&>span>span]:bg-[var(--sc)] [&>span>span]:rounded-full
+                                  [&_[role=slider]]:h-5 [&_[role=slider]]:w-5
+                                  [&_[role=slider]]:bg-[#fffdf9] [&_[role=slider]]:border-2 [&_[role=slider]]:border-[var(--sc)]
+                                  [&_[role=slider]]:shadow-md" />
+                            <div className="flex justify-between text-xs text-[#8a9794] mb-0"><span>Very low</span><span>Very high</span></div>
+                            <div className="text-center text-sm font-semibold" style={{ color: growthScoreColor(potentialRating) }}>{potentialRating}</div>
+                          </div>
+
+                          <div className="bg-[#fffdf9] rounded-2xl p-3 md:p-4 shadow-[0_4px_16px_rgba(31,111,92,0.06)]">
+                            <div className="flex items-center gap-2 mb-2">
+                              <Sparkles className="w-5 h-5 text-[#1f6f5c]" />
+                              <p className="text-xs font-bold uppercase tracking-wide text-[#c2561f]">Making it better</p>
+                            </div>
+                            <Label className="text-sm leading-snug [text-wrap:balance]">What would you change or explore to make this opportunity more promising? (optional)</Label>
+                            <Textarea value={changeNote} onChange={(e) => setChangeNote(e.target.value)} className="min-h-[80px] mt-2 text-sm" disabled={isSubmittingGrowthFeedback} />
+                          </div>
+                        </>
+                      )}
+
                       {/* --- Idea stage questions (Quick track) --- */}
-                      {(venture.growth_data.stage || 'product') === 'idea' && (
+                      {(venture.growth_data.stage || 'product') === 'idea' && !venture.is_public_experiment && (
                         <>
                           <div className="bg-[#fffdf9] rounded-2xl p-3 md:p-4 shadow-[0_4px_16px_rgba(31,111,92,0.06)]">
                             <div className="flex items-center gap-2 mb-2">
