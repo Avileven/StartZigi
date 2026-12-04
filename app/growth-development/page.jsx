@@ -833,7 +833,7 @@ export default function GrowthDevelopment() {
           {(() => {
             const ef = (growthData.extra_fields || [])[0];
             return (
-              <FieldCard Icon={Plus} title="Your own field" description="Add one more section to your public page. Choose its title and write its content. It appears right after the product.">
+              <FieldCard Icon={Plus} title="Your own field (optional)" description="Use it only if something important doesn't fit the fields above. Keep it short, so it stays easy to read. It appears on your page right after the product.">
                 {ef ? (
                   <div className="space-y-3">
                     <div>
@@ -853,7 +853,7 @@ export default function GrowthDevelopment() {
                   </div>
                 ) : (
                   <Button type="button" variant="outline" className="w-full md:w-auto" onClick={() => setGrowthData(prev => ({ ...prev, extra_fields: [{ title: '', text: '' }] }))}>
-                    <Plus className="w-4 h-4 mr-2" />Add field
+                    <Plus className="w-4 h-4 mr-2" />Add field (optional)
                   </Button>
                 )}
               </FieldCard>
