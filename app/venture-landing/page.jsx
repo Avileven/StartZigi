@@ -1604,6 +1604,13 @@ export default function VentureLanding() {
                   )}
                 </div>
               )}
+              {/* [NEW] The founder's own field, right after the product. */}
+              {Array.isArray(venture.growth_data.extra_fields) && venture.growth_data.extra_fields[0] && venture.growth_data.extra_fields[0].title && venture.growth_data.extra_fields[0].title.trim() && venture.growth_data.extra_fields[0].text && venture.growth_data.extra_fields[0].text.trim() && (
+                <div className="mb-8 max-w-2xl mx-auto bg-[#fffdf9] rounded-3xl p-6 md:p-7 shadow-[0_6px_24px_rgba(31,111,92,0.08)]">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#e8743b] mb-2 break-words">{venture.growth_data.extra_fields[0].title}</p>
+                  <p className="text-base leading-relaxed text-[#1c2b2a] whitespace-pre-line break-words">{venture.growth_data.extra_fields[0].text}</p>
+                </div>
+              )}
               {venture.growth_data.mockup && (
                 ((venture.growth_data.stage || 'product') === 'prototype')
                 || ((venture.growth_data.stage || 'product') === 'product' && !(venture.growth_data.uploaded_files || []).length)

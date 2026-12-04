@@ -146,6 +146,7 @@ export default function GrowthDevelopment() {
     selected_categories: [],
     core_features: [],
     pricing: [],
+    extra_fields: [], // [NEW] the founder's own field(s): [{ title, text }], shown on the public page after the product
     features: [], // [NEW] prototype stage: [{ icon, name, text }] shown as cards on the public page
     mockup: null, // [NEW] prototype stage: one phone screen made in ZigForge
     image_url: '', // [NEW] idea-stage image made in ZigForge (kept here so saving the profile never wipes it)
@@ -181,7 +182,7 @@ export default function GrowthDevelopment() {
         setVenture(currentVenture);
         const loaded = normalizeGrowthData(currentVenture);
         const gdForExtras = currentVenture.growth_data || {};
-        setGrowthData(prev => ({ ...prev, ...loaded, image_url: gdForExtras.image_url || '', mockup: gdForExtras.mockup || null, features: Array.isArray(gdForExtras.features) ? gdForExtras.features.slice(0, FEATURE_SLOTS) : [], pricing: Array.isArray(gdForExtras.pricing) ? gdForExtras.pricing.slice(0, PRICING_SLOTS) : legacyPricing(gdForExtras.business_model_data) }));
+        setGrowthData(prev => ({ ...prev, ...loaded, image_url: gdForExtras.image_url || '', mockup: gdForExtras.mockup || null, features: Array.isArray(gdForExtras.features) ? gdForExtras.features.slice(0, FEATURE_SLOTS) : [], pricing: Array.isArray(gdForExtras.pricing) ? gdForExtras.pricing.slice(0, PRICING_SLOTS) : legacyPricing(gdForExtras.business_model_data), extra_fields: Array.isArray(gdForExtras.extra_fields) ? gdForExtras.extra_fields.slice(0, 1) : [] }));
         // Already set up before: go straight to the builder for its stage.
         const gdRaw = currentVenture.growth_data || {};
         if (['idea', 'prototype', 'product'].includes(gdRaw.stage) || (gdRaw.selected_categories || []).length > 0) {
@@ -221,6 +222,8 @@ export default function GrowthDevelopment() {
     setGrowthData(prev => ({ ...prev, [key]: next.slice(0, max) }));
   };
   const removeItem = (key, list, index) => setGrowthData(prev => ({ ...prev, [key]: list.filter((_, k) => k !== index) }));
+  const EXTRA_MAX = 1;
+  const setExtra = (field, value) => setGrowthData(prev => { const cur = (prev.extra_fields || [])[0] || { title: '', text: '' }; return { ...prev, extra_fields: [{ ...cur, [field]: value }] }; });
   const handleChange = (field, value) => setGrowthData(prev => ({ ...prev, [field]: value }));
   const handleSocialLinkChange = (platform, value) =>
     setGrowthData(prev => ({ ...prev, social_links: { ...prev.social_links, [platform]: value } }));
@@ -825,6 +828,37 @@ export default function GrowthDevelopment() {
               </MobileFieldWrapper>
             </FieldCard>
           )}
+
+          {/* [NEW] The founder's own field: a title of their choice and its content. Last of the fields. */}
+          {(() => {
+            const ef = (growthData.extra_fields || [])[0];
+            return (
+              <FieldCard Icon={Plus} title="Your own field" description="Add one more section to your public page. Choose its title and write its content. It appears right after the product.">
+                {ef ? (
+                  <div className="space-y-3">
+                    <div>
+                      <Label className="text-xs text-gray-700">Field title (up to 60 characters)</Label>
+                      <Input className="mt-1" value={ef.title} maxLength={60} onChange={(e) => setExtra('title', e.target.value)} placeholder="e.g., Who it is for" />
+                    </div>
+                    <div>
+                      <Label className="text-xs text-gray-700">Content</Label>
+                      <MobileFieldWrapper label={ef.title || 'Your own field'} summary={ef.text} isMobile={isMobile} value={ef.text} onChange={(e) => setExtra('text', e.target.value)} placeholder="Write the content of this field">
+                        <Textarea className="mt-1 h-28" value={ef.text} maxLength={1000} onChange={(e) => setExtra('text', e.target.value)} placeholder="Write the content of this field" />
+                      </MobileFieldWrapper>
+                    </div>
+                    <p className="text-xs text-gray-500">The field appears on your page once it has both a title and content.</p>
+                    <Button type="button" variant="outline" onClick={() => setGrowthData(prev => ({ ...prev, extra_fields: [] }))}>
+                      <Trash2 className="w-4 h-4 mr-2 text-red-500" />Remove this field
+                    </Button>
+                  </div>
+                ) : (
+                  <Button type="button" variant="outline" className="w-full md:w-auto" onClick={() => setGrowthData(prev => ({ ...prev, extra_fields: [{ title: '', text: '' }] }))}>
+                    <Plus className="w-4 h-4 mr-2" />Add field
+                  </Button>
+                )}
+              </FieldCard>
+            );
+          })()}
 
           {profileMissing.length > 0 && (
             <div className="max-w-md mx-auto rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm">
