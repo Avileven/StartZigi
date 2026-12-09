@@ -2,30 +2,39 @@
 // FILE DESTINATION: app/arena/page.jsx  (NEW file — nothing existing is touched; replaces the earlier version)
 //
 // Opportunities Arena — screen built from the approved mockup (Main.dc.html, 8 Dec 2026),
-// with ONE addition requested on 9 Dec: a column on the right reserved for more information.
+// with a column on the right reserved for more information.
 //
-//   Tab 1 "Bank"        — the 30 ideas, read from the NEW table opp_ideas (run arena_setup.sql first).
-//   Tab 2 "[second tab]" — DealSense in two versions (idea version, in-depth version). Name of the tab not decided.
-//                          Each row shows an AI score and a Community score on the right (no values yet: "—").
-//                          Idea version: only the four interest levels. In-depth version: feedback questions shown only
-//                          so the design can be judged — nothing is saved.
-//   Interest click       — signed-in person: saved to opp_interest (counters update by trigger).
-//                          signed-out visitor: the click is shown on screen only; nothing is saved yet
+//   Tab 1 "Incubator"   — the 30 ideas, read from the NEW table opp_ideas (run arena_setup.sql first).
+//   Tab 2 "Accelerator" — DealSense (in-depth version) with an AI score and a Community score on the right
+//                         (no values yet: "—"). An idea that moved on to this tab is not in tab 1.
+//                         Its feedback questions are shown only so the design can be judged — nothing is saved.
+//   Closed row           — small picture, title, grey line "source · field · Since date". All rows closed on entry.
+//   Interest click       — anyone can click. Signed-in person: saved to opp_interest (counters update by trigger).
+//                          Signed-out visitor: shown on screen only; nothing is saved yet
 //                          (counting clicks without an account needs a separate DB piece — not built).
+//   Life in the page     — smooth open/close, hover lift, a burst animation after a click, the card moves on to the
+//                          next idea by itself, and rows you already rated carry a small marker.
 //   No links to this page from anywhere: open it by typing /arena.
 //   Sits inside the normal app layout because /arena is not in LayoutWrapper's marketingPages — not edited.
 // ============================================================
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import {
+  Wrench, PawPrint, Shield, Pencil, Utensils, Heart, Film, Plane, ShoppingBag, GraduationCap,
+  Repeat, Briefcase, Factory, Users, Sparkles, Dumbbell, Landmark, Rocket, Gamepad2, Activity, Target,
+} from "lucide-react";
 import { supabase } from "@/lib/supabase";
 
-// Interest levels — as in the mockup.
+const TAB_1 = "Incubator";
+const TAB_2 = "Accelerator";
+
+// Interest levels — as in the mockup. Dot colours come from the mockup's palette.
 const LEVELS = [
-  { key: 1, label: "Pointless" },
-  { key: 2, label: "Maybe" },
-  { key: 3, label: "Interesting" },
-  { key: 4, label: "Amazing" },
+  { key: 1, label: "Pointless", dot: "#8A8F86" },
+  { key: 2, label: "Maybe", dot: "#D9A441" },
+  { key: 3, label: "Interesting", dot: "#5FA98A" },
+  { key: 4, label: "Amazing", dot: "#1F7059" },
 ];
 
 // Filter menu — as in the mockup.
@@ -36,26 +45,34 @@ const FILTERS = [
   { k: "proto", label: "Members' prototypes" },
 ];
 
-// Tab 2 content: DealSense (idea version: Dealsense.docx; in-depth version: concept image of 5 Dec 2026).
-const DEALSENSE_ROWS = [
-  {
-    id: "deal-idea",
-    kind: "ai",
-    title: "DealSense · Idea version",
-    tag: "AI",
-    scores: { ai: null, community: null },
-    rateable: true, // idea stage: one of four levels, no feedback questions
-    need:
-      "Small businesses often lose sales proposals without knowing why. Existing tools offer partial insights, but lack a simple, affordable way to understand why clients reject proposals and how to improve future sales.",
-    oppLabel: "THE OPPORTUNITY – DealSense",
-    opp:
-      "DealSense is a proposed AI-powered solution that helps small service businesses understand why they win or lose proposals. By collecting client feedback and identifying patterns across deals, it aims to reveal what could be improved in pricing, proposals and the sales process.\n\nThe goal is to turn lost opportunities into useful insights that help businesses win more customers.",
-  },
+// Small picture on every row: an icon per field, on a tile in the mockup's colours.
+// FIELD names are working labels (to be confirmed).
+const FIELD_ICON = {
+  "Home & repair": Wrench, "Pets": PawPrint, "Security": Shield, "Creators & writing": Pencil,
+  "Food & drink": Utensils, "Teens & wellbeing": Heart, "Media & creators": Film, "Travel": Plane,
+  "Shopping": ShoppingBag, "Education": GraduationCap, "Sharing economy": Repeat,
+  "Business services": Briefcase, "Manufacturing": Factory, "Family & care": Users,
+  "Lifestyle & interests": Sparkles, "Sports & fitness": Dumbbell, "Health & fitness": Activity,
+  "Finance": Landmark, "Careers": Briefcase, "Startups & work": Rocket, "Games": Gamepad2,
+  "Sales & CRM": Target,
+};
+const TILES = [
+  "bg-[#E3F0EA] text-[#1F7059]",
+  "bg-[#FCE9D8] text-[#9A4309]",
+  "bg-[#F6E7BF] text-[#8A5A00]",
+  "bg-[#E1E5E2] text-[#44514B]",
+];
+const FIELD_ORDER = Object.keys(FIELD_ICON);
+const tileOf = (field) => TILES[Math.max(0, FIELD_ORDER.indexOf(field)) % TILES.length];
+
+// Tab 2 content: DealSense, in-depth version (text copied from the concept image of 5 Dec 2026).
+const ACCELERATOR_ROWS = [
   {
     id: "deal-deep",
     kind: "ai",
-    title: "DealSense · In-depth version",
+    title: "DealSense",
     tag: "AI",
+    field: "Sales & CRM",
     scores: { ai: null, community: null },
     feedback: [
       { section: "THE PRODUCT", q: "How clearly and accurately is this product defined? (1-10)", slider: true, follow: "What feels unclear or inaccurate?" },
@@ -91,6 +108,41 @@ function kindOfSource(source) {
   return String(source || "").trim().toLowerCase() === "ai" ? "ai" : null;
 }
 
+function greyLine(item) {
+  const parts = [item.tag, item.field];
+  if (item.published) parts.push(`Since ${item.published}`);
+  return parts.filter(Boolean).join(" · ");
+}
+
+// Animations (kept inside the page; no existing CSS is touched). Switched off for people who ask for less motion.
+const ANIMATION_CSS = `
+@keyframes arena-fade { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes arena-pop { 0% { transform: scale(1); } 40% { transform: scale(1.07); } 100% { transform: scale(1); } }
+@keyframes arena-burst {
+  0% { opacity: 1; transform: translate(0, 0) scale(1); }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(0.4); }
+}
+@keyframes arena-saved { 0% { opacity: 0; transform: translateY(4px); } 20% { opacity: 1; transform: none; } 80% { opacity: 1; } 100% { opacity: 0; } }
+.arena-fade { animation: arena-fade 320ms ease-out both; }
+.arena-pop { animation: arena-pop 360ms ease-out; }
+.arena-dot { animation: arena-burst 700ms ease-out forwards; }
+.arena-saved { animation: arena-saved 1400ms ease-out forwards; }
+@media (prefers-reduced-motion: reduce) {
+  .arena-fade, .arena-pop, .arena-dot, .arena-saved { animation: none !important; }
+}
+`;
+
+// Dots fly out past the button's edge in the mockup's warm colours, so they show on any button.
+const BURST_COLORS = ["#E27A2B", "#F6C453", "#5FA98A", "#1F7059"];
+const BURST_DOTS = Array.from({ length: 14 }, (_, i) => {
+  const angle = (Math.PI * 2 * i) / 14;
+  return {
+    dx: `${Math.round(Math.cos(angle) * 95)}px`,
+    dy: `${Math.round(Math.sin(angle) * 55 - 15)}px`,
+    color: BURST_COLORS[i % BURST_COLORS.length],
+  };
+});
+
 function FilterButton({ value, onChange }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
@@ -110,14 +162,14 @@ function FilterButton({ value, onChange }) {
         Show: <b className="text-[#1F7059]">{current.label}</b> <span className="text-[12px]">▾</span>
       </button>
       {open && (
-        <div className="absolute right-0 top-14 z-10 flex min-w-[240px] flex-col rounded-xl border border-[#D9CFBC] bg-white p-1.5 shadow-[0_10px_30px_rgba(15,42,36,0.15)]">
+        <div className="arena-fade absolute right-0 top-14 z-10 flex min-w-[240px] flex-col rounded-xl border border-[#D9CFBC] bg-white p-1.5 shadow-[0_10px_30px_rgba(15,42,36,0.15)]">
           {FILTERS.map((f) => (
             <button
               key={f.k}
               type="button"
               onClick={() => { onChange(f.k); setOpen(false); }}
               className={`min-h-[44px] rounded-lg px-3.5 py-3 text-left text-[16px] text-[#0F2A24] ${
-                f.k === value ? "bg-[#E3F0EA] font-semibold" : "bg-white"
+                f.k === value ? "bg-[#E3F0EA] font-semibold" : "bg-white hover:bg-[#F6F1E6]"
               }`}
             >
               {f.label}
@@ -129,25 +181,46 @@ function FilterButton({ value, onChange }) {
   );
 }
 
-function InterestButtons({ ideaId, choice, onChoose }) {
+function InterestButtons({ ideaId, choice, onChoose, burst, savedNote }) {
   return (
     <div className="flex flex-col gap-2.5">
-      <span className="text-[17px] font-bold">How interesting is this to you?</span>
+      <span className="flex items-center gap-3 text-[17px] font-bold">
+        How interesting is this to you?
+        {savedNote && burst?.ideaId === ideaId && (
+          <span key={burst.nonce} className="arena-saved text-[14px] font-semibold text-[#1F7059]">{savedNote}</span>
+        )}
+      </span>
       <div className="flex flex-wrap gap-2.5">
-        {LEVELS.map((l) => (
-          <button
-            key={l.key}
-            type="button"
-            onClick={() => onChoose(ideaId, l.key)}
-            className={`min-h-[52px] flex-[1_1_130px] rounded-xl border-2 text-[16px] font-semibold ${
-              choice === l.key
-                ? "border-[#1F7059] bg-[#1F7059] text-white"
-                : "border-[#CFC6B4] bg-white text-[#0F2A24]"
-            }`}
-          >
-            {l.label}
-          </button>
-        ))}
+        {LEVELS.map((l) => {
+          const active = choice === l.key;
+          const bursting = burst && burst.ideaId === ideaId && burst.level === l.key;
+          return (
+            <span key={l.key} className="relative flex-[1_1_130px]">
+              <button
+                type="button"
+                onClick={() => onChoose(ideaId, l.key)}
+                className={`${bursting ? "arena-pop " : ""}min-h-[52px] w-full rounded-xl border-2 text-[16px] font-semibold transition-colors ${
+                  active
+                    ? "border-[#1F7059] bg-[#1F7059] text-white"
+                    : "border-[#CFC6B4] bg-white text-[#0F2A24] hover:border-[#1F7059]"
+                }`}
+              >
+                {l.label}
+              </button>
+              {bursting && (
+                <span key={burst.nonce} className="pointer-events-none absolute left-1/2 top-1/2" aria-hidden="true">
+                  {BURST_DOTS.map((d, i) => (
+                    <span
+                      key={i}
+                      className="arena-dot absolute h-2 w-2 rounded-full"
+                      style={{ background: d.color, "--dx": d.dx, "--dy": d.dy }}
+                    />
+                  ))}
+                </span>
+              )}
+            </span>
+          );
+        })}
       </div>
     </div>
   );
@@ -204,94 +277,126 @@ function FeedbackBlock({ items }) {
   );
 }
 
-function Row({ item, isOpen, onToggle, choice, onChoose, rated }) {
+function Row({ item, index, isOpen, onToggle, choice, onChoose, burst, savedNote }) {
+  const Icon = FIELD_ICON[item.field] || Sparkles;
+  const chosen = LEVELS.find((l) => l.key === choice);
   return (
-    <div className={`overflow-hidden rounded-2xl border-2 bg-[#FDFBF7] ${isOpen ? "border-[#E27A2B]" : "border-transparent"}`}>
+    <div
+      id={`arena-row-${item.id}`}
+      className={`arena-fade scroll-mt-6 overflow-hidden rounded-2xl border-2 bg-[#FDFBF7] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_8px_24px_rgba(15,42,36,0.08)] ${
+        isOpen ? "border-[#E27A2B]" : "border-transparent"
+      }`}
+      style={{ animationDelay: `${Math.min(index, 12) * 30}ms` }}
+    >
       <button
         type="button"
         onClick={onToggle}
-        className="flex min-h-[64px] w-full items-center justify-between gap-4 bg-transparent px-6 py-[22px] text-left"
+        aria-expanded={isOpen}
+        className="flex min-h-[64px] w-full items-center gap-4 bg-transparent px-6 py-[18px] text-left"
       >
-        <span className="min-w-0 text-[21px] font-bold text-[#0F2A24]">{item.title}</span>
-        <span className="flex flex-shrink-0 items-center gap-6">
+        <span className={`flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-xl ${tileOf(item.field)}`}>
+          <Icon className="h-6 w-6" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[21px] font-bold leading-tight text-[#0F2A24]">{item.title}</span>
+          <span className="mt-0.5 block truncate text-[13px] text-[#5F675F]">{greyLine(item)}</span>
+        </span>
+        <span className="flex flex-shrink-0 items-center gap-5">
           {item.scores && (
             <>
               <ScoreBlock label="AI score" value={item.scores.ai} />
               <ScoreBlock label="Community score" value={item.scores.community} />
             </>
           )}
+          {chosen && (
+            <span className="flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-[12px] font-semibold text-[#44514B]">
+              <span className="h-2 w-2 rounded-full" style={{ background: chosen.dot }} />
+              {chosen.label}
+            </span>
+          )}
           <span className="text-[14px] text-[#5F675F]">{isOpen ? "Close ▴" : "Open ▾"}</span>
         </span>
       </button>
 
-      {isOpen && (
-        <div className="flex flex-col gap-4 px-6 pb-6">
-          <div className="flex flex-wrap items-center gap-2.5 text-[14px] text-[#5F675F]">
-            <span
-              className={`rounded-full px-3 py-[5px] font-semibold ${
-                item.kind === "ai" ? "bg-[#E3F0EA] text-[#1F7059]" : "bg-[#FCE9D8] text-[#9A4309]"
-              }`}
-            >
-              {item.tag}
-            </span>
-            {item.published && <span>Published {item.published}</span>}
-          </div>
-
-          {item.need && (
-            <div className="flex flex-col gap-2 rounded-[14px] bg-white px-[22px] py-5">
-              <span className="text-[12px] font-bold tracking-[0.12em] text-[#B3500F]">THE NEED</span>
-              <span className="text-[16px] leading-[1.6] text-[#1C2A26]">{item.need}</span>
+      {/* Smooth open/close: the body is always there and slides open. */}
+      <div
+        className="grid transition-[grid-template-rows] duration-300 ease-out"
+        style={{ gridTemplateRows: isOpen ? "1fr" : "0fr" }}
+      >
+        <div
+          className="min-h-0 overflow-hidden"
+          style={{ visibility: isOpen ? "visible" : "hidden", transition: `visibility 0s linear ${isOpen ? "0s" : "0.3s"}` }}
+        >
+          <div className="flex flex-col gap-4 px-6 pb-6">
+            <div className="flex flex-wrap items-center gap-2.5 text-[14px] text-[#5F675F]">
+              <span
+                className={`rounded-full px-3 py-[5px] font-semibold ${
+                  item.kind === "ai" ? "bg-[#E3F0EA] text-[#1F7059]" : "bg-[#FCE9D8] text-[#9A4309]"
+                }`}
+              >
+                {item.tag}
+              </span>
+              {item.published && <span>Published {item.published}</span>}
             </div>
-          )}
 
-          <div className="flex flex-col gap-2 rounded-[14px] bg-[#1F7059] px-[22px] py-5">
-            <span className="text-[12px] font-bold tracking-[0.12em] text-[#CDE9DE]">{item.oppLabel}</span>
-            <span className="whitespace-pre-line text-[16px] leading-[1.6] text-white">{item.opp}</span>
-          </div>
-
-          {item.features && (
-            <div className="flex flex-col gap-2.5">
-              <span className="text-[17px] font-bold text-[#B3500F]">Key features</span>
-              <div className="grid gap-2.5 sm:grid-cols-3">
-                {item.features.map((f, i) => (
-                  <div key={f.t} className="flex gap-3 rounded-[14px] bg-white p-4">
-                    <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg bg-[#E3F0EA] text-[14px] font-bold text-[#1F7059]">{i + 1}</span>
-                    <span className="flex flex-col gap-1">
-                      <span className="text-[15px] font-bold">{f.t}</span>
-                      <span className="text-[14px] leading-[1.5] text-[#5F675F]">{f.d}</span>
-                    </span>
-                  </div>
-                ))}
+            {item.need && (
+              <div className="flex flex-col gap-2 rounded-[14px] bg-white px-[22px] py-5">
+                <span className="text-[12px] font-bold tracking-[0.12em] text-[#B3500F]">THE NEED</span>
+                <span className="text-[16px] leading-[1.6] text-[#1C2A26]">{item.need}</span>
               </div>
-            </div>
-          )}
+            )}
 
-          {item.pricing && (
-            <div className="flex flex-col gap-2.5">
-              <span className="text-[17px] font-bold text-[#B3500F]">Pricing</span>
-              <div className="grid gap-2.5 sm:grid-cols-3">
-                {item.pricing.map((p) => (
-                  <div key={p.name} className="flex flex-col gap-1 rounded-[14px] border border-[#CDE9DE] bg-[#F1F9F5] p-4">
-                    <span className="text-[15px] font-bold">{p.name}</span>
-                    <span className="text-[14px] leading-[1.5] text-[#5F675F]">{p.d}</span>
-                    <span className="mt-2 text-[26px] font-extrabold">{p.price}</span>
-                  </div>
-                ))}
+            <div className="flex flex-col gap-2 rounded-[14px] bg-[#1F7059] px-[22px] py-5">
+              <span className="text-[12px] font-bold tracking-[0.12em] text-[#CDE9DE]">{item.oppLabel}</span>
+              <span className="whitespace-pre-line text-[16px] leading-[1.6] text-white">{item.opp}</span>
+            </div>
+
+            {item.features && (
+              <div className="flex flex-col gap-2.5">
+                <span className="text-[17px] font-bold text-[#B3500F]">Key features</span>
+                <div className="grid gap-2.5 sm:grid-cols-3">
+                  {item.features.map((f, i) => (
+                    <div key={f.t} className="flex gap-3 rounded-[14px] bg-white p-4">
+                      <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg bg-[#E3F0EA] text-[14px] font-bold text-[#1F7059]">{i + 1}</span>
+                      <span className="flex flex-col gap-1">
+                        <span className="text-[15px] font-bold">{f.t}</span>
+                        <span className="text-[14px] leading-[1.5] text-[#5F675F]">{f.d}</span>
+                      </span>
+                    </div>
+                  ))}
+                </div>
               </div>
-            </div>
-          )}
+            )}
 
-          {item.feedback && <FeedbackBlock items={item.feedback} />}
+            {item.pricing && (
+              <div className="flex flex-col gap-2.5">
+                <span className="text-[17px] font-bold text-[#B3500F]">Pricing</span>
+                <div className="grid gap-2.5 sm:grid-cols-3">
+                  {item.pricing.map((p) => (
+                    <div key={p.name} className="flex flex-col gap-1 rounded-[14px] border border-[#CDE9DE] bg-[#F1F9F5] p-4">
+                      <span className="text-[15px] font-bold">{p.name}</span>
+                      <span className="text-[14px] leading-[1.5] text-[#5F675F]">{p.d}</span>
+                      <span className="mt-2 text-[26px] font-extrabold">{p.price}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
-          {item.rateable && <InterestButtons ideaId={item.id} choice={choice} onChoose={onChoose} />}
+            {item.feedback && <FeedbackBlock items={item.feedback} />}
+
+            {item.rateable && (
+              <InterestButtons ideaId={item.id} choice={choice} onChoose={onChoose} burst={burst} savedNote={savedNote} />
+            )}
+          </div>
         </div>
-      )}
+      </div>
     </div>
   );
 }
 
 export default function ArenaPage() {
-  const [tab, setTab] = useState("bank");
+  const [tab, setTab] = useState("incubator");
   const [filter, setFilter] = useState("all");
   const [ideas, setIdeas] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -299,7 +404,12 @@ export default function ArenaPage() {
   const [userId, setUserId] = useState(null);
   const [choices, setChoices] = useState({});
   const [saveError, setSaveError] = useState("");
-  const [openId, setOpenId] = useState(undefined); // undefined = first row open, as in the mockup
+  const [openId, setOpenId] = useState(null); // every row is closed on entry
+  const [burst, setBurst] = useState(null); // { ideaId, level, nonce } for the animation after a click
+  const [savedNote, setSavedNote] = useState("");
+  const advanceTimer = useRef(null);
+
+  useEffect(() => () => clearTimeout(advanceTimer.current), []);
 
   useEffect(() => {
     let cancelled = false;
@@ -307,7 +417,7 @@ export default function ArenaPage() {
       try {
         const { data: rows, error } = await supabase
           .from("opp_ideas")
-          .select("id, title, source, need, opportunity, created_at, sort_order")
+          .select("id, title, field, source, need, opportunity, created_at, sort_order")
           .order("sort_order", { ascending: true });
         if (error) throw error;
         if (cancelled) return;
@@ -334,12 +444,13 @@ export default function ArenaPage() {
     return () => { cancelled = true; };
   }, []);
 
-  const bankItems = useMemo(
+  const incubatorItems = useMemo(
     () =>
       ideas.map((r) => ({
         id: r.id,
         kind: kindOfSource(r.source),
         title: r.title,
+        field: r.field,
         tag: r.source,
         published: formatPublished(r.created_at),
         need: r.need,
@@ -350,17 +461,32 @@ export default function ArenaPage() {
     [ideas]
   );
 
-  const items = (tab === "bank" ? bankItems : DEALSENSE_ROWS).filter(
+  const items = (tab === "incubator" ? incubatorItems : ACCELERATOR_ROWS).filter(
     (it) => filter === "all" || it.kind === filter
   );
-  const effectiveOpen = openId === undefined ? items[0]?.id : openId;
 
   const choose = async (ideaId, level) => {
     setSaveError("");
     const previous = choices[ideaId];
     setChoices((c) => ({ ...c, [ideaId]: level })); // shown at once
-    const isStatic = DEALSENSE_ROWS.some((r) => r.id === ideaId);
-    if (!userId || isStatic) return; // signed-out visitor or a sample row: shown on screen only, nothing saved
+    setBurst({ ideaId, level, nonce: Date.now() });
+
+    // The card moves on to the next idea by itself.
+    clearTimeout(advanceTimer.current);
+    advanceTimer.current = setTimeout(() => {
+      const list = incubatorItems.filter((it) => filter === "all" || it.kind === filter);
+      const at = list.findIndex((it) => it.id === ideaId);
+      const next = at >= 0 ? list[at + 1] : null;
+      setOpenId(next ? next.id : null);
+      if (next) {
+        setTimeout(() => {
+          const el = document.getElementById(`arena-row-${next.id}`);
+          if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+        }, 120);
+      }
+    }, 1100);
+
+    if (!userId) { setSavedNote("Got it"); return; } // signed-out visitor: shown on screen only
     const { error } = await supabase
       .from("opp_interest")
       .upsert(
@@ -369,20 +495,24 @@ export default function ArenaPage() {
       );
     if (error) {
       console.error("Arena save failed:", error);
+      setSavedNote("");
       setChoices((c) => {
         const next = { ...c };
         if (previous === undefined) delete next[ideaId]; else next[ideaId] = previous;
         return next;
       });
       setSaveError("Your choice could not be saved. Please try again.");
+    } else {
+      setSavedNote("Saved");
     }
   };
 
   const tabClass = (active) =>
-    `rounded-[10px] px-6 py-3 text-[17px] font-semibold ${active ? "bg-white text-[#1F7059]" : "text-[#5F675F]"}`;
+    `rounded-[10px] px-6 py-3 text-[17px] font-semibold transition-colors ${active ? "bg-white text-[#1F7059]" : "text-[#5F675F] hover:text-[#1F7059]"}`;
 
   return (
-    <div className="min-h-full w-full bg-[#F3ECDF] text-[#0F2A24]">
+    <div className="min-h-screen w-full bg-[#F3ECDF] text-[#0F2A24]">
+      <style>{ANIMATION_CSS}</style>
       <div className="mx-auto grid max-w-[1320px] gap-8 px-6 pb-16 pt-10 lg:grid-cols-[minmax(0,1fr)_340px]">
         {/* Left: the arena */}
         <div className="flex min-w-0 flex-col gap-[22px]">
@@ -393,25 +523,28 @@ export default function ArenaPage() {
 
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex gap-1.5 rounded-[14px] bg-[#E9E0D0] p-1.5">
-              <button type="button" className={tabClass(tab === "bank")} onClick={() => { setTab("bank"); setOpenId(undefined); }}>Bank</button>
-              <button type="button" className={tabClass(tab === "second")} onClick={() => { setTab("second"); setOpenId(undefined); }}>[second tab]</button>
+              <button type="button" className={tabClass(tab === "incubator")} onClick={() => { setTab("incubator"); setOpenId(null); }}>{TAB_1}</button>
+              <button type="button" className={tabClass(tab === "accelerator")} onClick={() => { setTab("accelerator"); setOpenId(null); }}>{TAB_2}</button>
             </div>
-            <FilterButton value={filter} onChange={(k) => { setFilter(k); setOpenId(undefined); }} />
+            <FilterButton value={filter} onChange={(k) => { setFilter(k); setOpenId(null); }} />
           </div>
 
-          {tab === "bank" && loading && <p className="text-[16px] text-[#5F675F]">Loading…</p>}
-          {tab === "bank" && loadError && <p className="text-[16px] text-red-700">{loadError}</p>}
+          {tab === "incubator" && loading && <p className="text-[16px] text-[#5F675F]">Loading…</p>}
+          {tab === "incubator" && loadError && <p className="text-[16px] text-red-700">{loadError}</p>}
           {saveError && <p className="text-[16px] text-red-700">{saveError}</p>}
 
-          <div className="flex flex-col gap-3">
-            {items.map((it) => (
+          <div className="flex flex-col gap-3" key={`${tab}-${filter}`}>
+            {items.map((it, i) => (
               <Row
                 key={it.id}
                 item={it}
-                isOpen={effectiveOpen === it.id}
-                onToggle={() => setOpenId(effectiveOpen === it.id ? null : it.id)}
+                index={i}
+                isOpen={openId === it.id}
+                onToggle={() => setOpenId(openId === it.id ? null : it.id)}
                 choice={choices[it.id]}
                 onChoose={choose}
+                burst={burst}
+                savedNote={savedNote}
               />
             ))}
             {!loading && !loadError && items.length === 0 && (
