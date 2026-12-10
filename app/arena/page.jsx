@@ -140,6 +140,12 @@ const ANIMATION_CSS = `
 @keyframes arena-flash-bulb { 0%, 100% { fill: #F6C453; } 30%, 60% { fill: #FFE98A; } }
 @keyframes arena-dim-bulb { 0%, 100% { fill: #F6C453; } 30%, 70% { fill: #CDC59B; } }
 .arena-mouth { opacity: 0; }
+.arena-hw { transform-origin: 50% 100%; }
+.arena-r-4 .arena-hw { animation: arena-jump 1200ms ease-out; }
+.arena-r-3 .arena-hw { animation: arena-hop 900ms ease-out; }
+.arena-r-2:not(.arena-sit) .arena-hw { animation: arena-tilt 1300ms ease-in-out; }
+.arena-r-1:not(.arena-sit) .arena-hw { animation: arena-droop 1500ms ease-in-out; }
+.arena-r-4 .arena-whole, .arena-r-3 .arena-whole { animation: none; }
 .arena-whole { transform-origin: 30px 60px; }
 .arena-r-4 .arena-whole { animation: arena-jump 1200ms ease-out; }
 .arena-r-4 .arena-bulb { animation: arena-flash-bulb 1200ms ease-out; }
@@ -270,6 +276,7 @@ function IdeaWalker({ containerRef, openId, burst }) {
     let alive = true;
     let moveTimer = null;
     const S = st.current;
+    S.moving = false; // a walk cut short by the previous run must not freeze it
     S.mode = "wander";
     S.nextAt = Date.now() + 1200;
     const rowEl = (id) => document.getElementById(`arena-row-${id}`);
@@ -278,7 +285,7 @@ function IdeaWalker({ containerRef, openId, burst }) {
     const travel = (to, sit) => {
       const from = S.x === null ? null : { x: S.x, y: S.y };
       const dist = from ? Math.hypot(to.x - from.x, to.y - from.y) : 0;
-      const ms = from ? Math.max(500, Math.min(2800, (dist / 200) * 1000)) : 0;
+      const ms = from ? Math.max(350, Math.min(sit ? 1100 : 2800, (dist / (sit ? 380 : 200)) * 1000)) : 0;
       const face = from && to.x < from.x - 2 ? -1 : 1;
       S.x = to.x; S.y = to.y;
       S.moving = dist > 4;
@@ -388,6 +395,7 @@ function IdeaWalker({ containerRef, openId, burst }) {
     tick();
     return () => {
       alive = false;
+      st.current.moving = false;
       clearTimeout(moveTimer);
       clearInterval(interval);
       cancelAnimationFrame(raf);
@@ -399,14 +407,15 @@ function IdeaWalker({ containerRef, openId, burst }) {
   return (
     <div
       aria-hidden="true"
-      className={`pointer-events-none absolute left-0 top-0 z-10 ${pos.walking ? "arena-walk" : ""} ${pos.sit ? "arena-sit" : ""} ${react && pos.sit ? `arena-r-${react}` : ""}`}
+      className={`pointer-events-none absolute left-0 top-0 z-10 ${pos.walking ? "arena-walk" : ""} ${pos.sit ? "arena-sit" : ""} ${react ? `arena-r-${react}` : ""}`}
       style={{
         width: W, height: H,
         transform: `translate(${pos.x}px, ${pos.y}px)`,
         transition: `transform ${pos.ms}ms ${pos.walking ? "linear" : "ease-out"}`,
       }}
     >
-      <div style={{ transform: `scaleX(${pos.face})`, transformOrigin: "50% 50%" }}>
+      <div className="arena-hw">
+       <div style={{ transform: `scaleX(${pos.face})`, transformOrigin: "50% 50%" }}>
         {pos.sit ? (
           <svg width={W} height={H} viewBox="0 0 60 64" style={{ overflow: "visible" }}>
             <g className="arena-whole">
@@ -439,6 +448,7 @@ function IdeaWalker({ containerRef, openId, burst }) {
             </svg>
           </div>
         )}
+       </div>
       </div>
     </div>
   );
