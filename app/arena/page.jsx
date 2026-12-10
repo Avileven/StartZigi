@@ -133,6 +133,26 @@ const ANIMATION_CSS = `
 @keyframes arena-sway { 0%, 100% { transform: rotate(-12deg); } 50% { transform: rotate(14deg); } }
 @keyframes arena-nod { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg); } }
 @keyframes arena-look { 0%, 12% { transform: translate(0, 0); } 22%, 38% { transform: translate(-2px, 1px); } 48%, 62% { transform: translate(2px, -1px); } 72%, 86% { transform: translate(1px, 2px); } 100% { transform: translate(0, 0); } }
+@keyframes arena-jump { 0% { transform: translateY(0) scale(1, 1); } 15% { transform: translateY(0) scale(1.08, 0.9); } 40% { transform: translateY(-34px) scale(0.95, 1.1); } 65% { transform: translateY(0) scale(1.08, 0.9); } 80% { transform: translateY(-12px); } 100% { transform: translateY(0) scale(1, 1); } }
+@keyframes arena-hop { 0%, 40%, 100% { transform: translateY(0); } 20%, 60% { transform: translateY(-14px); } }
+@keyframes arena-tilt { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-14deg); } 75% { transform: rotate(14deg); } }
+@keyframes arena-droop { 0%, 100% { transform: rotate(0); } 30%, 70% { transform: rotate(12deg) translateY(3px); } }
+@keyframes arena-flash-bulb { 0%, 100% { fill: #F6C453; } 30%, 60% { fill: #FFE98A; } }
+@keyframes arena-dim-bulb { 0%, 100% { fill: #F6C453; } 30%, 70% { fill: #CDC59B; } }
+.arena-mouth { opacity: 0; }
+.arena-whole { transform-origin: 30px 60px; }
+.arena-r-4 .arena-whole { animation: arena-jump 1200ms ease-out; }
+.arena-r-4 .arena-bulb { animation: arena-flash-bulb 1200ms ease-out; }
+.arena-r-4 .arena-smile, .arena-r-3 .arena-smile, .arena-r-2 .arena-flat, .arena-r-1 .arena-frown { opacity: 1; }
+.arena-sit.arena-r-4 .arena-pupil { animation: none; transform: scale(1.3); transform-origin: 38.5px 22px; }
+.arena-r-3 .arena-whole { animation: arena-hop 900ms ease-out; }
+.arena-sit.arena-r-3 .arena-pupil { animation: none; transform: scale(1.4); transform-origin: 38.5px 22px; }
+.arena-sit.arena-r-2 .arena-nod { animation: arena-tilt 1300ms ease-in-out; }
+.arena-sit.arena-r-2 .arena-pupil { animation: none; transform: translate(0, -2px); }
+.arena-sit.arena-r-1 .arena-nod { animation: arena-droop 1500ms ease-in-out; }
+.arena-r-1 .arena-bulb { animation: arena-dim-bulb 1500ms ease-in-out; }
+.arena-sit.arena-r-1 .arena-sway { animation-play-state: paused; }
+.arena-sit.arena-r-1 .arena-pupil { animation: none; transform: translate(0, 2px); }
 @keyframes arena-saved { 0% { opacity: 0; transform: translateY(4px); } 20% { opacity: 1; transform: none; } 80% { opacity: 1; } 100% { opacity: 0; } }
 .arena-fade { animation: arena-fade 320ms ease-out both; }
 .arena-pop { animation: arena-pop 480ms ease-out; }
@@ -150,7 +170,7 @@ const ANIMATION_CSS = `
 .arena-sit .arena-pupil { animation: arena-look 4200ms ease-in-out infinite; }
 .arena-saved { animation: arena-saved 1400ms ease-out forwards; }
 @media (prefers-reduced-motion: reduce) {
-  .arena-pupil, .arena-sway, .arena-nod, .arena-bob, .arena-leg-a, .arena-leg-b, .arena-fade, .arena-pop, .arena-particle, .arena-ring, .arena-word, .arena-flash, .arena-pill, .arena-saved { animation: none !important; }
+  .arena-whole, .arena-bulb, .arena-pupil, .arena-sway, .arena-nod, .arena-bob, .arena-leg-a, .arena-leg-b, .arena-fade, .arena-pop, .arena-particle, .arena-ring, .arena-word, .arena-flash, .arena-pill, .arena-saved { animation: none !important; }
 }
 `;
 
@@ -232,8 +252,15 @@ function GlideTabs({ tabs, value, onChange }) {
 // If you scroll the title away it stays with you (on the open card while that is on screen, otherwise it
 // walks among the rows you can see) and comes back to sit by the title when you scroll back.
 // It never blocks a click.
-function IdeaWalker({ containerRef, openId }) {
+function IdeaWalker({ containerRef, openId, burst }) {
   const [pos, setPos] = useState(null); // { x, y, face, walking, sit, ms }
+  const [react, setReact] = useState(0); // level of the rating it is reacting to (0 = none)
+  useEffect(() => {
+    if (!burst) return undefined;
+    setReact(burst.level);
+    const t = setTimeout(() => setReact(0), 1700);
+    return () => clearTimeout(t);
+  }, [burst && burst.nonce]);
   const st = useRef({ mode: "wander", moving: false, nextAt: 0, x: null, y: null, target: null });
   const W = 48;
   const H = 51;
@@ -265,23 +292,36 @@ function IdeaWalker({ containerRef, openId }) {
       }, ms + 50);
     };
 
-    // Next to the end of the open idea's title, kept inside the part of the card you can see.
+    // Where it sits: to the right of the question "How interesting is this to you?" when you have scrolled to it,
+    // otherwise next to the end of the open idea's title. Always kept inside the part of the card you can see.
     const sitSpot = () => {
       const c = containerRef.current;
       const row = openId && rowEl(openId);
-      const t = row && row.querySelector("[data-arena-title]");
-      if (!c || !row || !t) return null;
+      if (!c || !row) return null;
       const rr = row.getBoundingClientRect();
       if (!inView(rr)) return null;
-      const range = document.createRange();
-      range.selectNodeContents(t);
-      const q = range.getBoundingClientRect();
       const cr = c.getBoundingClientRect();
-      let yVp = q.top - 12;
+      const range = document.createRange();
+      const question = row.querySelector("[data-arena-question]");
+      const qr = question ? question.getBoundingClientRect() : null;
+      let anchor; let q;
+      if (qr && qr.top > 110 && qr.bottom < window.innerHeight - 70) {
+        range.selectNodeContents(question);
+        q = range.getBoundingClientRect();
+        anchor = "question";
+      } else {
+        const t = row.querySelector("[data-arena-title]");
+        if (!t) return null;
+        range.selectNodeContents(t);
+        q = range.getBoundingClientRect();
+        anchor = "title";
+      }
+      let yVp = q.top - (anchor === "question" ? 24 : 12);
       yVp = Math.max(yVp, 105); // stays on screen when the title has scrolled up
       yVp = Math.min(yVp, window.innerHeight - H - 70);
       yVp = Math.min(Math.max(yVp, rr.top + 4), rr.bottom - H - 4);
-      const x = Math.min(q.right - cr.left + 10, cr.width - W - 4);
+      const note = anchor === "question" && row.querySelector(".arena-saved") ? 80 : 0; // leaves room for "Saved"
+      const x = Math.min(q.right - cr.left + 12 + note, cr.width - W - 4);
       return { x: Math.max(0, x), y: yVp - cr.top };
     };
 
@@ -359,7 +399,7 @@ function IdeaWalker({ containerRef, openId }) {
   return (
     <div
       aria-hidden="true"
-      className={`pointer-events-none absolute left-0 top-0 z-10 ${pos.walking ? "arena-walk" : ""} ${pos.sit ? "arena-sit" : ""}`}
+      className={`pointer-events-none absolute left-0 top-0 z-10 ${pos.walking ? "arena-walk" : ""} ${pos.sit ? "arena-sit" : ""} ${react && pos.sit ? `arena-r-${react}` : ""}`}
       style={{
         width: W, height: H,
         transform: `translate(${pos.x}px, ${pos.y}px)`,
@@ -368,18 +408,23 @@ function IdeaWalker({ containerRef, openId }) {
     >
       <div style={{ transform: `scaleX(${pos.face})`, transformOrigin: "50% 50%" }}>
         {pos.sit ? (
-          <svg width={W} height={H} viewBox="0 0 60 64">
-            <g className="arena-nod">
-              <path d="M30 4 C14 4 8 16 8 24 C8 32 16 34 20 42 L40 42 C44 34 52 32 52 24 C52 16 46 4 30 4 Z" fill="#F6C453" />
-              <rect x="20" y="42" width="20" height="7" rx="2" fill="#5F675F" />
-              <circle cx="37" cy="22" r="5.5" fill="#fff" />
-              <circle className="arena-pupil" cx="38.5" cy="22" r="2.6" fill="#0F2A24" />
-            </g>
-            <g className="arena-sway">
-              <path d="M26 49 L40 49 L40 62" fill="none" stroke="#0F2A24" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
-            </g>
-            <g className="arena-sway arena-sway2">
-              <path d="M26 49 L34 49 L34 62" fill="none" stroke="#0F2A24" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
+          <svg width={W} height={H} viewBox="0 0 60 64" style={{ overflow: "visible" }}>
+            <g className="arena-whole">
+              <g className="arena-nod">
+                <path className="arena-bulb" d="M30 4 C14 4 8 16 8 24 C8 32 16 34 20 42 L40 42 C44 34 52 32 52 24 C52 16 46 4 30 4 Z" fill="#F6C453" />
+                <rect x="20" y="42" width="20" height="7" rx="2" fill="#5F675F" />
+                <circle cx="37" cy="22" r="5.5" fill="#fff" />
+                <circle className="arena-pupil" cx="38.5" cy="22" r="2.6" fill="#0F2A24" />
+                <path className="arena-mouth arena-smile" d="M30 32 Q36 38 42 32" fill="none" stroke="#0F2A24" strokeWidth="2" strokeLinecap="round" />
+                <path className="arena-mouth arena-flat" d="M31 34 L41 34" fill="none" stroke="#0F2A24" strokeWidth="2" strokeLinecap="round" />
+                <path className="arena-mouth arena-frown" d="M30 36 Q36 31 42 36" fill="none" stroke="#0F2A24" strokeWidth="2" strokeLinecap="round" />
+              </g>
+              <g className="arena-sway">
+                <path d="M26 49 L40 49 L40 62" fill="none" stroke="#0F2A24" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
+              </g>
+              <g className="arena-sway arena-sway2">
+                <path d="M26 49 L34 49 L34 62" fill="none" stroke="#0F2A24" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
+              </g>
             </g>
           </svg>
         ) : (
@@ -465,7 +510,7 @@ function InterestButtons({ ideaId, choice, onChoose, burst, savedNote }) {
   return (
     <div className="flex flex-col gap-2.5">
       <span className="flex items-center gap-3 text-[17px] font-bold">
-        How interesting is this to you?
+        <span data-arena-question>How interesting is this to you?</span>
         {savedNote && burst?.ideaId === ideaId && (
           <span key={burst.nonce} className="arena-saved text-[14px] font-semibold text-[#1F7059]">{savedNote}</span>
         )}
@@ -946,7 +991,7 @@ export default function ArenaPage() {
           {saveError && <p className="text-[16px] text-red-700">{saveError}</p>}
 
           <div className="relative flex flex-col gap-3" ref={listRef}>
-            <IdeaWalker containerRef={listRef} openId={openId} />
+            <IdeaWalker containerRef={listRef} openId={openId} burst={burst} />
             <div className="contents" key={`${tab}-${selFields.join("|")}`}>
             {items.map((it, i) => (
               <Row
