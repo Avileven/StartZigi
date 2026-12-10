@@ -118,89 +118,51 @@ function greyLine(item) {
 const ANIMATION_CSS = `
 @keyframes arena-fade { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes arena-pop { 0% { transform: scale(1); } 25% { transform: scale(0.9); } 55% { transform: scale(1.18); } 80% { transform: scale(0.97); } 100% { transform: scale(1); } }
-@keyframes arena-particle {
-  0% { opacity: 1; transform: translate(-50%, -50%) scale(1.2); }
-  70% { opacity: 1; }
-  100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.3) rotate(var(--rot)); }
-}
-@keyframes arena-ring { 0% { opacity: 0.9; transform: translate(-50%, -50%) scale(0.2); } 100% { opacity: 0; transform: translate(-50%, -50%) scale(1); } }
-@keyframes arena-word { 0% { opacity: 0; transform: translate(-50%, 0) scale(0.5); } 18% { opacity: 1; transform: translate(-50%, -22px) scale(1.25); } 70% { opacity: 1; transform: translate(-50%, -60px) scale(1); } 100% { opacity: 0; transform: translate(-50%, -100px) scale(1); } }
-@keyframes arena-flash { 0% { box-shadow: 0 0 0 0 rgba(31,112,89,0.55); background-color: #DDF0E7; } 100% { box-shadow: 0 0 0 22px rgba(31,112,89,0); background-color: #FDFBF7; } }
 @keyframes arena-pill { 0% { opacity: 0; transform: scale(0.3); } 60% { transform: scale(1.3); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes arena-saved { 0% { opacity: 0; transform: translateY(4px); } 20% { opacity: 1; transform: none; } 80% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes arena-appear { 0% { opacity: 0; transform: scale(0.4) translateY(10px); } 60% { opacity: 1; transform: scale(1.12); } 100% { opacity: 1; transform: none; } }
 @keyframes arena-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
 @keyframes arena-leg-a { 0%, 100% { transform: rotate(35deg); } 50% { transform: rotate(-35deg); } }
 @keyframes arena-leg-b { 0%, 100% { transform: rotate(-35deg); } 50% { transform: rotate(35deg); } }
-@keyframes arena-sway { 0%, 100% { transform: rotate(-12deg); } 50% { transform: rotate(14deg); } }
-@keyframes arena-nod { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg); } }
-@keyframes arena-look { 0%, 12% { transform: translate(0, 0); } 22%, 38% { transform: translate(-2px, 1px); } 48%, 62% { transform: translate(2px, -1px); } 72%, 86% { transform: translate(1px, 2px); } 100% { transform: translate(0, 0); } }
-@keyframes arena-jump { 0% { transform: translateY(0) scale(1, 1); } 15% { transform: translateY(0) scale(1.08, 0.9); } 40% { transform: translateY(-34px) scale(0.95, 1.1); } 65% { transform: translateY(0) scale(1.08, 0.9); } 80% { transform: translateY(-12px); } 100% { transform: translateY(0) scale(1, 1); } }
-@keyframes arena-hop { 0%, 40%, 100% { transform: translateY(0); } 20%, 60% { transform: translateY(-14px); } }
-@keyframes arena-tilt { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-14deg); } 75% { transform: rotate(14deg); } }
-@keyframes arena-droop { 0%, 100% { transform: rotate(0); } 30%, 70% { transform: rotate(12deg) translateY(3px); } }
-@keyframes arena-flash-bulb { 0%, 100% { fill: #F6C453; } 30%, 60% { fill: #FFE98A; } }
-@keyframes arena-dim-bulb { 0%, 100% { fill: #F6C453; } 30%, 70% { fill: #CDC59B; } }
-.arena-mouth { opacity: 0; }
-.arena-hw { transform-origin: 50% 100%; }
-.arena-r-4 .arena-hw { animation: arena-jump 1200ms ease-out; }
-.arena-r-3 .arena-hw { animation: arena-hop 900ms ease-out; }
-.arena-r-2:not(.arena-sit) .arena-hw { animation: arena-tilt 1300ms ease-in-out; }
-.arena-r-1:not(.arena-sit) .arena-hw { animation: arena-droop 1500ms ease-in-out; }
-.arena-r-4 .arena-whole, .arena-r-3 .arena-whole { animation: none; }
-.arena-whole { transform-origin: 30px 60px; }
-.arena-r-4 .arena-whole { animation: arena-jump 1200ms ease-out; }
-.arena-r-4 .arena-bulb { animation: arena-flash-bulb 1200ms ease-out; }
-.arena-r-4 .arena-smile, .arena-r-3 .arena-smile, .arena-r-2 .arena-flat, .arena-r-1 .arena-frown { opacity: 1; }
-.arena-sit.arena-r-4 .arena-pupil { animation: none; transform: scale(1.3); transform-origin: 38.5px 22px; }
-.arena-r-3 .arena-whole { animation: arena-hop 900ms ease-out; }
-.arena-sit.arena-r-3 .arena-pupil { animation: none; transform: scale(1.4); transform-origin: 38.5px 22px; }
-.arena-sit.arena-r-2 .arena-nod { animation: arena-tilt 1300ms ease-in-out; }
-.arena-sit.arena-r-2 .arena-pupil { animation: none; transform: translate(0, -2px); }
-.arena-sit.arena-r-1 .arena-nod { animation: arena-droop 1500ms ease-in-out; }
-.arena-r-1 .arena-bulb { animation: arena-dim-bulb 1500ms ease-in-out; }
-.arena-sit.arena-r-1 .arena-sway { animation-play-state: paused; }
-.arena-sit.arena-r-1 .arena-pupil { animation: none; transform: translate(0, 2px); }
-@keyframes arena-saved { 0% { opacity: 0; transform: translateY(4px); } 20% { opacity: 1; transform: none; } 80% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes arena-sway { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(5deg); } }
+@keyframes arena-nod { 0%, 100% { transform: rotate(-2deg); } 50% { transform: rotate(2deg); } }
+@keyframes arena-jump { 0% { transform: translateY(0) scale(1, 1); } 8% { transform: translateY(0) scale(1.08, 0.9); } 22% { transform: translateY(-32px) scale(0.95, 1.1); } 38% { transform: translateY(0) scale(1.08, 0.9); } 52% { transform: translateY(-22px); } 66% { transform: translateY(0) scale(1.05, 0.94); } 78% { transform: translateY(-10px); } 100% { transform: translateY(0); } }
+@keyframes arena-hop { 0%, 100% { transform: translateY(0); } 12%, 45%, 78% { transform: translateY(-14px); } 28%, 62%, 92% { transform: translateY(0); } }
+@keyframes arena-tilt { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(-14deg); } 45% { transform: rotate(12deg); } 70% { transform: rotate(-10deg); } }
+@keyframes arena-droop { 0%, 100% { transform: rotate(0); } 25%, 75% { transform: rotate(12deg) translateY(3px); } }
+@keyframes arena-flash-bulb { 0%, 100% { fill: #F6C453; } 20%, 50% { fill: #FFE98A; } }
+@keyframes arena-dim-bulb { 0%, 100% { fill: #F6C453; } 25%, 75% { fill: #CDC59B; } }
 .arena-fade { animation: arena-fade 320ms ease-out both; }
 .arena-pop { animation: arena-pop 480ms ease-out; }
-.arena-particle { position: absolute; left: 0; top: 0; border-radius: 9999px; animation: arena-particle var(--dur) cubic-bezier(0.15, 0.7, 0.3, 1) forwards; }
-.arena-ring { position: absolute; left: 0; top: 0; width: 320px; height: 320px; border-radius: 9999px; border: 4px solid var(--c); animation: arena-ring 700ms ease-out forwards; }
-.arena-word { position: absolute; left: 0; top: 0; white-space: nowrap; font-size: 30px; font-weight: 800; color: var(--c); text-shadow: 0 2px 0 #fff, 0 0 12px #fff; animation: arena-word 1100ms ease-out forwards; }
-.arena-flash { animation: arena-flash 1000ms ease-out; }
 .arena-pill { animation: arena-pill 550ms ease-out both; }
+.arena-saved { animation: arena-saved 1400ms ease-out forwards; }
+.arena-appear { animation: arena-appear 380ms ease-out both; }
+.arena-mouth { opacity: 0; }
+.arena-pupil { transition: transform 350ms ease-out; }
+.arena-hw { transform-origin: 50% 100%; }
 .arena-walk .arena-bob { animation: arena-bob 260ms ease-in-out infinite; }
 .arena-walk .arena-leg-a { transform-origin: 30px 46px; animation: arena-leg-a 260ms ease-in-out infinite; }
 .arena-walk .arena-leg-b { transform-origin: 30px 46px; animation: arena-leg-b 260ms ease-in-out infinite; }
-.arena-sit .arena-sway { transform-origin: 28px 44px; animation: arena-sway 1100ms ease-in-out infinite; }
-.arena-sit .arena-sway2 { animation-delay: -550ms; }
-.arena-sit .arena-nod { transform-origin: 30px 44px; animation: arena-nod 1600ms ease-in-out infinite; }
-.arena-sit .arena-pupil { animation: arena-look 4200ms ease-in-out infinite; }
-.arena-saved { animation: arena-saved 1400ms ease-out forwards; }
+.arena-sit .arena-sway { transform-origin: 30px 49px; animation: arena-sway 2600ms ease-in-out infinite; }
+.arena-sit .arena-sway2 { animation-delay: -1300ms; }
+.arena-sit .arena-nod { transform-origin: 30px 44px; animation: arena-nod 1800ms ease-in-out infinite; }
+.arena-r-4 .arena-hw { animation: arena-jump 2400ms ease-out; }
+.arena-r-3 .arena-hw { animation: arena-hop 2200ms ease-out; }
+.arena-r-2:not(.arena-sit) .arena-hw { animation: arena-tilt 2400ms ease-in-out; }
+.arena-r-1:not(.arena-sit) .arena-hw { animation: arena-droop 2600ms ease-in-out; }
+.arena-sit.arena-r-2 .arena-nod { animation: arena-tilt 2400ms ease-in-out; }
+.arena-sit.arena-r-1 .arena-nod { animation: arena-droop 2600ms ease-in-out; }
+.arena-sit.arena-r-1 .arena-sway { animation-play-state: paused; }
+.arena-r-4 .arena-bulb { animation: arena-flash-bulb 2400ms ease-out; }
+.arena-r-1 .arena-bulb { animation: arena-dim-bulb 2600ms ease-in-out; }
+.arena-r-4 .arena-smile, .arena-r-3 .arena-smile, .arena-r-2 .arena-flat, .arena-r-1 .arena-frown { opacity: 1; }
 @media (prefers-reduced-motion: reduce) {
-  .arena-whole, .arena-bulb, .arena-pupil, .arena-sway, .arena-nod, .arena-bob, .arena-leg-a, .arena-leg-b, .arena-fade, .arena-pop, .arena-particle, .arena-ring, .arena-word, .arena-flash, .arena-pill, .arena-saved { animation: none !important; }
+  .arena-hw, .arena-bulb, .arena-sway, .arena-nod, .arena-bob, .arena-leg-a, .arena-leg-b, .arena-fade, .arena-pop, .arena-pill, .arena-saved, .arena-appear { animation: none !important; }
 }
 `;
 
-// The burst is drawn on top of the whole page (position: fixed), so no card can clip it.
-// The better the answer, the bigger the burst.
+// Colours used on the cards you point at.
 const BURST_COLORS = ["#E27A2B", "#F6C453", "#5FA98A", "#1F7059", "#B3500F"];
-const BURST_COUNT = { 1: 10, 2: 18, 3: 28, 4: 46 };
-function makeParticles(level) {
-  const n = BURST_COUNT[level] || 24;
-  return Array.from({ length: n }, (_, i) => {
-    const angle = (Math.PI * 2 * i) / n + (i % 3) * 0.12;
-    const dist = (level >= 4 ? 130 : 90) + ((i * 37) % 120);
-    const size = 8 + ((i * 5) % 9);
-    return {
-      dx: `${Math.round(Math.cos(angle) * dist)}px`,
-      dy: `${Math.round(Math.sin(angle) * dist - 40)}px`,
-      rot: `${(i % 2 ? 1 : -1) * (120 + i * 17)}deg`,
-      size,
-      dur: `${850 + ((i * 53) % 400)}ms`,
-      color: level === 1 ? "#8A8F86" : BURST_COLORS[i % BURST_COLORS.length],
-      round: i % 3 !== 0,
-    };
-  });
-}
 
 // Two tabs with a white highlight that glides to whichever tab you point at, overshoots a little, and settles.
 function GlideTabs({ tabs, value, onChange }) {
@@ -254,9 +216,11 @@ function GlideTabs({ tabs, value, onChange }) {
 
 // A small light bulb (an idea) that lives inside the list and keeps you company while you scroll.
 // With every idea closed: it walks up and down between the rows you can see, through the text, stops, then walks on.
-// When an idea is open: it walks over, sits down next to that idea's title, swings its legs and looks around.
-// If you scroll the title away it stays with you (on the open card while that is on screen, otherwise it
-// walks among the rows you can see) and comes back to sit by the title when you scroll back.
+// When an idea is open: it is already sitting next to the question "How interesting is this to you?", facing the
+// buttons, with its legs hanging down. When you click a level its eyes turn to the button you clicked and it reacts.
+// When you close the idea it gets up and walks around again. If you scroll past the question while the card is
+// still on screen it stays with you at the edge of the card; if the card leaves the screen it walks among the rows
+// you can see, and sits by the question again when you scroll back.
 // It never blocks a click.
 function IdeaWalker({ containerRef, openId, burst }) {
   const [pos, setPos] = useState(null); // { x, y, face, walking, sit, ms }
@@ -264,7 +228,17 @@ function IdeaWalker({ containerRef, openId, burst }) {
   useEffect(() => {
     if (!burst) return undefined;
     setReact(burst.level);
-    const t = setTimeout(() => setReact(0), 1700);
+    const t = setTimeout(() => setReact(0), 2800);
+    return () => clearTimeout(t);
+  }, [burst && burst.nonce]);
+  const [look, setLook] = useState({ dx: 0, dy: 2.5 }); // where the pupils point (down, towards the buttons)
+  const box = useRef(null);
+  useEffect(() => {
+    if (!burst || !box.current) return;
+    const r = box.current.getBoundingClientRect();
+    const dx = Math.max(-2.5, Math.min(2.5, (burst.x - (r.left + r.width / 2)) / 60));
+    setLook({ dx, dy: 2.5 });
+    const t = setTimeout(() => setLook({ dx: 0, dy: 2.5 }), 2800);
     return () => clearTimeout(t);
   }, [burst && burst.nonce]);
   const st = useRef({ mode: "wander", moving: false, nextAt: 0, x: null, y: null, target: null });
@@ -299,8 +273,8 @@ function IdeaWalker({ containerRef, openId, burst }) {
       }, ms + 50);
     };
 
-    // Where it sits: to the right of the question "How interesting is this to you?" when you have scrolled to it,
-    // otherwise next to the end of the open idea's title. Always kept inside the part of the card you can see.
+    // Where it sits: to the right of the question "How interesting is this to you?" of the open idea.
+    // It is there from the moment the idea opens, also when the question is still below the screen.
     const sitSpot = () => {
       const c = containerRef.current;
       const row = openId && rowEl(openId);
@@ -309,25 +283,14 @@ function IdeaWalker({ containerRef, openId, burst }) {
       if (!inView(rr)) return null;
       const cr = c.getBoundingClientRect();
       const range = document.createRange();
-      const question = row.querySelector("[data-arena-question]");
-      const qr = question ? question.getBoundingClientRect() : null;
-      let anchor; let q;
-      if (qr && qr.top > 110 && qr.bottom < window.innerHeight - 70) {
-        range.selectNodeContents(question);
-        q = range.getBoundingClientRect();
-        anchor = "question";
-      } else {
-        const t = row.querySelector("[data-arena-title]");
-        if (!t) return null;
-        range.selectNodeContents(t);
-        q = range.getBoundingClientRect();
-        anchor = "title";
-      }
-      let yVp = q.top - (anchor === "question" ? 24 : 12);
-      yVp = Math.max(yVp, 105); // stays on screen when the title has scrolled up
-      yVp = Math.min(yVp, window.innerHeight - H - 70);
+      const anchorEl = row.querySelector("[data-arena-question]") || row.querySelector("[data-arena-title]");
+      if (!anchorEl) return null;
+      range.selectNodeContents(anchorEl);
+      const q = range.getBoundingClientRect();
+      let yVp = q.top - 24;
+      yVp = Math.max(yVp, 105); // scrolled past the question: stays with you at the top of the card
       yVp = Math.min(Math.max(yVp, rr.top + 4), rr.bottom - H - 4);
-      const note = anchor === "question" && row.querySelector(".arena-saved") ? 80 : 0; // leaves room for "Saved"
+      const note = row.querySelector(".arena-saved") ? 80 : 0; // leaves room for "Saved"
       const x = Math.min(q.right - cr.left + 12 + note, cr.width - W - 4);
       return { x: Math.max(0, x), y: yVp - cr.top };
     };
@@ -363,9 +326,13 @@ function IdeaWalker({ containerRef, openId, burst }) {
       if (sit) {
         if (S.mode !== "sit") {
           S.mode = "sit";
-          travel(sit, true); // walk over and sit down
+          // already there when the idea opens: it pops up next to the question
+          clearTimeout(moveTimer);
+          S.moving = false;
+          S.x = sit.x; S.y = sit.y;
+          setPos((p) => ({ x: sit.x, y: sit.y, face: 1, walking: false, sit: true, ms: 0, appear: ((p && p.appear) || 0) + 1 }));
         } else if (!S.moving) {
-          // already sitting: keep its place next to the title (also while you scroll)
+          // keep its place next to the question (also while you scroll or the card changes size)
           if (Math.abs(sit.x - S.x) > 1 || Math.abs(sit.y - S.y) > 1) {
             S.x = sit.x; S.y = sit.y;
             setPos((p) => (p ? { ...p, x: sit.x, y: sit.y, ms: 120, sit: true } : p));
@@ -406,6 +373,7 @@ function IdeaWalker({ containerRef, openId, burst }) {
   if (!pos) return null;
   return (
     <div
+      ref={box}
       aria-hidden="true"
       className={`pointer-events-none absolute left-0 top-0 z-10 ${pos.walking ? "arena-walk" : ""} ${pos.sit ? "arena-sit" : ""} ${react ? `arena-r-${react}` : ""}`}
       style={{
@@ -417,22 +385,26 @@ function IdeaWalker({ containerRef, openId, burst }) {
       <div className="arena-hw">
        <div style={{ transform: `scaleX(${pos.face})`, transformOrigin: "50% 50%" }}>
         {pos.sit ? (
-          <svg width={W} height={H} viewBox="0 0 60 64" style={{ overflow: "visible" }}>
+          <svg key={`sit-${pos.appear || 0}`} className="arena-appear" width={W} height={H} viewBox="0 0 60 64" style={{ overflow: "visible" }}>
             <g className="arena-whole">
               <g className="arena-nod">
                 <path className="arena-bulb" d="M30 4 C14 4 8 16 8 24 C8 32 16 34 20 42 L40 42 C44 34 52 32 52 24 C52 16 46 4 30 4 Z" fill="#F6C453" />
                 <rect x="20" y="42" width="20" height="7" rx="2" fill="#5F675F" />
-                <circle cx="37" cy="22" r="5.5" fill="#fff" />
-                <circle className="arena-pupil" cx="38.5" cy="22" r="2.6" fill="#0F2A24" />
-                <path className="arena-mouth arena-smile" d="M30 32 Q36 38 42 32" fill="none" stroke="#0F2A24" strokeWidth="2" strokeLinecap="round" />
-                <path className="arena-mouth arena-flat" d="M31 34 L41 34" fill="none" stroke="#0F2A24" strokeWidth="2" strokeLinecap="round" />
-                <path className="arena-mouth arena-frown" d="M30 36 Q36 31 42 36" fill="none" stroke="#0F2A24" strokeWidth="2" strokeLinecap="round" />
+                <circle cx="22" cy="22" r="6" fill="#fff" />
+                <circle cx="38" cy="22" r="6" fill="#fff" />
+                <circle className="arena-pupil" cx="22" cy="22" r="2.8" fill="#0F2A24" style={{ transform: `translate(${look.dx}px, ${look.dy}px)` }} />
+                <circle className="arena-pupil" cx="38" cy="22" r="2.8" fill="#0F2A24" style={{ transform: `translate(${look.dx}px, ${look.dy}px)` }} />
+                <path className="arena-mouth arena-smile" d="M24 33 Q30 39 36 33" fill="none" stroke="#0F2A24" strokeWidth="2" strokeLinecap="round" />
+                <path className="arena-mouth arena-flat" d="M25 35 L35 35" fill="none" stroke="#0F2A24" strokeWidth="2" strokeLinecap="round" />
+                <path className="arena-mouth arena-frown" d="M24 37 Q30 32 36 37" fill="none" stroke="#0F2A24" strokeWidth="2" strokeLinecap="round" />
               </g>
               <g className="arena-sway">
-                <path d="M26 49 L40 49 L40 62" fill="none" stroke="#0F2A24" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M25 49 L25 60" stroke="#0F2A24" strokeWidth="5" strokeLinecap="round" />
+                <path d="M25 60 L29 60" stroke="#0F2A24" strokeWidth="4" strokeLinecap="round" />
               </g>
               <g className="arena-sway arena-sway2">
-                <path d="M26 49 L34 49 L34 62" fill="none" stroke="#0F2A24" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M35 49 L35 60" stroke="#0F2A24" strokeWidth="5" strokeLinecap="round" />
+                <path d="M35 60 L39 60" stroke="#0F2A24" strokeWidth="4" strokeLinecap="round" />
               </g>
             </g>
           </svg>
@@ -443,8 +415,10 @@ function IdeaWalker({ containerRef, openId, burst }) {
               <line className="arena-leg-a" x1="30" y1="46" x2="30" y2="62" stroke="#0F2A24" strokeWidth="5" strokeLinecap="round" />
               <path d="M30 4 C14 4 8 16 8 24 C8 32 16 34 20 42 L40 42 C44 34 52 32 52 24 C52 16 46 4 30 4 Z" fill="#F6C453" />
               <rect x="20" y="42" width="20" height="7" rx="2" fill="#5F675F" />
-              <circle cx="37" cy="22" r="5" fill="#fff" />
-              <circle cx="39" cy="22" r="2.5" fill="#0F2A24" />
+              <circle cx="31" cy="22" r="5" fill="#fff" />
+              <circle cx="44" cy="22" r="5" fill="#fff" />
+              <circle cx="33" cy="22" r="2.4" fill="#0F2A24" />
+              <circle cx="46" cy="22" r="2.4" fill="#0F2A24" />
             </svg>
           </div>
         )}
@@ -706,7 +680,7 @@ function Row({ item, index, isOpen, onToggle, choice, onChoose, burst, savedNote
       id={`arena-row-${item.id}`}
       className={`arena-fade scroll-mt-6 overflow-hidden rounded-2xl border-2 bg-[#FDFBF7] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_8px_24px_rgba(15,42,36,0.08)] ${
         isOpen ? "border-[#E27A2B]" : "border-transparent"
-      } ${burst && burst.ideaId === item.id ? "arena-flash" : ""}`}
+      }`}
       style={{ animationDelay: `${Math.min(index, 12) * 30}ms` }}
     >
       <button
@@ -836,10 +810,10 @@ export default function ArenaPage() {
 
   useEffect(() => () => clearTimeout(advanceTimer.current), []);
 
-  // The burst has finished after about two seconds; clear it so it cannot replay later.
+  // The reaction has finished after about three seconds; clear it so it cannot replay later.
   useEffect(() => {
     if (!burst) return undefined;
-    const t = setTimeout(() => setBurst(null), 2000);
+    const t = setTimeout(() => setBurst(null), 3200);
     return () => clearTimeout(t);
   }, [burst]);
 
@@ -914,7 +888,6 @@ export default function ArenaPage() {
       ideaId, level, nonce: Date.now(),
       x: rect ? rect.left + rect.width / 2 : window.innerWidth / 2,
       y: rect ? rect.top + rect.height / 2 : window.innerHeight / 2,
-      particles: makeParticles(level),
     });
 
     // The card moves on to the next idea by itself.
@@ -930,7 +903,7 @@ export default function ArenaPage() {
           if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
         }, 120);
       }
-    }, 1400);
+    }, 2600);
 
     if (!userId) { setSavedNote("Got it"); return; } // signed-out visitor: shown on screen only
     const { error } = await supabase
@@ -957,28 +930,6 @@ export default function ArenaPage() {
   return (
     <div className="min-h-screen w-full bg-[#F3ECDF] text-[#0F2A24]">
       <style>{ANIMATION_CSS}</style>
-      {burst && (
-        <div key={burst.nonce} className="pointer-events-none fixed inset-0 z-50 overflow-hidden" aria-hidden="true">
-          <div className="absolute" style={{ left: burst.x, top: burst.y }}>
-            <span className="arena-ring" style={{ "--c": LEVELS.find((l) => l.key === burst.level)?.dot }} />
-            {burst.particles.map((p, i) => (
-              <span
-                key={i}
-                className="arena-particle"
-                style={{
-                  width: p.size, height: p.size, background: p.color,
-                  borderRadius: p.round ? "9999px" : "2px",
-                  "--dx": p.dx, "--dy": p.dy, "--rot": p.rot, "--dur": p.dur,
-                }}
-              />
-            ))}
-            <span className="arena-word" style={{ "--c": LEVELS.find((l) => l.key === burst.level)?.dot }}>
-              {LEVELS.find((l) => l.key === burst.level)?.label}
-              {burst.level >= 4 ? "!" : ""}
-            </span>
-          </div>
-        </div>
-      )}
       <div className="mx-auto grid max-w-[1320px] gap-8 px-6 pb-16 pt-10 lg:grid-cols-[minmax(0,1fr)_340px]">
         {/* Left: the arena */}
         <div className="flex min-w-0 flex-col gap-[22px]">
