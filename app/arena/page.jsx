@@ -117,31 +117,51 @@ function greyLine(item) {
 // Animations (kept inside the page; no existing CSS is touched). Switched off for people who ask for less motion.
 const ANIMATION_CSS = `
 @keyframes arena-fade { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-@keyframes arena-pop { 0% { transform: scale(1); } 40% { transform: scale(1.07); } 100% { transform: scale(1); } }
-@keyframes arena-burst {
-  0% { opacity: 1; transform: translate(0, 0) scale(1); }
-  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(0.4); }
+@keyframes arena-pop { 0% { transform: scale(1); } 25% { transform: scale(0.9); } 55% { transform: scale(1.18); } 80% { transform: scale(0.97); } 100% { transform: scale(1); } }
+@keyframes arena-particle {
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(1.2); }
+  70% { opacity: 1; }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.3) rotate(var(--rot)); }
 }
+@keyframes arena-ring { 0% { opacity: 0.9; transform: translate(-50%, -50%) scale(0.2); } 100% { opacity: 0; transform: translate(-50%, -50%) scale(1); } }
+@keyframes arena-word { 0% { opacity: 0; transform: translate(-50%, 0) scale(0.5); } 18% { opacity: 1; transform: translate(-50%, -22px) scale(1.25); } 70% { opacity: 1; transform: translate(-50%, -60px) scale(1); } 100% { opacity: 0; transform: translate(-50%, -100px) scale(1); } }
+@keyframes arena-flash { 0% { box-shadow: 0 0 0 0 rgba(31,112,89,0.55); background-color: #DDF0E7; } 100% { box-shadow: 0 0 0 22px rgba(31,112,89,0); background-color: #FDFBF7; } }
+@keyframes arena-pill { 0% { opacity: 0; transform: scale(0.3); } 60% { transform: scale(1.3); } 100% { opacity: 1; transform: scale(1); } }
 @keyframes arena-saved { 0% { opacity: 0; transform: translateY(4px); } 20% { opacity: 1; transform: none; } 80% { opacity: 1; } 100% { opacity: 0; } }
 .arena-fade { animation: arena-fade 320ms ease-out both; }
-.arena-pop { animation: arena-pop 360ms ease-out; }
-.arena-dot { animation: arena-burst 700ms ease-out forwards; }
+.arena-pop { animation: arena-pop 480ms ease-out; }
+.arena-particle { position: absolute; left: 0; top: 0; border-radius: 9999px; animation: arena-particle var(--dur) cubic-bezier(0.15, 0.7, 0.3, 1) forwards; }
+.arena-ring { position: absolute; left: 0; top: 0; width: 320px; height: 320px; border-radius: 9999px; border: 4px solid var(--c); animation: arena-ring 700ms ease-out forwards; }
+.arena-word { position: absolute; left: 0; top: 0; white-space: nowrap; font-size: 30px; font-weight: 800; color: var(--c); text-shadow: 0 2px 0 #fff, 0 0 12px #fff; animation: arena-word 1100ms ease-out forwards; }
+.arena-flash { animation: arena-flash 1000ms ease-out; }
+.arena-pill { animation: arena-pill 550ms ease-out both; }
 .arena-saved { animation: arena-saved 1400ms ease-out forwards; }
 @media (prefers-reduced-motion: reduce) {
-  .arena-fade, .arena-pop, .arena-dot, .arena-saved { animation: none !important; }
+  .arena-fade, .arena-pop, .arena-particle, .arena-ring, .arena-word, .arena-flash, .arena-pill, .arena-saved { animation: none !important; }
 }
 `;
 
-// Dots fly out past the button's edge in the mockup's warm colours, so they show on any button.
-const BURST_COLORS = ["#E27A2B", "#F6C453", "#5FA98A", "#1F7059"];
-const BURST_DOTS = Array.from({ length: 14 }, (_, i) => {
-  const angle = (Math.PI * 2 * i) / 14;
-  return {
-    dx: `${Math.round(Math.cos(angle) * 95)}px`,
-    dy: `${Math.round(Math.sin(angle) * 55 - 15)}px`,
-    color: BURST_COLORS[i % BURST_COLORS.length],
-  };
-});
+// The burst is drawn on top of the whole page (position: fixed), so no card can clip it.
+// The better the answer, the bigger the burst.
+const BURST_COLORS = ["#E27A2B", "#F6C453", "#5FA98A", "#1F7059", "#B3500F"];
+const BURST_COUNT = { 1: 10, 2: 18, 3: 28, 4: 46 };
+function makeParticles(level) {
+  const n = BURST_COUNT[level] || 24;
+  return Array.from({ length: n }, (_, i) => {
+    const angle = (Math.PI * 2 * i) / n + (i % 3) * 0.12;
+    const dist = (level >= 4 ? 130 : 90) + ((i * 37) % 120);
+    const size = 8 + ((i * 5) % 9);
+    return {
+      dx: `${Math.round(Math.cos(angle) * dist)}px`,
+      dy: `${Math.round(Math.sin(angle) * dist - 40)}px`,
+      rot: `${(i % 2 ? 1 : -1) * (120 + i * 17)}deg`,
+      size,
+      dur: `${850 + ((i * 53) % 400)}ms`,
+      color: level === 1 ? "#8A8F86" : BURST_COLORS[i % BURST_COLORS.length],
+      round: i % 3 !== 0,
+    };
+  });
+}
 
 function FilterButton({ value, onChange }) {
   const [open, setOpen] = useState(false);
@@ -198,8 +218,8 @@ function InterestButtons({ ideaId, choice, onChoose, burst, savedNote }) {
             <span key={l.key} className="relative flex-[1_1_130px]">
               <button
                 type="button"
-                onClick={() => onChoose(ideaId, l.key)}
-                className={`${bursting ? "arena-pop " : ""}min-h-[52px] w-full rounded-xl border-2 text-[16px] font-semibold transition-colors ${
+                onClick={(e) => onChoose(ideaId, l.key, e.currentTarget.getBoundingClientRect())}
+                className={`${bursting ? "arena-pop " : ""}min-h-[52px] w-full rounded-xl border-2 text-[16px] font-semibold transition-all duration-150 hover:-translate-y-1 hover:shadow-[0_8px_18px_rgba(31,112,89,0.25)] active:scale-95 ${
                   active
                     ? "border-[#1F7059] bg-[#1F7059] text-white"
                     : "border-[#CFC6B4] bg-white text-[#0F2A24] hover:border-[#1F7059]"
@@ -207,17 +227,6 @@ function InterestButtons({ ideaId, choice, onChoose, burst, savedNote }) {
               >
                 {l.label}
               </button>
-              {bursting && (
-                <span key={burst.nonce} className="pointer-events-none absolute left-1/2 top-1/2" aria-hidden="true">
-                  {BURST_DOTS.map((d, i) => (
-                    <span
-                      key={i}
-                      className="arena-dot absolute h-2 w-2 rounded-full"
-                      style={{ background: d.color, "--dx": d.dx, "--dy": d.dy }}
-                    />
-                  ))}
-                </span>
-              )}
             </span>
           );
         })}
@@ -285,7 +294,7 @@ function Row({ item, index, isOpen, onToggle, choice, onChoose, burst, savedNote
       id={`arena-row-${item.id}`}
       className={`arena-fade scroll-mt-6 overflow-hidden rounded-2xl border-2 bg-[#FDFBF7] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_8px_24px_rgba(15,42,36,0.08)] ${
         isOpen ? "border-[#E27A2B]" : "border-transparent"
-      }`}
+      } ${burst && burst.ideaId === item.id ? "arena-flash" : ""}`}
       style={{ animationDelay: `${Math.min(index, 12) * 30}ms` }}
     >
       <button
@@ -309,7 +318,10 @@ function Row({ item, index, isOpen, onToggle, choice, onChoose, burst, savedNote
             </>
           )}
           {chosen && (
-            <span className="flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-[12px] font-semibold text-[#44514B]">
+            <span
+              key={burst && burst.ideaId === item.id ? burst.nonce : "still"}
+              className={`flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-[12px] font-semibold text-[#44514B] ${burst && burst.ideaId === item.id ? "arena-pill" : ""}`}
+            >
               <span className="h-2 w-2 rounded-full" style={{ background: chosen.dot }} />
               {chosen.label}
             </span>
@@ -411,6 +423,13 @@ export default function ArenaPage() {
 
   useEffect(() => () => clearTimeout(advanceTimer.current), []);
 
+  // The burst has finished after about two seconds; clear it so it cannot replay later.
+  useEffect(() => {
+    if (!burst) return undefined;
+    const t = setTimeout(() => setBurst(null), 2000);
+    return () => clearTimeout(t);
+  }, [burst]);
+
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -465,11 +484,16 @@ export default function ArenaPage() {
     (it) => filter === "all" || it.kind === filter
   );
 
-  const choose = async (ideaId, level) => {
+  const choose = async (ideaId, level, rect) => {
     setSaveError("");
     const previous = choices[ideaId];
     setChoices((c) => ({ ...c, [ideaId]: level })); // shown at once
-    setBurst({ ideaId, level, nonce: Date.now() });
+    setBurst({
+      ideaId, level, nonce: Date.now(),
+      x: rect ? rect.left + rect.width / 2 : window.innerWidth / 2,
+      y: rect ? rect.top + rect.height / 2 : window.innerHeight / 2,
+      particles: makeParticles(level),
+    });
 
     // The card moves on to the next idea by itself.
     clearTimeout(advanceTimer.current);
@@ -484,7 +508,7 @@ export default function ArenaPage() {
           if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
         }, 120);
       }
-    }, 1100);
+    }, 1400);
 
     if (!userId) { setSavedNote("Got it"); return; } // signed-out visitor: shown on screen only
     const { error } = await supabase
@@ -513,6 +537,28 @@ export default function ArenaPage() {
   return (
     <div className="min-h-screen w-full bg-[#F3ECDF] text-[#0F2A24]">
       <style>{ANIMATION_CSS}</style>
+      {burst && (
+        <div key={burst.nonce} className="pointer-events-none fixed inset-0 z-50 overflow-hidden" aria-hidden="true">
+          <div className="absolute" style={{ left: burst.x, top: burst.y }}>
+            <span className="arena-ring" style={{ "--c": LEVELS.find((l) => l.key === burst.level)?.dot }} />
+            {burst.particles.map((p, i) => (
+              <span
+                key={i}
+                className="arena-particle"
+                style={{
+                  width: p.size, height: p.size, background: p.color,
+                  borderRadius: p.round ? "9999px" : "2px",
+                  "--dx": p.dx, "--dy": p.dy, "--rot": p.rot, "--dur": p.dur,
+                }}
+              />
+            ))}
+            <span className="arena-word" style={{ "--c": LEVELS.find((l) => l.key === burst.level)?.dot }}>
+              {LEVELS.find((l) => l.key === burst.level)?.label}
+              {burst.level >= 4 ? "!" : ""}
+            </span>
+          </div>
+        </div>
+      )}
       <div className="mx-auto grid max-w-[1320px] gap-8 px-6 pb-16 pt-10 lg:grid-cols-[minmax(0,1fr)_340px]">
         {/* Left: the arena */}
         <div className="flex min-w-0 flex-col gap-[22px]">
