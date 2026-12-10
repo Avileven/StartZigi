@@ -130,6 +130,8 @@ const ANIMATION_CSS = `
 @keyframes arena-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
 @keyframes arena-leg-a { 0%, 100% { transform: rotate(35deg); } 50% { transform: rotate(-35deg); } }
 @keyframes arena-leg-b { 0%, 100% { transform: rotate(-35deg); } 50% { transform: rotate(35deg); } }
+@keyframes arena-sway { 0%, 100% { transform: rotate(-12deg); } 50% { transform: rotate(14deg); } }
+@keyframes arena-nod { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg); } }
 @keyframes arena-saved { 0% { opacity: 0; transform: translateY(4px); } 20% { opacity: 1; transform: none; } 80% { opacity: 1; } 100% { opacity: 0; } }
 .arena-fade { animation: arena-fade 320ms ease-out both; }
 .arena-pop { animation: arena-pop 480ms ease-out; }
@@ -141,9 +143,12 @@ const ANIMATION_CSS = `
 .arena-walk .arena-bob { animation: arena-bob 260ms ease-in-out infinite; }
 .arena-walk .arena-leg-a { transform-origin: 30px 46px; animation: arena-leg-a 260ms ease-in-out infinite; }
 .arena-walk .arena-leg-b { transform-origin: 30px 46px; animation: arena-leg-b 260ms ease-in-out infinite; }
+.arena-sit .arena-sway { transform-origin: 28px 44px; animation: arena-sway 1100ms ease-in-out infinite; }
+.arena-sit .arena-sway2 { animation-delay: -550ms; }
+.arena-sit .arena-nod { transform-origin: 30px 44px; animation: arena-nod 1600ms ease-in-out infinite; }
 .arena-saved { animation: arena-saved 1400ms ease-out forwards; }
 @media (prefers-reduced-motion: reduce) {
-  .arena-bob, .arena-leg-a, .arena-leg-b, .arena-fade, .arena-pop, .arena-particle, .arena-ring, .arena-word, .arena-flash, .arena-pill, .arena-saved { animation: none !important; }
+  .arena-sway, .arena-nod, .arena-bob, .arena-leg-a, .arena-leg-b, .arena-fade, .arena-pop, .arena-particle, .arena-ring, .arena-word, .arena-flash, .arena-pill, .arena-saved { animation: none !important; }
 }
 `;
 
@@ -219,12 +224,15 @@ function GlideTabs({ tabs, value, onChange }) {
   );
 }
 
-// A small light bulb (an idea) that lives inside the list: it walks along the rows, stops at one spot,
-// then walks on and stops somewhere else. It never blocks a click.
-function IdeaWalker({ containerRef }) {
-  const [pos, setPos] = useState(null); // { x, y, face, walking, ms }
-  const target = useRef({ id: null, frac: 0.5 });
-  const walking = useRef(false);
+// A small light bulb (an idea) that lives inside the list.
+// With every idea closed: it walks up and down between the rows, through the text, stops, then walks on.
+// When an idea is open: it walks over, sits down next to that idea's title, and swings its legs.
+// It never blocks a click.
+function IdeaWalker({ containerRef, openId }) {
+  const [pos, setPos] = useState(null); // { x, y, face, walking, sit, ms }
+  const cur = useRef({ x: null, y: null });
+  const target = useRef(null); // { id, frac } while wandering
+  const moving = useRef(false);
   const W = 48;
   const H = 51;
 
@@ -232,58 +240,95 @@ function IdeaWalker({ containerRef }) {
     if (typeof window === "undefined" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return undefined;
     let alive = true;
     let timer = null;
-    const spot = () => {
+    const rowEl = (id) => document.getElementById(`arena-row-${id}`);
+
+    // Where it sits: just after the last letter of the open idea's title.
+    const sitSpot = () => {
       const c = containerRef.current;
-      const el = target.current.id && document.getElementById(`arena-row-${target.current.id}`);
+      const row = openId && rowEl(openId);
+      const t = row && row.querySelector("[data-arena-title]");
+      if (!c || !t) return null;
+      const range = document.createRange();
+      range.selectNodeContents(t);
+      const q = range.getBoundingClientRect();
+      const cr = c.getBoundingClientRect();
+      const x = Math.min(q.right - cr.left + 10, cr.width - W - 4);
+      return { x: Math.max(0, x), y: q.top - cr.top - 12 };
+    };
+    // Where it stands while wandering: inside a row, over the text.
+    const wanderSpot = () => {
+      const c = containerRef.current;
+      const el = target.current && rowEl(target.current.id);
       if (!c || !el) return null;
       const cr = c.getBoundingClientRect();
       const r = el.getBoundingClientRect();
-      return { x: r.left - cr.left + (r.width - W) * target.current.frac, y: r.bottom - cr.top - H + 2 };
+      return { x: r.left - cr.left + 24 + (r.width - W - 120) * target.current.frac, y: r.top - cr.top + (r.height - H) / 2 + target.current.dy };
     };
-    const pick = () => {
+    const travel = (to, sit) => {
+      const from = cur.current.x === null ? null : cur.current;
+      const dist = from ? Math.hypot(to.x - from.x, to.y - from.y) : 0;
+      const ms = from ? Math.max(600, Math.min(2800, (dist / 190) * 1000)) : 0;
+      const face = from && to.x < from.x - 2 ? -1 : 1;
+      moving.current = dist > 4;
+      cur.current = { x: to.x, y: to.y };
+      setPos({ x: to.x, y: to.y, face, walking: moving.current, sit: false, ms });
+      return ms;
+    };
+
+    const sitDown = () => {
+      if (!alive) return;
+      const to = sitSpot();
+      if (!to) { timer = setTimeout(sitDown, 400); return; }
+      const ms = travel(to, true);
+      timer = setTimeout(() => {
+        if (!alive) return;
+        moving.current = false;
+        setPos((p) => (p ? { ...p, walking: false, sit: true, face: 1 } : p));
+      }, ms + 60);
+    };
+
+    const wander = () => {
+      if (!alive) return;
       const c = containerRef.current;
-      if (!c) return false;
+      if (!c) { timer = setTimeout(wander, 1500); return; }
       const rows = [...c.querySelectorAll('[id^="arena-row-"]')].filter((el) => {
         const r = el.getBoundingClientRect();
         return r.bottom > 120 && r.top < window.innerHeight - 60;
       });
-      if (!rows.length) return false;
+      if (!rows.length) { timer = setTimeout(wander, 1500); return; }
       const el = rows[Math.floor(Math.random() * rows.length)];
-      target.current = { id: el.id.replace("arena-row-", ""), frac: 0.08 + Math.random() * 0.84 };
-      return true;
-    };
-    const step = () => {
-      if (!alive) return;
-      const from = spot();
-      if (!pick()) { timer = setTimeout(step, 1500); return; }
-      const to = spot();
-      if (!to) { timer = setTimeout(step, 1500); return; }
-      const dist = Math.hypot(to.x - (from ? from.x : to.x), to.y - (from ? from.y : to.y));
-      const ms = from ? Math.max(700, Math.min(3200, (dist / 170) * 1000)) : 0;
-      walking.current = !!from && dist > 4;
-      setPos({ ...to, face: from && to.x < from.x ? -1 : 1, walking: walking.current, ms });
+      target.current = { id: el.id.replace("arena-row-", ""), frac: Math.random(), dy: Math.random() * 16 - 8 };
+      const to = wanderSpot();
+      if (!to) { timer = setTimeout(wander, 1500); return; }
+      const ms = travel(to, false);
       timer = setTimeout(() => {
         if (!alive) return;
-        walking.current = false;
+        moving.current = false;
         setPos((p) => (p ? { ...p, walking: false } : p));
-        timer = setTimeout(step, 1800 + Math.random() * 2200); // stands still for a moment
+        timer = setTimeout(wander, 1800 + Math.random() * 2200); // stands still for a moment
       }, ms + 50);
     };
-    // While it stands still it stays on its row, even if rows above open or close.
+
+    // While it stands or sits it stays with its spot, even if rows above open or close.
     const follow = setInterval(() => {
-      if (walking.current) return;
-      const to = spot();
-      if (to) setPos((p) => (p ? { ...p, x: to.x, y: to.y, ms: 250 } : p));
+      if (moving.current) return;
+      const to = openId ? sitSpot() : wanderSpot();
+      if (to) {
+        cur.current = { x: to.x, y: to.y };
+        setPos((p) => (p ? { ...p, x: to.x, y: to.y, ms: 250 } : p));
+      }
     }, 300);
-    timer = setTimeout(step, 1200);
+
+    clearTimeout(timer);
+    timer = setTimeout(openId ? sitDown : wander, openId ? 80 : 1200);
     return () => { alive = false; clearTimeout(timer); clearInterval(follow); };
-  }, [containerRef]);
+  }, [containerRef, openId]);
 
   if (!pos) return null;
   return (
     <div
       aria-hidden="true"
-      className={`pointer-events-none absolute left-0 top-0 z-10 ${pos.walking ? "arena-walk" : ""}`}
+      className={`pointer-events-none absolute left-0 top-0 z-10 ${pos.walking ? "arena-walk" : ""} ${pos.sit ? "arena-sit" : ""}`}
       style={{
         width: W, height: H,
         transform: `translate(${pos.x}px, ${pos.y}px)`,
@@ -291,16 +336,34 @@ function IdeaWalker({ containerRef }) {
       }}
     >
       <div style={{ transform: `scaleX(${pos.face})`, transformOrigin: "50% 50%" }}>
-        <div className="arena-bob">
+        {pos.sit ? (
           <svg width={W} height={H} viewBox="0 0 60 64">
-            <line className="arena-leg-b" x1="30" y1="46" x2="30" y2="62" stroke="#0F2A24" strokeWidth="5" strokeLinecap="round" />
-            <line className="arena-leg-a" x1="30" y1="46" x2="30" y2="62" stroke="#0F2A24" strokeWidth="5" strokeLinecap="round" />
-            <path d="M30 4 C14 4 8 16 8 24 C8 32 16 34 20 42 L40 42 C44 34 52 32 52 24 C52 16 46 4 30 4 Z" fill="#F6C453" />
-            <rect x="20" y="42" width="20" height="7" rx="2" fill="#5F675F" />
-            <circle cx="37" cy="22" r="5" fill="#fff" />
-            <circle cx="39" cy="22" r="2.5" fill="#0F2A24" />
+            <g className="arena-nod">
+              <path d="M30 4 C14 4 8 16 8 24 C8 32 16 34 20 42 L40 42 C44 34 52 32 52 24 C52 16 46 4 30 4 Z" fill="#F6C453" />
+              <rect x="20" y="42" width="20" height="7" rx="2" fill="#5F675F" />
+              <circle cx="37" cy="22" r="5" fill="#fff" />
+              <circle cx="39" cy="22" r="2.5" fill="#0F2A24" />
+              <path d="M44 12 L50 8 M46 18 L53 17" stroke="#E27A2B" strokeWidth="3" strokeLinecap="round" />
+            </g>
+            <g className="arena-sway">
+              <path d="M26 49 L40 49 L40 62" fill="none" stroke="#0F2A24" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
+            </g>
+            <g className="arena-sway arena-sway2">
+              <path d="M26 49 L34 49 L34 62" fill="none" stroke="#0F2A24" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
+            </g>
           </svg>
-        </div>
+        ) : (
+          <div className="arena-bob">
+            <svg width={W} height={H} viewBox="0 0 60 64">
+              <line className="arena-leg-b" x1="30" y1="46" x2="30" y2="62" stroke="#0F2A24" strokeWidth="5" strokeLinecap="round" />
+              <line className="arena-leg-a" x1="30" y1="46" x2="30" y2="62" stroke="#0F2A24" strokeWidth="5" strokeLinecap="round" />
+              <path d="M30 4 C14 4 8 16 8 24 C8 32 16 34 20 42 L40 42 C44 34 52 32 52 24 C52 16 46 4 30 4 Z" fill="#F6C453" />
+              <rect x="20" y="42" width="20" height="7" rx="2" fill="#5F675F" />
+              <circle cx="37" cy="22" r="5" fill="#fff" />
+              <circle cx="39" cy="22" r="2.5" fill="#0F2A24" />
+            </svg>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -571,7 +634,7 @@ function Row({ item, index, isOpen, onToggle, choice, onChoose, burst, savedNote
           <Icon className="h-6 w-6" />
         </span>
         <span className="min-w-0 flex-1 transition-transform duration-300 ease-out group-hover:translate-x-1.5">
-          <span className="block text-[21px] font-bold leading-tight text-[#0F2A24]">{item.title}</span>
+          <span data-arena-title className="block text-[21px] font-bold leading-tight text-[#0F2A24]">{item.title}</span>
           <span className="mt-0.5 block truncate text-[13px] text-[#5F675F]">{greyLine(item)}</span>
         </span>
         <span className="flex flex-shrink-0 items-center gap-5">
@@ -853,7 +916,7 @@ export default function ArenaPage() {
           {saveError && <p className="text-[16px] text-red-700">{saveError}</p>}
 
           <div className="relative flex flex-col gap-3" ref={listRef}>
-            <IdeaWalker containerRef={listRef} />
+            <IdeaWalker containerRef={listRef} openId={openId} />
             <div className="contents" key={`${tab}-${selFields.join("|")}`}>
             {items.map((it, i) => (
               <Row
