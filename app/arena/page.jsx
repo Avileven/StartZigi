@@ -132,6 +132,7 @@ const ANIMATION_CSS = `
 @keyframes arena-leg-b { 0%, 100% { transform: rotate(-35deg); } 50% { transform: rotate(35deg); } }
 @keyframes arena-sway { 0%, 100% { transform: rotate(-12deg); } 50% { transform: rotate(14deg); } }
 @keyframes arena-nod { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg); } }
+@keyframes arena-look { 0%, 12% { transform: translate(0, 0); } 22%, 38% { transform: translate(-2px, 1px); } 48%, 62% { transform: translate(2px, -1px); } 72%, 86% { transform: translate(1px, 2px); } 100% { transform: translate(0, 0); } }
 @keyframes arena-saved { 0% { opacity: 0; transform: translateY(4px); } 20% { opacity: 1; transform: none; } 80% { opacity: 1; } 100% { opacity: 0; } }
 .arena-fade { animation: arena-fade 320ms ease-out both; }
 .arena-pop { animation: arena-pop 480ms ease-out; }
@@ -146,9 +147,10 @@ const ANIMATION_CSS = `
 .arena-sit .arena-sway { transform-origin: 28px 44px; animation: arena-sway 1100ms ease-in-out infinite; }
 .arena-sit .arena-sway2 { animation-delay: -550ms; }
 .arena-sit .arena-nod { transform-origin: 30px 44px; animation: arena-nod 1600ms ease-in-out infinite; }
+.arena-sit .arena-pupil { animation: arena-look 4200ms ease-in-out infinite; }
 .arena-saved { animation: arena-saved 1400ms ease-out forwards; }
 @media (prefers-reduced-motion: reduce) {
-  .arena-sway, .arena-nod, .arena-bob, .arena-leg-a, .arena-leg-b, .arena-fade, .arena-pop, .arena-particle, .arena-ring, .arena-word, .arena-flash, .arena-pill, .arena-saved { animation: none !important; }
+  .arena-pupil, .arena-sway, .arena-nod, .arena-bob, .arena-leg-a, .arena-leg-b, .arena-fade, .arena-pop, .arena-particle, .arena-ring, .arena-word, .arena-flash, .arena-pill, .arena-saved { animation: none !important; }
 }
 `;
 
@@ -224,104 +226,133 @@ function GlideTabs({ tabs, value, onChange }) {
   );
 }
 
-// A small light bulb (an idea) that lives inside the list.
-// With every idea closed: it walks up and down between the rows, through the text, stops, then walks on.
-// When an idea is open: it walks over, sits down next to that idea's title, and swings its legs.
+// A small light bulb (an idea) that lives inside the list and keeps you company while you scroll.
+// With every idea closed: it walks up and down between the rows you can see, through the text, stops, then walks on.
+// When an idea is open: it walks over, sits down next to that idea's title, swings its legs and looks around.
+// If you scroll the title away it stays with you (on the open card while that is on screen, otherwise it
+// walks among the rows you can see) and comes back to sit by the title when you scroll back.
 // It never blocks a click.
 function IdeaWalker({ containerRef, openId }) {
   const [pos, setPos] = useState(null); // { x, y, face, walking, sit, ms }
-  const cur = useRef({ x: null, y: null });
-  const target = useRef(null); // { id, frac } while wandering
-  const moving = useRef(false);
+  const st = useRef({ mode: "wander", moving: false, nextAt: 0, x: null, y: null, target: null });
   const W = 48;
   const H = 51;
 
   useEffect(() => {
     if (typeof window === "undefined" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return undefined;
     let alive = true;
-    let timer = null;
+    let moveTimer = null;
+    const S = st.current;
+    S.mode = "wander";
+    S.nextAt = Date.now() + 1200;
     const rowEl = (id) => document.getElementById(`arena-row-${id}`);
+    const inView = (r) => r.bottom > 110 && r.top < window.innerHeight - 70;
 
-    // Where it sits: just after the last letter of the open idea's title.
+    const travel = (to, sit) => {
+      const from = S.x === null ? null : { x: S.x, y: S.y };
+      const dist = from ? Math.hypot(to.x - from.x, to.y - from.y) : 0;
+      const ms = from ? Math.max(500, Math.min(2800, (dist / 200) * 1000)) : 0;
+      const face = from && to.x < from.x - 2 ? -1 : 1;
+      S.x = to.x; S.y = to.y;
+      S.moving = dist > 4;
+      setPos({ x: to.x, y: to.y, face, walking: S.moving, sit: false, ms });
+      clearTimeout(moveTimer);
+      moveTimer = setTimeout(() => {
+        if (!alive) return;
+        S.moving = false;
+        setPos((p) => (p ? { ...p, walking: false, sit: !!sit, face: sit ? 1 : p.face } : p));
+        if (!sit) S.nextAt = Date.now() + 1800 + Math.random() * 2200; // stands still for a moment
+      }, ms + 50);
+    };
+
+    // Next to the end of the open idea's title, kept inside the part of the card you can see.
     const sitSpot = () => {
       const c = containerRef.current;
       const row = openId && rowEl(openId);
       const t = row && row.querySelector("[data-arena-title]");
-      if (!c || !t) return null;
+      if (!c || !row || !t) return null;
+      const rr = row.getBoundingClientRect();
+      if (!inView(rr)) return null;
       const range = document.createRange();
       range.selectNodeContents(t);
       const q = range.getBoundingClientRect();
       const cr = c.getBoundingClientRect();
+      let yVp = q.top - 12;
+      yVp = Math.max(yVp, 105); // stays on screen when the title has scrolled up
+      yVp = Math.min(yVp, window.innerHeight - H - 70);
+      yVp = Math.min(Math.max(yVp, rr.top + 4), rr.bottom - H - 4);
       const x = Math.min(q.right - cr.left + 10, cr.width - W - 4);
-      return { x: Math.max(0, x), y: q.top - cr.top - 12 };
+      return { x: Math.max(0, x), y: yVp - cr.top };
     };
-    // Where it stands while wandering: inside a row, over the text.
+
+    const wanderTo = () => {
+      const c = containerRef.current;
+      if (!c) return;
+      const rows = [...c.querySelectorAll('[id^="arena-row-"]')].filter((el) => inView(el.getBoundingClientRect()));
+      if (!rows.length) return;
+      const el = rows[Math.floor(Math.random() * rows.length)];
+      S.target = { id: el.id.replace("arena-row-", ""), frac: Math.random(), dy: Math.random() * 16 - 8 };
+      const spot = wanderSpot();
+      if (spot) travel(spot, false);
+    };
     const wanderSpot = () => {
       const c = containerRef.current;
-      const el = target.current && rowEl(target.current.id);
+      const el = S.target && rowEl(S.target.id);
       if (!c || !el) return null;
       const cr = c.getBoundingClientRect();
       const r = el.getBoundingClientRect();
-      return { x: r.left - cr.left + 24 + (r.width - W - 120) * target.current.frac, y: r.top - cr.top + (r.height - H) / 2 + target.current.dy };
+      return { x: r.left - cr.left + 24 + Math.max(0, r.width - W - 120) * S.target.frac, y: r.top - cr.top + (r.height - H) / 2 + S.target.dy };
     };
-    const travel = (to, sit) => {
-      const from = cur.current.x === null ? null : cur.current;
-      const dist = from ? Math.hypot(to.x - from.x, to.y - from.y) : 0;
-      const ms = from ? Math.max(600, Math.min(2800, (dist / 190) * 1000)) : 0;
-      const face = from && to.x < from.x - 2 ? -1 : 1;
-      moving.current = dist > 4;
-      cur.current = { x: to.x, y: to.y };
-      setPos({ x: to.x, y: to.y, face, walking: moving.current, sit: false, ms });
-      return ms;
-    };
-
-    const sitDown = () => {
-      if (!alive) return;
-      const to = sitSpot();
-      if (!to) { timer = setTimeout(sitDown, 400); return; }
-      const ms = travel(to, true);
-      timer = setTimeout(() => {
-        if (!alive) return;
-        moving.current = false;
-        setPos((p) => (p ? { ...p, walking: false, sit: true, face: 1 } : p));
-      }, ms + 60);
-    };
-
-    const wander = () => {
-      if (!alive) return;
+    const onScreen = () => {
       const c = containerRef.current;
-      if (!c) { timer = setTimeout(wander, 1500); return; }
-      const rows = [...c.querySelectorAll('[id^="arena-row-"]')].filter((el) => {
-        const r = el.getBoundingClientRect();
-        return r.bottom > 120 && r.top < window.innerHeight - 60;
-      });
-      if (!rows.length) { timer = setTimeout(wander, 1500); return; }
-      const el = rows[Math.floor(Math.random() * rows.length)];
-      target.current = { id: el.id.replace("arena-row-", ""), frac: Math.random(), dy: Math.random() * 16 - 8 };
-      const to = wanderSpot();
-      if (!to) { timer = setTimeout(wander, 1500); return; }
-      const ms = travel(to, false);
-      timer = setTimeout(() => {
-        if (!alive) return;
-        moving.current = false;
-        setPos((p) => (p ? { ...p, walking: false } : p));
-        timer = setTimeout(wander, 1800 + Math.random() * 2200); // stands still for a moment
-      }, ms + 50);
+      if (!c || S.y === null) return true;
+      const y = c.getBoundingClientRect().top + S.y;
+      return y > 60 && y < window.innerHeight - 40;
     };
 
-    // While it stands or sits it stays with its spot, even if rows above open or close.
-    const follow = setInterval(() => {
-      if (moving.current) return;
-      const to = openId ? sitSpot() : wanderSpot();
-      if (to) {
-        cur.current = { x: to.x, y: to.y };
-        setPos((p) => (p ? { ...p, x: to.x, y: to.y, ms: 250 } : p));
+    const tick = () => {
+      if (!alive) return;
+      const sit = openId ? sitSpot() : null;
+      if (sit) {
+        if (S.mode !== "sit") {
+          S.mode = "sit";
+          travel(sit, true); // walk over and sit down
+        } else if (!S.moving) {
+          // already sitting: keep its place next to the title (also while you scroll)
+          if (Math.abs(sit.x - S.x) > 1 || Math.abs(sit.y - S.y) > 1) {
+            S.x = sit.x; S.y = sit.y;
+            setPos((p) => (p ? { ...p, x: sit.x, y: sit.y, ms: 120, sit: true } : p));
+          }
+        }
+        return;
       }
-    }, 300);
+      if (S.mode === "sit") { S.mode = "wander"; S.nextAt = 0; } // title is off screen, or the idea was closed: get up
+      if (S.moving) return;
+      if (!onScreen()) { S.nextAt = 0; } // you scrolled away: come along
+      if (Date.now() >= S.nextAt) {
+        S.nextAt = Date.now() + 5000; // replaced when it stops walking
+        wanderTo();
+      } else {
+        const spot = wanderSpot();
+        if (spot && onScreen()) {
+          S.x = spot.x; S.y = spot.y;
+          setPos((p) => (p ? { ...p, x: spot.x, y: spot.y, ms: 120, sit: false } : p));
+        }
+      }
+    };
 
-    clearTimeout(timer);
-    timer = setTimeout(openId ? sitDown : wander, openId ? 80 : 1200);
-    return () => { alive = false; clearTimeout(timer); clearInterval(follow); };
+    let raf = 0;
+    const onScroll = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; tick(); }); };
+    const interval = setInterval(tick, 250);
+    window.addEventListener("scroll", onScroll, { passive: true, capture: true });
+    tick();
+    return () => {
+      alive = false;
+      clearTimeout(moveTimer);
+      clearInterval(interval);
+      cancelAnimationFrame(raf);
+      window.removeEventListener("scroll", onScroll, { capture: true });
+    };
   }, [containerRef, openId]);
 
   if (!pos) return null;
@@ -341,9 +372,8 @@ function IdeaWalker({ containerRef, openId }) {
             <g className="arena-nod">
               <path d="M30 4 C14 4 8 16 8 24 C8 32 16 34 20 42 L40 42 C44 34 52 32 52 24 C52 16 46 4 30 4 Z" fill="#F6C453" />
               <rect x="20" y="42" width="20" height="7" rx="2" fill="#5F675F" />
-              <circle cx="37" cy="22" r="5" fill="#fff" />
-              <circle cx="39" cy="22" r="2.5" fill="#0F2A24" />
-              <path d="M44 12 L50 8 M46 18 L53 17" stroke="#E27A2B" strokeWidth="3" strokeLinecap="round" />
+              <circle cx="37" cy="22" r="5.5" fill="#fff" />
+              <circle className="arena-pupil" cx="38.5" cy="22" r="2.6" fill="#0F2A24" />
             </g>
             <g className="arena-sway">
               <path d="M26 49 L40 49 L40 62" fill="none" stroke="#0F2A24" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
