@@ -22,7 +22,7 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Wrench, PawPrint, Shield, Pencil, Utensils, Heart, Film, Plane, ShoppingBag, GraduationCap,
-  Repeat, Briefcase, Factory, Users, Sparkles, Dumbbell, Landmark, Rocket, Gamepad2, Activity, Target,
+  Repeat, Briefcase, Factory, Users, Sparkles, Dumbbell, Landmark, Rocket, Gamepad2, Activity, Target, Filter as FilterIcon, Check,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 
@@ -35,14 +35,6 @@ const LEVELS = [
   { key: 2, label: "Maybe", dot: "#D9A441" },
   { key: 3, label: "Interesting", dot: "#5FA98A" },
   { key: 4, label: "Amazing", dot: "#1F7059" },
-];
-
-// Filter menu — as in the mockup.
-const FILTERS = [
-  { k: "all", label: "All" },
-  { k: "ai", label: "Found by AI" },
-  { k: "idea", label: "Members' ideas" },
-  { k: "proto", label: "Members' prototypes" },
 ];
 
 // Small picture on every row: an icon per field, on a tile in the mockup's colours.
@@ -62,7 +54,15 @@ const TILES = [
   "bg-[#F6E7BF] text-[#8A5A00]",
   "bg-[#E1E5E2] text-[#44514B]",
 ];
+// Colour of a field chip once it is switched on (same four colours as the row tiles, a bit stronger).
+const CHIP_ON = [
+  "border-[#1F7059] bg-[#1F7059] text-white",
+  "border-[#E27A2B] bg-[#E27A2B] text-white",
+  "border-[#D9A441] bg-[#D9A441] text-[#3B2A00]",
+  "border-[#44514B] bg-[#44514B] text-white",
+];
 const FIELD_ORDER = Object.keys(FIELD_ICON);
+const chipOnOf = (field) => CHIP_ON[Math.max(0, FIELD_ORDER.indexOf(field)) % CHIP_ON.length];
 const tileOf = (field) => TILES[Math.max(0, FIELD_ORDER.indexOf(field)) % TILES.length];
 
 // Tab 2 content: DealSense, in-depth version (text copied from the concept image of 5 Dec 2026).
@@ -127,6 +127,9 @@ const ANIMATION_CSS = `
 @keyframes arena-word { 0% { opacity: 0; transform: translate(-50%, 0) scale(0.5); } 18% { opacity: 1; transform: translate(-50%, -22px) scale(1.25); } 70% { opacity: 1; transform: translate(-50%, -60px) scale(1); } 100% { opacity: 0; transform: translate(-50%, -100px) scale(1); } }
 @keyframes arena-flash { 0% { box-shadow: 0 0 0 0 rgba(31,112,89,0.55); background-color: #DDF0E7; } 100% { box-shadow: 0 0 0 22px rgba(31,112,89,0); background-color: #FDFBF7; } }
 @keyframes arena-pill { 0% { opacity: 0; transform: scale(0.3); } 60% { transform: scale(1.3); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes arena-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+@keyframes arena-leg-a { 0%, 100% { transform: rotate(35deg); } 50% { transform: rotate(-35deg); } }
+@keyframes arena-leg-b { 0%, 100% { transform: rotate(-35deg); } 50% { transform: rotate(35deg); } }
 @keyframes arena-saved { 0% { opacity: 0; transform: translateY(4px); } 20% { opacity: 1; transform: none; } 80% { opacity: 1; } 100% { opacity: 0; } }
 .arena-fade { animation: arena-fade 320ms ease-out both; }
 .arena-pop { animation: arena-pop 480ms ease-out; }
@@ -135,9 +138,12 @@ const ANIMATION_CSS = `
 .arena-word { position: absolute; left: 0; top: 0; white-space: nowrap; font-size: 30px; font-weight: 800; color: var(--c); text-shadow: 0 2px 0 #fff, 0 0 12px #fff; animation: arena-word 1100ms ease-out forwards; }
 .arena-flash { animation: arena-flash 1000ms ease-out; }
 .arena-pill { animation: arena-pill 550ms ease-out both; }
+.arena-walk .arena-bob { animation: arena-bob 260ms ease-in-out infinite; }
+.arena-walk .arena-leg-a { transform-origin: 30px 46px; animation: arena-leg-a 260ms ease-in-out infinite; }
+.arena-walk .arena-leg-b { transform-origin: 30px 46px; animation: arena-leg-b 260ms ease-in-out infinite; }
 .arena-saved { animation: arena-saved 1400ms ease-out forwards; }
 @media (prefers-reduced-motion: reduce) {
-  .arena-fade, .arena-pop, .arena-particle, .arena-ring, .arena-word, .arena-flash, .arena-pill, .arena-saved { animation: none !important; }
+  .arena-bob, .arena-leg-a, .arena-leg-b, .arena-fade, .arena-pop, .arena-particle, .arena-ring, .arena-word, .arena-flash, .arena-pill, .arena-saved { animation: none !important; }
 }
 `;
 
@@ -213,7 +219,94 @@ function GlideTabs({ tabs, value, onChange }) {
   );
 }
 
-function FilterButton({ value, onChange }) {
+// A small light bulb (an idea) that lives inside the list: it walks along the rows, stops at one spot,
+// then walks on and stops somewhere else. It never blocks a click.
+function IdeaWalker({ containerRef }) {
+  const [pos, setPos] = useState(null); // { x, y, face, walking, ms }
+  const target = useRef({ id: null, frac: 0.5 });
+  const walking = useRef(false);
+  const W = 48;
+  const H = 51;
+
+  useEffect(() => {
+    if (typeof window === "undefined" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return undefined;
+    let alive = true;
+    let timer = null;
+    const spot = () => {
+      const c = containerRef.current;
+      const el = target.current.id && document.getElementById(`arena-row-${target.current.id}`);
+      if (!c || !el) return null;
+      const cr = c.getBoundingClientRect();
+      const r = el.getBoundingClientRect();
+      return { x: r.left - cr.left + (r.width - W) * target.current.frac, y: r.bottom - cr.top - H + 2 };
+    };
+    const pick = () => {
+      const c = containerRef.current;
+      if (!c) return false;
+      const rows = [...c.querySelectorAll('[id^="arena-row-"]')].filter((el) => {
+        const r = el.getBoundingClientRect();
+        return r.bottom > 120 && r.top < window.innerHeight - 60;
+      });
+      if (!rows.length) return false;
+      const el = rows[Math.floor(Math.random() * rows.length)];
+      target.current = { id: el.id.replace("arena-row-", ""), frac: 0.08 + Math.random() * 0.84 };
+      return true;
+    };
+    const step = () => {
+      if (!alive) return;
+      const from = spot();
+      if (!pick()) { timer = setTimeout(step, 1500); return; }
+      const to = spot();
+      if (!to) { timer = setTimeout(step, 1500); return; }
+      const dist = Math.hypot(to.x - (from ? from.x : to.x), to.y - (from ? from.y : to.y));
+      const ms = from ? Math.max(700, Math.min(3200, (dist / 170) * 1000)) : 0;
+      walking.current = !!from && dist > 4;
+      setPos({ ...to, face: from && to.x < from.x ? -1 : 1, walking: walking.current, ms });
+      timer = setTimeout(() => {
+        if (!alive) return;
+        walking.current = false;
+        setPos((p) => (p ? { ...p, walking: false } : p));
+        timer = setTimeout(step, 1800 + Math.random() * 2200); // stands still for a moment
+      }, ms + 50);
+    };
+    // While it stands still it stays on its row, even if rows above open or close.
+    const follow = setInterval(() => {
+      if (walking.current) return;
+      const to = spot();
+      if (to) setPos((p) => (p ? { ...p, x: to.x, y: to.y, ms: 250 } : p));
+    }, 300);
+    timer = setTimeout(step, 1200);
+    return () => { alive = false; clearTimeout(timer); clearInterval(follow); };
+  }, [containerRef]);
+
+  if (!pos) return null;
+  return (
+    <div
+      aria-hidden="true"
+      className={`pointer-events-none absolute left-0 top-0 z-10 ${pos.walking ? "arena-walk" : ""}`}
+      style={{
+        width: W, height: H,
+        transform: `translate(${pos.x}px, ${pos.y}px)`,
+        transition: `transform ${pos.ms}ms ${pos.walking ? "linear" : "ease-out"}`,
+      }}
+    >
+      <div style={{ transform: `scaleX(${pos.face})`, transformOrigin: "50% 50%" }}>
+        <div className="arena-bob">
+          <svg width={W} height={H} viewBox="0 0 60 64">
+            <line className="arena-leg-b" x1="30" y1="46" x2="30" y2="62" stroke="#0F2A24" strokeWidth="5" strokeLinecap="round" />
+            <line className="arena-leg-a" x1="30" y1="46" x2="30" y2="62" stroke="#0F2A24" strokeWidth="5" strokeLinecap="round" />
+            <path d="M30 4 C14 4 8 16 8 24 C8 32 16 34 20 42 L40 42 C44 34 52 32 52 24 C52 16 46 4 30 4 Z" fill="#F6C453" />
+            <rect x="20" y="42" width="20" height="7" rx="2" fill="#5F675F" />
+            <circle cx="37" cy="22" r="5" fill="#fff" />
+            <circle cx="39" cy="22" r="2.5" fill="#0F2A24" />
+          </svg>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function FieldFilter({ fields, selected, onToggle, onClear }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   useEffect(() => {
@@ -221,30 +314,54 @@ function FilterButton({ value, onChange }) {
     document.addEventListener("mousedown", close);
     return () => document.removeEventListener("mousedown", close);
   }, []);
-  const current = FILTERS.find((f) => f.k === value) || FILTERS[0];
   return (
     <div className="relative" ref={ref}>
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="flex min-h-[48px] items-center gap-2.5 rounded-[10px] border-2 border-[#1F7059] bg-white px-[18px] text-[16px] font-medium text-[#0F2A24]"
+        aria-expanded={open}
+        className={`flex min-h-[48px] items-center gap-2.5 rounded-[10px] border-2 border-[#1F7059] px-[18px] text-[16px] font-medium transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_6px_16px_rgba(31,112,89,0.2)] active:scale-95 ${
+          selected.length ? "bg-[#1F7059] text-white" : "bg-white text-[#0F2A24]"
+        }`}
       >
-        Show: <b className="text-[#1F7059]">{current.label}</b> <span className="text-[12px]">▾</span>
+        <FilterIcon className="h-4 w-4" />
+        Filter
+        {selected.length > 0 && (
+          <span key={selected.length} className="arena-pill flex h-6 min-w-[24px] items-center justify-center rounded-full bg-white px-1.5 text-[13px] font-bold text-[#1F7059]">
+            {selected.length}
+          </span>
+        )}
+        <span className="text-[12px]">▾</span>
       </button>
       {open && (
-        <div className="arena-fade absolute right-0 top-14 z-10 flex min-w-[240px] flex-col rounded-xl border border-[#D9CFBC] bg-white p-1.5 shadow-[0_10px_30px_rgba(15,42,36,0.15)]">
-          {FILTERS.map((f) => (
-            <button
-              key={f.k}
-              type="button"
-              onClick={() => { onChange(f.k); setOpen(false); }}
-              className={`min-h-[44px] rounded-lg px-3.5 py-3 text-left text-[16px] text-[#0F2A24] ${
-                f.k === value ? "bg-[#E3F0EA] font-semibold" : "bg-white hover:bg-[#F6F1E6]"
-              }`}
-            >
-              {f.label}
-            </button>
-          ))}
+        <div className="arena-fade absolute right-0 top-14 z-20 flex w-[min(560px,calc(100vw-32px))] flex-col gap-3 rounded-2xl border border-[#D9CFBC] bg-white p-4 shadow-[0_10px_30px_rgba(15,42,36,0.15)]">
+          <div className="flex items-center justify-between">
+            <span className="text-[13px] font-semibold uppercase tracking-[0.12em] text-[#8A8F86]">Fields</span>
+            {selected.length > 0 && (
+              <button type="button" onClick={onClear} className="text-[14px] font-semibold text-[#1F7059] hover:underline">Clear</button>
+            )}
+          </div>
+          <div className="flex max-h-[320px] flex-wrap gap-2 overflow-y-auto">
+            {fields.map((f) => {
+              const on = selected.includes(f.name);
+              const Icon = FIELD_ICON[f.name] || Sparkles;
+              return (
+                <button
+                  key={f.name}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => onToggle(f.name)}
+                  className={`flex min-h-[42px] items-center gap-2 rounded-full border-2 px-3.5 text-[15px] font-semibold transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_4px_12px_rgba(15,42,36,0.12)] active:scale-90 ${
+                    on ? chipOnOf(f.name) : "border-[#E3D9C6] bg-[#FDFBF7] text-[#0F2A24] hover:border-[#1F7059]"
+                  }`}
+                >
+                  {on ? <Check className="h-4 w-4" /> : <Icon className="h-4 w-4" />}
+                  {f.name}
+                  <span className={`text-[12px] ${on ? "opacity-80" : "text-[#8A8F86]"}`}>{f.n}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       )}
     </div>
@@ -556,7 +673,7 @@ function Row({ item, index, isOpen, onToggle, choice, onChoose, burst, savedNote
 
 export default function ArenaPage() {
   const [tab, setTab] = useState("incubator");
-  const [filter, setFilter] = useState("all");
+  const [selFields, setSelFields] = useState([]); // empty = every field
   const [ideas, setIdeas] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -567,6 +684,7 @@ export default function ArenaPage() {
   const [burst, setBurst] = useState(null); // { ideaId, level, nonce } for the animation after a click
   const [savedNote, setSavedNote] = useState("");
   const advanceTimer = useRef(null);
+  const listRef = useRef(null);
 
   useEffect(() => () => clearTimeout(advanceTimer.current), []);
 
@@ -627,9 +745,18 @@ export default function ArenaPage() {
     [ideas]
   );
 
-  const items = (tab === "incubator" ? incubatorItems : ACCELERATOR_ROWS).filter(
-    (it) => filter === "all" || it.kind === filter
-  );
+  const tabItems = tab === "incubator" ? incubatorItems : ACCELERATOR_ROWS;
+  const fieldList = useMemo(() => {
+    const m = new Map();
+    tabItems.forEach((it) => m.set(it.field, (m.get(it.field) || 0) + 1));
+    return [...m.entries()].map(([name, n]) => ({ name, n }));
+  }, [tabItems]);
+  const passes = (it) => selFields.length === 0 || selFields.includes(it.field);
+  const items = tabItems.filter(passes);
+  const toggleField = (name) => {
+    setSelFields((cur) => (cur.includes(name) ? cur.filter((x) => x !== name) : [...cur, name]));
+    setOpenId(null);
+  };
 
   const choose = async (ideaId, level, rect) => {
     setSaveError("");
@@ -645,7 +772,7 @@ export default function ArenaPage() {
     // The card moves on to the next idea by itself.
     clearTimeout(advanceTimer.current);
     advanceTimer.current = setTimeout(() => {
-      const list = incubatorItems.filter((it) => filter === "all" || it.kind === filter);
+      const list = incubatorItems.filter(passes);
       const at = list.findIndex((it) => it.id === ideaId);
       const next = at >= 0 ? list[at + 1] : null;
       setOpenId(next ? next.id : null);
@@ -716,16 +843,18 @@ export default function ArenaPage() {
             <GlideTabs
               tabs={[{ key: "incubator", label: TAB_1 }, { key: "accelerator", label: TAB_2 }]}
               value={tab}
-              onChange={(k) => { setTab(k); setOpenId(null); }}
+              onChange={(k) => { setTab(k); setSelFields([]); setOpenId(null); }}
             />
-            <FilterButton value={filter} onChange={(k) => { setFilter(k); setOpenId(null); }} />
+            <FieldFilter fields={fieldList} selected={selFields} onToggle={toggleField} onClear={() => { setSelFields([]); setOpenId(null); }} />
           </div>
 
           {tab === "incubator" && loading && <p className="text-[16px] text-[#5F675F]">Loading…</p>}
           {tab === "incubator" && loadError && <p className="text-[16px] text-red-700">{loadError}</p>}
           {saveError && <p className="text-[16px] text-red-700">{saveError}</p>}
 
-          <div className="flex flex-col gap-3" key={`${tab}-${filter}`}>
+          <div className="relative flex flex-col gap-3" ref={listRef}>
+            <IdeaWalker containerRef={listRef} />
+            <div className="contents" key={`${tab}-${selFields.join("|")}`}>
             {items.map((it, i) => (
               <Row
                 key={it.id}
@@ -742,6 +871,7 @@ export default function ArenaPage() {
             {!loading && !loadError && items.length === 0 && (
               <p className="text-[16px] text-[#5F675F]">Nothing here yet.</p>
             )}
+            </div>
           </div>
         </div>
 
