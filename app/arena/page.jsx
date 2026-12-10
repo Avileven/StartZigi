@@ -286,6 +286,57 @@ function FeedbackBlock({ items }) {
   );
 }
 
+// Right column: a live summary of what the person has rated so far (from the clicks on this page).
+function SummaryPanel({ total, choices, signedIn, ready }) {
+  const counts = LEVELS.map((l) => ({ ...l, n: Object.values(choices).filter((v) => v === l.key).length }));
+  const rated = counts.reduce((a, c) => a + c.n, 0);
+  const pct = total ? Math.min(rated / total, 1) : 0;
+  const R = 62;
+  const C = 2 * Math.PI * R;
+  const biggest = Math.max(1, ...counts.map((c) => c.n));
+  return (
+    <div className="sticky top-6 flex flex-col gap-5 rounded-2xl border border-[#E3D9C6] bg-[#FDFBF7] p-6 shadow-[0_6px_20px_rgba(15,42,36,0.05)]">
+      <span className="text-[13px] font-semibold uppercase tracking-[0.12em] text-[#8A8F86]">Your progress</span>
+      <div className="relative mx-auto h-[160px] w-[160px]">
+        <svg viewBox="0 0 160 160" className="h-full w-full -rotate-90">
+          <circle cx="80" cy="80" r={R} fill="none" stroke="#E9E0D0" strokeWidth="14" />
+          <circle
+            cx="80" cy="80" r={R} fill="none" stroke="#1F7059" strokeWidth="14" strokeLinecap="round"
+            strokeDasharray={C} strokeDashoffset={C * (1 - pct)}
+            style={{ transition: "stroke-dashoffset 900ms cubic-bezier(0.2, 0.8, 0.2, 1)" }}
+          />
+        </svg>
+        <div className="absolute inset-0 flex flex-col items-center justify-center">
+          <span key={rated} className="arena-pill text-[40px] font-extrabold leading-none text-[#0F2A24]">{rated}</span>
+          <span className="mt-1 text-[13px] text-[#5F675F]">of {ready ? total : "—"} rated</span>
+        </div>
+      </div>
+      <div className="flex flex-col gap-3">
+        {counts.map((c) => (
+          <div key={c.key} className="flex flex-col gap-1">
+            <div className="flex items-center justify-between text-[14px]">
+              <span className="flex items-center gap-2 font-medium text-[#0F2A24]">
+                <span className="h-2.5 w-2.5 rounded-full" style={{ background: c.dot }} />
+                {c.label}
+              </span>
+              <span className="font-bold text-[#0F2A24]">{c.n}</span>
+            </div>
+            <div className="h-2 overflow-hidden rounded-full bg-[#EFE7D8]">
+              <div
+                className="h-full rounded-full"
+                style={{ width: `${(c.n / biggest) * 100}%`, background: c.dot, transition: "width 700ms cubic-bezier(0.2, 0.8, 0.2, 1)" }}
+              />
+            </div>
+          </div>
+        ))}
+      </div>
+      {!signedIn && ready && (
+        <span className="text-[13px] leading-[1.5] text-[#5F675F]">You are not signed in, so these choices are not saved.</span>
+      )}
+    </div>
+  );
+}
+
 function Row({ item, index, isOpen, onToggle, choice, onChoose, burst, savedNote }) {
   const Icon = FIELD_ICON[item.field] || Sparkles;
   const chosen = LEVELS.find((l) => l.key === choice);
@@ -301,12 +352,12 @@ function Row({ item, index, isOpen, onToggle, choice, onChoose, burst, savedNote
         type="button"
         onClick={onToggle}
         aria-expanded={isOpen}
-        className="flex min-h-[64px] w-full items-center gap-4 bg-transparent px-6 py-[18px] text-left"
+        className="group flex min-h-[64px] w-full items-center gap-4 bg-transparent px-6 py-[18px] text-left"
       >
-        <span className={`flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-xl ${tileOf(item.field)}`}>
+        <span className={`flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-xl transition-transform duration-300 ease-out group-hover:-rotate-6 group-hover:scale-110 ${tileOf(item.field)}`}>
           <Icon className="h-6 w-6" />
         </span>
-        <span className="min-w-0 flex-1">
+        <span className="min-w-0 flex-1 transition-transform duration-300 ease-out group-hover:translate-x-1.5">
           <span className="block text-[21px] font-bold leading-tight text-[#0F2A24]">{item.title}</span>
           <span className="mt-0.5 block truncate text-[13px] text-[#5F675F]">{greyLine(item)}</span>
         </span>
@@ -326,7 +377,7 @@ function Row({ item, index, isOpen, onToggle, choice, onChoose, burst, savedNote
               {chosen.label}
             </span>
           )}
-          <span className="text-[14px] text-[#5F675F]">{isOpen ? "Close ▴" : "Open ▾"}</span>
+          <span className="text-[14px] text-[#5F675F] transition-all duration-300 group-hover:-translate-x-1 group-hover:font-semibold group-hover:text-[#1F7059]">{isOpen ? "Close ▴" : "Open ▾"}</span>
         </span>
       </button>
 
@@ -599,11 +650,9 @@ export default function ArenaPage() {
           </div>
         </div>
 
-        {/* Right: space reserved for more information (content not decided yet) */}
+        {/* Right: summary of what the person has rated so far */}
         <aside className="hidden lg:block">
-          <div className="sticky top-6 flex min-h-[320px] items-start rounded-2xl border-2 border-dashed border-[#CFC6B4] p-5">
-            <span className="text-[13px] font-semibold uppercase tracking-[0.12em] text-[#8A8F86]">Reserved for more information</span>
-          </div>
+          <SummaryPanel total={incubatorItems.length} choices={choices} signedIn={!!userId} ready={!loading} />
         </aside>
       </div>
     </div>
