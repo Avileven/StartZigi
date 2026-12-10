@@ -19,7 +19,7 @@
 // ============================================================
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Wrench, PawPrint, Shield, Pencil, Utensils, Heart, Film, Plane, ShoppingBag, GraduationCap,
   Repeat, Briefcase, Factory, Users, Sparkles, Dumbbell, Landmark, Rocket, Gamepad2, Activity, Target,
@@ -163,6 +163,56 @@ function makeParticles(level) {
   });
 }
 
+// Two tabs with a white highlight that glides to whichever tab you point at, overshoots a little, and settles.
+function GlideTabs({ tabs, value, onChange }) {
+  const [hover, setHover] = useState(null);
+  const [box, setBox] = useState({ left: 0, width: 0, ready: false });
+  const wrap = useRef(null);
+  const refs = useRef({});
+  const target = hover || value;
+  useLayoutEffect(() => {
+    const measure = () => {
+      const el = refs.current[target];
+      if (el) setBox({ left: el.offsetLeft, width: el.offsetWidth, ready: true });
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [target]);
+  return (
+    <div
+      ref={wrap}
+      className="relative flex gap-1.5 rounded-[14px] bg-[#E9E0D0] p-1.5"
+      onMouseLeave={() => setHover(null)}
+    >
+      <span
+        aria-hidden="true"
+        className="absolute bottom-1.5 top-1.5 rounded-[10px] bg-white shadow-[0_4px_12px_rgba(15,42,36,0.12)]"
+        style={{
+          left: box.left, width: box.width, opacity: box.ready ? 1 : 0,
+          transition: "left 450ms cubic-bezier(0.34, 1.56, 0.64, 1), width 450ms cubic-bezier(0.34, 1.56, 0.64, 1)",
+        }}
+      />
+      {tabs.map((t) => (
+        <button
+          key={t.key}
+          type="button"
+          ref={(el) => { refs.current[t.key] = el; }}
+          onMouseEnter={() => setHover(t.key)}
+          onFocus={() => setHover(t.key)}
+          onBlur={() => setHover(null)}
+          onClick={() => onChange(t.key)}
+          className={`relative z-10 rounded-[10px] px-6 py-3 text-[17px] font-semibold transition-all duration-300 active:scale-95 ${
+            target === t.key ? "-translate-y-px text-[#1F7059]" : "text-[#5F675F]"
+          }`}
+        >
+          {t.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function FilterButton({ value, onChange }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
@@ -252,7 +302,12 @@ function FeedbackBlock({ items }) {
     <div className="flex flex-col gap-3">
       <span className="text-[17px] font-bold text-[#B3500F]">Feedback</span>
       {items.map((it, i) => (
-        <div key={i} className="flex flex-col gap-2.5 rounded-[14px] bg-white p-[18px]">
+        <div
+          key={i}
+          className="flex flex-col gap-2.5 rounded-[14px] border-2 border-transparent bg-white p-[18px] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_8px_20px_rgba(15,42,36,0.08)]"
+          onMouseEnter={(e) => { e.currentTarget.style.borderColor = BURST_COLORS[i % BURST_COLORS.length]; }}
+          onMouseLeave={(e) => { e.currentTarget.style.borderColor = "transparent"; }}
+        >
           {it.section && <span className="text-[12px] font-bold tracking-[0.12em] text-[#B3500F]">{it.section}</span>}
           <span className="text-[16px] font-medium text-[#1C2A26]">{it.q}</span>
           {it.scale && <span className="text-[13px] text-[#5F675F]">{it.scale}</span>}
@@ -286,6 +341,47 @@ function FeedbackBlock({ items }) {
   );
 }
 
+// Keeps its content in view while the person scrolls, whatever the page around it does
+// (it follows the scroll itself instead of relying on CSS "sticky", which stops working inside some layouts).
+function FollowScroll({ children, offset = 24 }) {
+  const holder = useRef(null);
+  const inner = useRef(null);
+  useEffect(() => {
+    const h = holder.current;
+    const el = inner.current;
+    if (!h || !el) return undefined;
+    // The part of the page that actually scrolls: the nearest scrolling ancestor, otherwise the window.
+    const viewTop = () => {
+      for (let p = h.parentElement; p; p = p.parentElement) {
+        const oy = getComputedStyle(p).overflowY;
+        if ((oy === "auto" || oy === "scroll") && p.scrollHeight > p.clientHeight + 1) return p.getBoundingClientRect().top;
+      }
+      return 0;
+    };
+    const update = () => {
+      const holderTop = h.getBoundingClientRect().top;
+      const max = Math.max(0, h.offsetHeight - el.offsetHeight);
+      const y = Math.min(max, Math.max(0, viewTop() + offset - holderTop));
+      el.style.transform = `translateY(${y}px)`;
+    };
+    update();
+    window.addEventListener("scroll", update, { passive: true, capture: true });
+    window.addEventListener("resize", update);
+    const ro = new ResizeObserver(update);
+    ro.observe(h); ro.observe(el);
+    return () => {
+      window.removeEventListener("scroll", update, { capture: true });
+      window.removeEventListener("resize", update);
+      ro.disconnect();
+    };
+  }, [offset]);
+  return (
+    <div ref={holder} className="h-full">
+      <div ref={inner} className="will-change-transform" style={{ transition: "transform 180ms ease-out" }}>{children}</div>
+    </div>
+  );
+}
+
 // Right column: a live summary of what the person has rated so far (from the clicks on this page).
 function SummaryPanel({ total, choices, signedIn, ready }) {
   const counts = LEVELS.map((l) => ({ ...l, n: Object.values(choices).filter((v) => v === l.key).length }));
@@ -295,7 +391,7 @@ function SummaryPanel({ total, choices, signedIn, ready }) {
   const C = 2 * Math.PI * R;
   const biggest = Math.max(1, ...counts.map((c) => c.n));
   return (
-    <div className="sticky top-6 flex flex-col gap-5 rounded-2xl border border-[#E3D9C6] bg-[#FDFBF7] p-6 shadow-[0_6px_20px_rgba(15,42,36,0.05)]">
+    <div className="flex flex-col gap-5 rounded-2xl border border-[#E3D9C6] bg-[#FDFBF7] p-6 shadow-[0_6px_20px_rgba(15,42,36,0.05)]">
       <span className="text-[13px] font-semibold uppercase tracking-[0.12em] text-[#8A8F86]">Your progress</span>
       <div className="relative mx-auto h-[160px] w-[160px]">
         <svg viewBox="0 0 160 160" className="h-full w-full -rotate-90">
@@ -582,8 +678,6 @@ export default function ArenaPage() {
     }
   };
 
-  const tabClass = (active) =>
-    `rounded-[10px] px-6 py-3 text-[17px] font-semibold transition-colors ${active ? "bg-white text-[#1F7059]" : "text-[#5F675F] hover:text-[#1F7059]"}`;
 
   return (
     <div className="min-h-screen w-full bg-[#F3ECDF] text-[#0F2A24]">
@@ -619,10 +713,11 @@ export default function ArenaPage() {
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex gap-1.5 rounded-[14px] bg-[#E9E0D0] p-1.5">
-              <button type="button" className={tabClass(tab === "incubator")} onClick={() => { setTab("incubator"); setOpenId(null); }}>{TAB_1}</button>
-              <button type="button" className={tabClass(tab === "accelerator")} onClick={() => { setTab("accelerator"); setOpenId(null); }}>{TAB_2}</button>
-            </div>
+            <GlideTabs
+              tabs={[{ key: "incubator", label: TAB_1 }, { key: "accelerator", label: TAB_2 }]}
+              value={tab}
+              onChange={(k) => { setTab(k); setOpenId(null); }}
+            />
             <FilterButton value={filter} onChange={(k) => { setFilter(k); setOpenId(null); }} />
           </div>
 
@@ -652,7 +747,7 @@ export default function ArenaPage() {
 
         {/* Right: summary of what the person has rated so far */}
         <aside className="hidden lg:block">
-          <SummaryPanel total={incubatorItems.length} choices={choices} signedIn={!!userId} ready={!loading} />
+          <FollowScroll><SummaryPanel total={incubatorItems.length} choices={choices} signedIn={!!userId} ready={!loading} /></FollowScroll>
         </aside>
       </div>
     </div>
