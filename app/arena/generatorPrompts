@@ -1,0 +1,75 @@
+// ============================================================
+// FILE DESTINATION: app/arena/generatorPrompts.js  (NEW file — nothing existing is touched)
+//
+// The two prompts of the Generator tab and the readers of their answers. Plain strings and functions:
+// no React, no model name. Whatever calls the AI (Gemini in the app's own code) sends the prompt text
+// and passes the answer text back to the matching parse function.
+//
+// Same wording as the tested generator page, v6.0, with one change: a direction is a title only.
+// Everything the model writes is general knowledge: nothing is checked in the market.
+// ============================================================
+import { MODELS } from "./generatorData";
+
+const NOCLAIM =
+  "Everything comes from general knowledge and has not been checked in the market. No statistics, no market claims, no invented demand.";
+
+function modelText(model) {
+  const m = MODELS.find((x) => x.name === model);
+  return m ? `${m.name} (${m.who})` : model;
+}
+
+function context({ domain, model, value }) {
+  return `Domain: "${domain}". Business model: ${modelText(model)}. Added value the product gives: ${value}.`;
+}
+
+// Step 4: three directions.  Answer shape: {"directions":[{"title":""}]}
+export function directionsPrompt(sel) {
+  return (
+    `A founder is exploring this space. ${context(sel)}\n` +
+    `Task: propose exactly 3 different directions inside it. A direction is a specific part of this space where opportunities may be found, ` +
+    `for example "improving the customer experience in medical centers" or "shortening queues in private clinics": a short title of 3 to 8 words. ` +
+    `Do not describe products or solutions. ${NOCLAIM}\n` +
+    `OUTPUT: one JSON object only, no markdown, English: {"directions":[{"title":""}]}.`
+  );
+}
+
+// Step 5: five opportunities.  Answer shape: {"opportunities":[{"title":"","need":"","opportunity":""}]}
+// "shown" = titles already shown in this session (so a second round does not repeat them).
+export function opportunitiesPrompt(sel, shown = []) {
+  return (
+    `StartZig opportunity exploration\n${context(sel)}\nDirection: ${sel.direction}\n\n` +
+    `Task: write exactly 5 opportunities inside this direction. Each has only: title (3 to 7 words), ` +
+    `need (one sentence: who is stuck and what it costs them in money, time or risk), ` +
+    `opportunity (one sentence: what could be built).\n` +
+    `Rules: every opportunity grows from a real problem people face here, not from a product type and not from existing products. ` +
+    `The problem must be recognizable at once and affect many people or real spending. Skip small annoyances and simple weekend apps; ` +
+    `an opportunity needs something beyond a simple app (data, supply, operations, integrations, or two sides to connect). ` +
+    `The five must differ in mechanism. An opportunity is not disqualified because something similar exists; the founder checks that later. ${NOCLAIM}\n` +
+    (shown.length ? `Already shown, do not repeat: ${shown.join("; ")}\n` : "") +
+    `OUTPUT: one JSON object only, no markdown, English: {"opportunities":[{"title":"","need":"","opportunity":""}]}.`
+  );
+}
+
+function readJson(text) {
+  const a = String(text).indexOf("{");
+  const b = String(text).lastIndexOf("}");
+  if (a < 0 || b < a) return null;
+  try { return JSON.parse(String(text).slice(a, b + 1)); } catch { return null; }
+}
+
+// Return a clean list, or null when the answer is not in the expected shape.
+export function parseDirections(text) {
+  const j = readJson(text);
+  if (!j || !Array.isArray(j.directions)) return null;
+  const list = j.directions.map((d) => (typeof d === "string" ? d : d && d.title)).filter(Boolean).slice(0, 3);
+  return list.length ? list : null;
+}
+
+export function parseOpportunities(text) {
+  const j = readJson(text);
+  if (!j || !Array.isArray(j.opportunities)) return null;
+  const list = j.opportunities
+    .filter((o) => o && o.title && o.need && o.opportunity)
+    .map((o) => ({ title: String(o.title), need: String(o.need), opportunity: String(o.opportunity) }));
+  return list.length ? list : null;
+}
