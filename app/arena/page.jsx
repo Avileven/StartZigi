@@ -10,11 +10,13 @@
 //                         Its feedback questions are shown only so the design can be judged — nothing is saved.
 //   Closed row           — small picture, title, grey line "source · field · Since date". All rows closed on entry.
 //   Interest click       — anyone can click. Signed-in person: saved to opp_interest (counters update by trigger).
-//                          Signed-out visitor: shown on screen only; nothing is saved yet
-//                          (counting clicks without an account needs a separate DB piece — not built).
+//                          Signed-out visitor: saved as a GUEST vote (table opp_guest_interest, through the function
+//                          opp_guest_vote, with a random id kept in this browser). Guest votes are counted separately.
+//                          Needs arena-connect SQL to be run first.
 //   Life in the page     — smooth open/close, hover lift, a burst animation after a click, the card moves on to the
 //                          next idea by itself, and rows you already rated carry a small marker.
-//   No links to this page from anywhere: open it by typing /arena.
+//   Header: Register / Log in (guest) or "Signed in as <name>" + Log out (signed in). Both go back to /arena.
+//   Incubator has two sub-tabs: Ideas (the list) and Generator (GeneratorTab, in app/arena/GeneratorTab.jsx).
 //   Sits inside the normal app layout because /arena is not in LayoutWrapper's marketingPages — not edited.
 // ============================================================
 "use client";
@@ -29,7 +31,6 @@ import GeneratorTab from "./GeneratorTab";
 
 const TAB_1 = "Incubator";
 const TAB_2 = "Accelerator";
-const TAB_3 = "Generator";
 
 // Interest levels — as in the mockup. Dot colours come from the mockup's palette.
 const LEVELS = [
@@ -668,7 +669,7 @@ function SummaryPanel({ total, choices, signedIn, ready }) {
         ))}
       </div>
       {!signedIn && ready && (
-        <span className="text-[13px] leading-[1.5] text-[#5F675F]">You are not signed in, so these choices are not saved.</span>
+        <span className="text-[13px] leading-[1.5] text-[#5F675F]">You are not signed in. Your choices are counted as a guest.</span>
       )}
     </div>
   );
@@ -795,6 +796,79 @@ function Row({ item, index, isOpen, onToggle, choice, onChoose, burst, savedNote
   );
 }
 
+// Guest id: random, kept in this browser only (a guest who clears the browser can vote again).
+const GUEST_KEY = "arena_guest_id";
+function getGuestId() {
+  try {
+    let g = window.localStorage.getItem(GUEST_KEY);
+    if (!g || g.length < 16 || g.length > 64) {
+      g = window.crypto && window.crypto.randomUUID
+        ? window.crypto.randomUUID()
+        : `g-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+      window.localStorage.setItem(GUEST_KEY, g);
+    }
+    return g;
+  } catch (e) {
+    return null;
+  }
+}
+
+const AUTH_BTN =
+  "rounded-full border-2 border-[#0F2A24] px-5 py-2 text-[15px] font-semibold transition-all duration-200 hover:-translate-y-px active:scale-95";
+
+// Top-right of the page: who is in, or how to get in. Register and Log in come back to /arena.
+function AuthBar({ ready, userId, userName }) {
+  if (!ready) return null;
+  if (userId) {
+    return (
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="text-[15px] text-[#5F675F]">
+          Signed in as <b className="text-[#0F2A24]">{userName || "you"}</b>
+        </span>
+        <button
+          type="button"
+          className={`${AUTH_BTN} bg-transparent text-[#0F2A24] hover:bg-white`}
+          onClick={async () => {
+            await supabase.auth.signOut();
+            window.location.reload();
+          }}
+        >
+          Log out
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <a href="/login?next=%2Farena" className={`${AUTH_BTN} bg-transparent text-[#0F2A24] hover:bg-white`}>Log in</a>
+      <a href="/register?next=%2Farena" className={`${AUTH_BTN} border-[#1F7059] bg-[#1F7059] text-white hover:bg-[#17594A]`}>Register</a>
+    </div>
+  );
+}
+
+// Second level under Incubator: the list of ideas, or the generator.
+function SubTabs({ value, onChange }) {
+  const tabs = [{ key: "ideas", label: "Ideas" }, { key: "generator", label: "Generator" }];
+  return (
+    <div className="flex flex-wrap gap-2">
+      {tabs.map((t) => (
+        <button
+          key={t.key}
+          type="button"
+          onClick={() => onChange(t.key)}
+          className={`rounded-full border-2 px-5 py-1.5 text-[15px] font-semibold transition-all duration-200 active:scale-95 ${
+            value === t.key
+              ? "border-[#1F7059] bg-[#1F7059] text-white"
+              : "border-[#D8CDB8] bg-transparent text-[#5F675F] hover:border-[#1F7059] hover:text-[#1F7059]"
+          }`}
+        >
+          {t.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export default function ArenaPage() {
   const [tab, setTab] = useState("incubator");
   const [selFields, setSelFields] = useState([]); // empty = every field
@@ -802,6 +876,8 @@ export default function ArenaPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [userId, setUserId] = useState(null);
+  const [userName, setUserName] = useState("");
+  const [sub, setSub] = useState("ideas"); // Incubator sub-tab: "ideas" | "generator"
   const [choices, setChoices] = useState({});
   const [saveError, setSaveError] = useState("");
   const [openId, setOpenId] = useState(null); // every row is closed on entry
@@ -835,6 +911,16 @@ export default function ArenaPage() {
         const uid = auth?.user?.id || null;
         if (cancelled) return;
         setUserId(uid);
+        setUserName(auth?.user?.user_metadata?.username || auth?.user?.email || "");
+        if (!uid) {
+          // Guest: bring back the choices made earlier in this browser.
+          const gid = getGuestId();
+          if (gid) {
+            const { data: gv, error: gvError } = await supabase.rpc("opp_guest_my_votes", { p_guest: gid });
+            if (gvError) console.error("Guest votes could not be read:", gvError);
+            else if (!cancelled) setChoices(Object.fromEntries((gv || []).map((m) => [m.idea_id, m.level])));
+          }
+        }
         if (uid) {
           const { data: mine, error: mineError } = await supabase
             .from("opp_interest")
@@ -877,6 +963,7 @@ export default function ArenaPage() {
   }, [tabItems]);
   const passes = (it) => selFields.length === 0 || selFields.includes(it.field);
   const items = tabItems.filter(passes);
+  const gen = tab === "incubator" && sub === "generator"; // the generator replaces the list and the side column
   const toggleField = (name) => {
     setSelFields((cur) => (cur.includes(name) ? cur.filter((x) => x !== name) : [...cur, name]));
     setOpenId(null);
@@ -907,13 +994,19 @@ export default function ArenaPage() {
       }
     }, 2600);
 
-    if (!userId) { setSavedNote("Got it"); return; } // signed-out visitor: shown on screen only
-    const { error } = await supabase
-      .from("opp_interest")
-      .upsert(
-        { idea_id: ideaId, user_id: userId, level, updated_at: new Date().toISOString() },
-        { onConflict: "idea_id,user_id" }
-      );
+    let error;
+    if (!userId) {
+      const gid = getGuestId();
+      if (!gid) { setSavedNote("Got it"); return; } // this browser cannot keep a guest id: shown on screen only
+      ({ error } = await supabase.rpc("opp_guest_vote", { p_idea: ideaId, p_guest: gid, p_level: level }));
+    } else {
+      ({ error } = await supabase
+        .from("opp_interest")
+        .upsert(
+          { idea_id: ideaId, user_id: userId, level, updated_at: new Date().toISOString() },
+          { onConflict: "idea_id,user_id" }
+        ));
+    }
     if (error) {
       console.error("Arena save failed:", error);
       setSavedNote("");
@@ -932,31 +1025,35 @@ export default function ArenaPage() {
   return (
     <div className="min-h-screen w-full bg-[#F3ECDF] text-[#0F2A24]">
       <style>{ANIMATION_CSS}</style>
-      <div className={`mx-auto grid max-w-[1320px] gap-8 px-6 pb-16 pt-10 ${tab === "generator" ? "" : "lg:grid-cols-[minmax(0,1fr)_340px]"}`}>
+      <div className={`mx-auto grid max-w-[1320px] gap-8 px-6 pb-16 pt-10 ${gen ? "" : "lg:grid-cols-[minmax(0,1fr)_340px]"}`}>
         {/* Left: the arena */}
         <div className="flex min-w-0 flex-col gap-[22px]">
-          <div className="flex flex-col gap-2">
-            <h1 className="m-0 text-[44px] font-extrabold leading-[1.1] tracking-[-0.02em]">Opportunities</h1>
-            <p className="m-0 text-[18px] text-[#5F675F]">Business opportunities shaped by the entrepreneurial community.</p>
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="flex flex-col gap-2">
+              <h1 className="m-0 text-[44px] font-extrabold leading-[1.1] tracking-[-0.02em]">Opportunities</h1>
+              <p className="m-0 text-[18px] text-[#5F675F]">Business opportunities shaped by the entrepreneurial community.</p>
+            </div>
+            <AuthBar ready={!loading} userId={userId} userName={userName} />
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-4">
             <GlideTabs
-              tabs={[{ key: "incubator", label: TAB_1 }, { key: "accelerator", label: TAB_2 }, { key: "generator", label: TAB_3 }]}
+              tabs={[{ key: "incubator", label: TAB_1 }, { key: "accelerator", label: TAB_2 }]}
               value={tab}
-              onChange={(k) => { setTab(k); setSelFields([]); setOpenId(null); }}
+              onChange={(k) => { setTab(k); setSub("ideas"); setSelFields([]); setOpenId(null); }}
             />
-            {tab !== "generator" && <FieldFilter fields={fieldList} selected={selFields} onToggle={toggleField} onClear={() => { setSelFields([]); setOpenId(null); }} />}
+            {!gen && <FieldFilter fields={fieldList} selected={selFields} onToggle={toggleField} onClear={() => { setSelFields([]); setOpenId(null); }} />}
           </div>
 
-          {tab === "incubator" && loading && <p className="text-[16px] text-[#5F675F]">Loading…</p>}
-          {tab === "incubator" && loadError && <p className="text-[16px] text-red-700">{loadError}</p>}
+          {tab === "incubator" && <SubTabs value={sub} onChange={(k) => { setSub(k); setOpenId(null); }} />}
+
+          {gen && <GeneratorTab />}
+
+          {!gen && tab === "incubator" && loading && <p className="text-[16px] text-[#5F675F]">Loading…</p>}
+          {!gen && tab === "incubator" && loadError && <p className="text-[16px] text-red-700">{loadError}</p>}
           {saveError && <p className="text-[16px] text-red-700">{saveError}</p>}
 
-          {tab === "generator" && <GeneratorTab />}
-
-          {tab !== "generator" && (
-          <div className="relative flex flex-col gap-3" ref={listRef}>
+          <div className={`relative flex flex-col gap-3 ${gen ? "hidden" : ""}`} ref={listRef}>
             <IdeaWalker containerRef={listRef} openId={openId} burst={burst} />
             <div className="contents" key={`${tab}-${selFields.join("|")}`}>
             {items.map((it, i) => (
@@ -977,15 +1074,12 @@ export default function ArenaPage() {
             )}
             </div>
           </div>
-          )}
         </div>
 
         {/* Right: summary of what the person has rated so far */}
-        {tab !== "generator" && (
-        <aside className="hidden lg:block">
+        <aside className={gen ? "hidden" : "hidden lg:block"}>
           <FollowScroll><SummaryPanel total={incubatorItems.length} choices={choices} signedIn={!!userId} ready={!loading} /></FollowScroll>
         </aside>
-        )}
       </div>
     </div>
   );

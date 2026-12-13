@@ -26,7 +26,7 @@ export default function LayoutWrapper({ children }) {
     (async () => {
       try {
         const u = await User.me();
-        if (!cancelled && u && !u.accepted_tos_date) router.replace("/dashboard");
+        if (!cancelled && u && !u.accepted_tos_date) router.replace(pathname?.startsWith("/arena") ? "/dashboard?next=" + encodeURIComponent(pathname) : "/dashboard");
       } catch (e) {
         // not signed in or lookup failed: leave the page as it is
       }

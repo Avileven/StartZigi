@@ -838,6 +838,13 @@ if (userVentures.length === 0) {
       });
    
     setShowToS(false);
+    // [ARENA] A user who was sent here from the arena goes straight back there after accepting the terms.
+    // (No dashboard reload in that case: a user with no venture would be sent on to create one.)
+    const nextPath = new URLSearchParams(window.location.search).get("next");
+    if (nextPath && (nextPath === "/arena" || nextPath.startsWith("/arena/"))) {
+      router.push(nextPath);
+      return;
+    }
     // Reloading data after accepting ToS
     loadDashboard();
   } catch (error) {

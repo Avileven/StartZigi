@@ -67,6 +67,7 @@ const getNavigationItems = (venture) => {
 
 
     { title: "Dashboard", url: createPageUrl("dashboard"), icon: LayoutDashboard, alwaysActive: true },
+    { title: "Arena", url: "/arena", icon: Globe, alwaysActive: true },
     {
       title: "Beta Page",
       // ✅ FIX: folder is /beta-testing
@@ -186,7 +187,7 @@ export default function ClientLayout({ children }) {
         // a user with no venture on to create one. The terms pages themselves stay readable.
         const tosOpenPaths = ["/dashboard", "/terms", "/privacypolicy", "/disclaimer"];
         if (!currentUser.accepted_tos_date && !tosOpenPaths.some((p) => pathname === p || pathname?.startsWith(p + "/"))) {
-          router.replace("/dashboard");
+          router.replace(pathname?.startsWith("/arena") ? "/dashboard?next=" + encodeURIComponent(pathname) : "/dashboard");
           return;
         }
 

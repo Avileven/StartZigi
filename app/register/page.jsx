@@ -1,6 +1,6 @@
 // register
 "use client";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabase";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -14,6 +14,14 @@ export default function RegisterPage() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+
+  // [ARENA] Where to go after signing up / in. Comes from ?next= (for example /arena); otherwise as before.
+  const [nextPath, setNextPath] = useState("/dashboard");
+  useEffect(() => {
+    const n = new URLSearchParams(window.location.search).get("next");
+    if (n && n.startsWith("/") && !n.startsWith("//")) setNextPath(n);
+  }, []);
+  const loginHref = nextPath !== "/dashboard" ? `/login?next=${encodeURIComponent(nextPath)}` : "/login";
 
   const handleRegister = async (e) => {
     e.preventDefault();
@@ -64,7 +72,7 @@ if (data?.user?.identities?.length === 0) {
 // The DB trigger handles the INSERT automatically on signup.
 
 alert("Registration successful! Please check your email to confirm your account.");
-router.push("/login");
+router.push(loginHref);
 
 
   };
@@ -133,11 +141,11 @@ router.push("/login");
           <span className="text-xs text-gray-400">or</span>
           <div className="flex-1 h-px bg-gray-200" />
         </div>
-        <GoogleSignInButton next={"/dashboard"} />
+        <GoogleSignInButton next={nextPath} />
 
         <p className="text-sm text-center mt-4">
           Already have an account?{" "}
-          <Link href="/login" className="text-indigo-600 hover:underline">
+          <Link href={loginHref} className="text-indigo-600 hover:underline">
             Sign in
           </Link>
         </p>
