@@ -25,9 +25,11 @@ import {
   Repeat, Briefcase, Factory, Users, Sparkles, Dumbbell, Landmark, Rocket, Gamepad2, Activity, Target, Filter as FilterIcon, Check,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import GeneratorTab from "./GeneratorTab";
 
 const TAB_1 = "Incubator";
 const TAB_2 = "Accelerator";
+const TAB_3 = "Generator";
 
 // Interest levels — as in the mockup. Dot colours come from the mockup's palette.
 const LEVELS = [
@@ -930,7 +932,7 @@ export default function ArenaPage() {
   return (
     <div className="min-h-screen w-full bg-[#F3ECDF] text-[#0F2A24]">
       <style>{ANIMATION_CSS}</style>
-      <div className="mx-auto grid max-w-[1320px] gap-8 px-6 pb-16 pt-10 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className={`mx-auto grid max-w-[1320px] gap-8 px-6 pb-16 pt-10 ${tab === "generator" ? "" : "lg:grid-cols-[minmax(0,1fr)_340px]"}`}>
         {/* Left: the arena */}
         <div className="flex min-w-0 flex-col gap-[22px]">
           <div className="flex flex-col gap-2">
@@ -940,17 +942,20 @@ export default function ArenaPage() {
 
           <div className="flex flex-wrap items-center justify-between gap-4">
             <GlideTabs
-              tabs={[{ key: "incubator", label: TAB_1 }, { key: "accelerator", label: TAB_2 }]}
+              tabs={[{ key: "incubator", label: TAB_1 }, { key: "accelerator", label: TAB_2 }, { key: "generator", label: TAB_3 }]}
               value={tab}
               onChange={(k) => { setTab(k); setSelFields([]); setOpenId(null); }}
             />
-            <FieldFilter fields={fieldList} selected={selFields} onToggle={toggleField} onClear={() => { setSelFields([]); setOpenId(null); }} />
+            {tab !== "generator" && <FieldFilter fields={fieldList} selected={selFields} onToggle={toggleField} onClear={() => { setSelFields([]); setOpenId(null); }} />}
           </div>
 
           {tab === "incubator" && loading && <p className="text-[16px] text-[#5F675F]">Loading…</p>}
           {tab === "incubator" && loadError && <p className="text-[16px] text-red-700">{loadError}</p>}
           {saveError && <p className="text-[16px] text-red-700">{saveError}</p>}
 
+          {tab === "generator" && <GeneratorTab />}
+
+          {tab !== "generator" && (
           <div className="relative flex flex-col gap-3" ref={listRef}>
             <IdeaWalker containerRef={listRef} openId={openId} burst={burst} />
             <div className="contents" key={`${tab}-${selFields.join("|")}`}>
@@ -972,12 +977,15 @@ export default function ArenaPage() {
             )}
             </div>
           </div>
+          )}
         </div>
 
         {/* Right: summary of what the person has rated so far */}
+        {tab !== "generator" && (
         <aside className="hidden lg:block">
           <FollowScroll><SummaryPanel total={incubatorItems.length} choices={choices} signedIn={!!userId} ready={!loading} /></FollowScroll>
         </aside>
+        )}
       </div>
     </div>
   );
