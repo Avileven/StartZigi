@@ -123,11 +123,11 @@ export default function LoginPage() {
           <span className="text-xs text-gray-400">or</span>
           <div className="flex-1 h-px bg-gray-200" />
         </div>
-        <GoogleSignInButton next={{redirectPath}} />
+        <GoogleSignInButton next={redirectPath} />
 
         <p className="text-sm text-center mt-4">
           Don't have an account?{" "}
-          <Link href="/register" className="text-indigo-600 hover:underline">
+          <Link href={redirectPath !== "/dashboard" ? `/register?next=${encodeURIComponent(redirectPath)}` : "/register"} className="text-indigo-600 hover:underline">
             Sign up
           </Link>
         </p>
