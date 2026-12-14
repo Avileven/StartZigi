@@ -6,7 +6,7 @@
 // ============================================================
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import {
   Plane, Car, Utensils, Wine, HeartPulse, Dumbbell, Moon, Baby, Backpack, PawPrint, Wrench, House, Landmark,
   ShoppingBag, Shirt, Heart, Users, CalendarDays, Gamepad2, Clapperboard, GraduationCap, Languages, Briefcase,
@@ -277,40 +277,5 @@ export function VentureBody({ item }) {
           </div>
         )}
     </>
-  );
-}
-
-// The link of a venture's own page: to copy and use in a post.
-export function ShareLine({ slug }) {
-  const [origin, setOrigin] = useState("");
-  const [copied, setCopied] = useState(false);
-  useEffect(() => setOrigin(window.location.origin), []);
-  const url = `${origin}/arena/${slug}`;
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch (e) {
-      // the link stays selectable in the box
-    }
-  };
-  return (
-    <div className="flex flex-col gap-2 rounded-[14px] bg-white p-4">
-      <span className="text-[12px] font-bold tracking-[0.12em] text-[#B3500F]">PAGE OF THIS VENTURE</span>
-      <div className="flex flex-wrap items-center gap-2.5">
-        <input
-          readOnly
-          value={url}
-          onFocus={(e) => e.target.select()}
-          className="min-w-0 flex-1 rounded-[10px] border border-[#D9CFBC] bg-[#F6F1E6] px-3 py-2 text-[14px] text-[#1C2A26]"
-          aria-label="Link to this venture"
-        />
-        <button type="button" onClick={copy} className="min-h-[42px] rounded-xl border-2 border-[#1F7059] bg-white px-4 text-[14px] font-semibold text-[#1F7059] transition-all duration-150 hover:bg-[#E3F0EA] active:scale-95">
-          {copied ? "Copied" : "Copy link"}
-        </button>
-        <a href={`/arena/${slug}`} className="text-[14px] font-semibold text-[#1F7059] underline">Open page</a>
-      </div>
-    </div>
   );
 }

@@ -20,7 +20,11 @@
 //   Interest click - signed in: saved to opp_interest. Guest: saved as a guest vote (opp_guest_vote) if the
 //                 arena-connect SQL was run. Guest votes are counted separately.
 //   Right column - standout opportunities (names only) and how many opportunities each tab holds.
-//   Header      - Register / Log in (guest) or "Signed in as <name>" + Log out. Both come back to /arena.
+//   Header      - top of the screen: StartZig on the left; Register / Log in (guest) or "Signed in as <name>" + Log out
+//                 on the right. Both come back to /arena. Title, subtitle and tabs are centered above the list.
+//   Filter      - Show: All opportunities / Not rated by me / Rated by me, plus domains. Green; orange while
+//                 "Not rated by me" is on. A row shows what you rated, or "You haven't rated".
+//   The bulb    - yellow in the Incubator; green in the Accelerator, where it only walks around.
 // ============================================================
 "use client";
 
@@ -29,8 +33,8 @@ import { Filter as FilterIcon, Check } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import GeneratorTab from "./GeneratorTab";
 import {
-  AUTH_BTN, AuthBar, BrandHeader, DomainChip, ModelChip, InsightsBlock, ScoreBlock, VentureBody, ShareLine,
-  chipOnOf, tileOf, domainIcon, formatPublished, kindOfSource,
+  AUTH_BTN, AuthBar, BrandHeader, DomainChip, ModelChip, InsightsBlock, ScoreBlock, VentureBody,
+  tileOf, domainIcon, formatPublished, kindOfSource,
 } from "./arenaParts";
 
 const TAB_1 = "Incubator";
@@ -159,7 +163,8 @@ function GlideTabs({ tabs, value, onChange }) {
 // still on screen it stays with you at the edge of the card; if the card leaves the screen it walks among the rows
 // you can see, and sits by the question again when you scroll back.
 // It never blocks a click.
-function IdeaWalker({ containerRef, openId, burst }) {
+function IdeaWalker({ containerRef, openId, burst, green, noSit }) {
+  const bulbColor = green ? "#1F7059" : "#F6C453"; // yellow in the Incubator, green in the Accelerator
   const [pos, setPos] = useState(null); // { x, y, face, walking, sit, ms }
   const [react, setReact] = useState(0); // level of the rating it is reacting to (0 = none)
   useEffect(() => {
@@ -259,7 +264,7 @@ function IdeaWalker({ containerRef, openId, burst }) {
 
     const tick = () => {
       if (!alive) return;
-      const sit = openId ? sitSpot() : null;
+      const sit = openId && !noSit ? sitSpot() : null; // in the Accelerator it only walks around
       if (sit) {
         if (S.mode !== "sit") {
           S.mode = "sit";
@@ -305,7 +310,7 @@ function IdeaWalker({ containerRef, openId, burst }) {
       cancelAnimationFrame(raf);
       window.removeEventListener("scroll", onScroll, { capture: true });
     };
-  }, [containerRef, openId]);
+  }, [containerRef, openId, noSit]);
 
   if (!pos) return null;
   return (
@@ -325,7 +330,7 @@ function IdeaWalker({ containerRef, openId, burst }) {
           <svg key={`sit-${pos.appear || 0}`} className="arena-appear" width={W} height={H} viewBox="0 0 60 64" style={{ overflow: "visible" }}>
             <g className="arena-whole">
               <g className="arena-nod">
-                <path className="arena-bulb" d="M30 4 C14 4 8 16 8 24 C8 32 16 34 20 42 L40 42 C44 34 52 32 52 24 C52 16 46 4 30 4 Z" fill="#F6C453" />
+                <path className="arena-bulb" d="M30 4 C14 4 8 16 8 24 C8 32 16 34 20 42 L40 42 C44 34 52 32 52 24 C52 16 46 4 30 4 Z" fill={bulbColor} />
                 <rect x="20" y="42" width="20" height="7" rx="2" fill="#5F675F" />
                 <circle cx="22" cy="22" r="6" fill="#fff" />
                 <circle cx="38" cy="22" r="6" fill="#fff" />
@@ -350,7 +355,7 @@ function IdeaWalker({ containerRef, openId, burst }) {
             <svg width={W} height={H} viewBox="0 0 60 64">
               <line className="arena-leg-b" x1="30" y1="46" x2="30" y2="62" stroke="#0F2A24" strokeWidth="5" strokeLinecap="round" />
               <line className="arena-leg-a" x1="30" y1="46" x2="30" y2="62" stroke="#0F2A24" strokeWidth="5" strokeLinecap="round" />
-              <path d="M30 4 C14 4 8 16 8 24 C8 32 16 34 20 42 L40 42 C44 34 52 32 52 24 C52 16 46 4 30 4 Z" fill="#F6C453" />
+              <path d="M30 4 C14 4 8 16 8 24 C8 32 16 34 20 42 L40 42 C44 34 52 32 52 24 C52 16 46 4 30 4 Z" fill={bulbColor} />
               <rect x="20" y="42" width="20" height="7" rx="2" fill="#5F675F" />
               <circle cx="31" cy="22" r="5" fill="#fff" />
               <circle cx="44" cy="22" r="5" fill="#fff" />
@@ -367,7 +372,11 @@ function IdeaWalker({ containerRef, openId, burst }) {
 
 function FieldFilter({ fields, selected, onToggle, onClear, showRate, rate, onRate }) {
   const [open, setOpen] = useState(false);
-  const active = selected.length + (showRate && rate === "unrated" ? 1 : 0);
+  const active = selected.length + (showRate && rate !== "all" ? 1 : 0);
+  // Green for "All opportunities" and "Rated by me", orange while "Not rated by me" is on (button and chosen domains).
+  const orange = showRate && rate === "unrated";
+  const GREEN_ON = "border-[#1F7059] bg-[#1F7059] text-white";
+  const ORANGE_ON = "border-[#E27A2B] bg-[#E27A2B] text-white";
   const ref = useRef(null);
   useEffect(() => {
     const close = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
@@ -380,14 +389,14 @@ function FieldFilter({ fields, selected, onToggle, onClear, showRate, rate, onRa
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className={`flex min-h-[48px] items-center gap-2.5 rounded-[10px] border-2 border-[#1F7059] px-[18px] text-[16px] font-medium transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_6px_16px_rgba(31,112,89,0.2)] active:scale-95 ${
-          active ? "bg-[#1F7059] text-white" : "bg-white text-[#0F2A24]"
-        }`}
+        className={`flex min-h-[48px] items-center gap-2.5 rounded-[10px] border-2 px-[18px] text-[16px] font-medium transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_6px_16px_rgba(31,112,89,0.2)] active:scale-95 ${
+          orange ? "border-[#E27A2B]" : "border-[#1F7059]"
+        } ${active ? (orange ? "bg-[#E27A2B] text-white" : "bg-[#1F7059] text-white") : "bg-white text-[#0F2A24]"}`}
       >
         <FilterIcon className="h-4 w-4" />
         Filter
         {active > 0 && (
-          <span key={active} className="arena-pill flex h-6 min-w-[24px] items-center justify-center rounded-full bg-white px-1.5 text-[13px] font-bold text-[#1F7059]">
+          <span key={active} className={`arena-pill flex h-6 min-w-[24px] items-center justify-center rounded-full bg-white px-1.5 text-[13px] font-bold ${orange ? "text-[#E27A2B]" : "text-[#1F7059]"}`}>
             {active}
           </span>
         )}
@@ -399,14 +408,14 @@ function FieldFilter({ fields, selected, onToggle, onClear, showRate, rate, onRa
             <div className="flex flex-col gap-2">
               <span className="text-[13px] font-semibold uppercase tracking-[0.12em] text-[#8A8F86]">Show</span>
               <div className="flex flex-wrap gap-2">
-                {[["all", "All opportunities"], ["unrated", "Not rated"]].map(([k, label]) => (
+                {[["all", "All opportunities"], ["unrated", "Not rated by me"], ["rated", "Rated by me"]].map(([k, label]) => (
                   <button
                     key={k}
                     type="button"
                     aria-pressed={rate === k}
                     onClick={() => onRate(k)}
                     className={`flex min-h-[42px] items-center rounded-full border-2 px-3.5 text-[15px] font-semibold transition-all duration-200 active:scale-90 ${
-                      rate === k ? "border-[#1F7059] bg-[#1F7059] text-white" : "border-[#E3D9C6] bg-[#FDFBF7] text-[#0F2A24] hover:border-[#1F7059]"
+                      rate === k ? (k === "unrated" ? ORANGE_ON : GREEN_ON) : "border-[#E3D9C6] bg-[#FDFBF7] text-[#0F2A24] hover:border-[#1F7059]"
                     }`}
                   >
                     {label}
@@ -418,7 +427,7 @@ function FieldFilter({ fields, selected, onToggle, onClear, showRate, rate, onRa
           <div className="flex items-center justify-between">
             <span className="text-[13px] font-semibold uppercase tracking-[0.12em] text-[#8A8F86]">Fields</span>
             {active > 0 && (
-              <button type="button" onClick={onClear} className="text-[14px] font-semibold text-[#1F7059] hover:underline">Clear</button>
+              <button type="button" onClick={onClear} className={`text-[14px] font-semibold hover:underline ${orange ? "text-[#E27A2B]" : "text-[#1F7059]"}`}>Clear</button>
             )}
           </div>
           <div className="flex max-h-[320px] flex-wrap gap-2 overflow-y-auto">
@@ -432,7 +441,7 @@ function FieldFilter({ fields, selected, onToggle, onClear, showRate, rate, onRa
                   aria-pressed={on}
                   onClick={() => onToggle(f.name)}
                   className={`flex min-h-[42px] items-center gap-2 rounded-full border-2 px-3.5 text-[15px] font-semibold transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_4px_12px_rgba(15,42,36,0.12)] active:scale-90 ${
-                    on ? chipOnOf(f.name) : "border-[#E3D9C6] bg-[#FDFBF7] text-[#0F2A24] hover:border-[#1F7059]"
+                    on ? (orange ? ORANGE_ON : GREEN_ON) : "border-[#E3D9C6] bg-[#FDFBF7] text-[#0F2A24] hover:border-[#1F7059]"
                   }`}
                 >
                   {on ? <Check className="h-4 w-4" /> : <Icon className="h-4 w-4" />}
@@ -593,7 +602,7 @@ function Row({ item, index, isOpen, onToggle, choice, onChoose, burst, savedNote
             </span>
           )}
           {!chosen && item.rateable && (
-            <span className="text-[12px] text-[#8A8F86]">Not rated yet</span>
+            <span className="text-[12px] text-[#8A8F86]">You haven't rated</span>
           )}
           {chosen && ballFill > 0 && (
             <span className="flex flex-col items-center gap-0.5" aria-label="Community">
@@ -632,8 +641,6 @@ function Row({ item, index, isOpen, onToggle, choice, onChoose, burst, savedNote
             </div>
 
             <VentureBody item={item} />
-
-            {item.slug && <ShareLine slug={item.slug} />}
 
             {item.insights && <InsightsBlock key={item.id} accId={item.id} signedIn={signedIn} saved={myInsight} onSave={onSaveInsights} />}
 
@@ -1044,7 +1051,7 @@ export default function ArenaPage() {
   }, [tabItems]);
   const passes = (it) =>
     (selFields.length === 0 || selFields.includes(it.field)) &&
-    (tab !== "incubator" || rate !== "unrated" || !choices[it.id] || justRated.has(it.id));
+    (tab !== "incubator" || rate === "all" || (rate === "unrated" ? !choices[it.id] || justRated.has(it.id) : !!choices[it.id]));
   const items = tabItems.filter(passes);
   const gen = tab === "incubator" && sub === "generator"; // the generator replaces the list and the side column
   const prof = tab === "profile"; // the profile replaces the list and the side column
@@ -1148,19 +1155,20 @@ export default function ArenaPage() {
   return (
     <div className="min-h-screen w-full bg-[#F3ECDF] text-[#0F2A24]">
       <style>{ANIMATION_CSS}</style>
-      <div className={`mx-auto grid max-w-[1320px] gap-8 px-6 pb-16 pt-10 ${hideList ? "" : "lg:grid-cols-[minmax(0,1fr)_340px]"}`}>
+      {/* Top of the screen: StartZig on the left, who is signed in (or Register / Log in) on the right. */}
+      <div className="flex flex-wrap items-start justify-between gap-4 px-6 pt-6">
+        <BrandHeader />
+        <AuthBar ready={!loading} userId={userId} userName={userName} />
+      </div>
+      <div className={`mx-auto grid max-w-[1320px] gap-8 px-6 pb-16 pt-8 ${hideList ? "" : "lg:grid-cols-[minmax(0,1fr)_340px]"}`}>
         {/* Left: the arena */}
         <div className="flex min-w-0 flex-col gap-[22px]">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="flex flex-col gap-2">
-              <div className="mb-2"><BrandHeader /></div>
-              <h1 className="m-0 text-[44px] font-extrabold leading-[1.1] tracking-[-0.02em]">Opportunities</h1>
-              <p className="m-0 text-[18px] text-[#5F675F]">Business opportunities shaped by the entrepreneurial community.</p>
-            </div>
-            <AuthBar ready={!loading} userId={userId} userName={userName} />
+          <div className="flex flex-col items-center gap-2 text-center">
+            <h1 className="m-0 text-[44px] font-extrabold leading-[1.1] tracking-[-0.02em]">Opportunities</h1>
+            <p className="m-0 text-[18px] text-[#5F675F]">Business opportunities shaped by the entrepreneurial community.</p>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center justify-center gap-4">
             <GlideTabs
               tabs={[{ key: "incubator", label: TAB_1 }, { key: "accelerator", label: TAB_2 }, { key: "profile", label: TAB_3 }]}
               value={tab}
@@ -1179,7 +1187,9 @@ export default function ArenaPage() {
             )}
           </div>
 
-          {tab === "incubator" && <SubTabs value={sub} onChange={(k) => { setSub(k); setOpenId(null); }} />}
+          {tab === "incubator" && (
+            <div className="flex justify-center"><SubTabs value={sub} onChange={(k) => { setSub(k); setOpenId(null); }} /></div>
+          )}
 
           {gen && <GeneratorTab />}
           {prof && (
@@ -1202,7 +1212,7 @@ export default function ArenaPage() {
           {saveError && <p className="text-[16px] text-red-700">{saveError}</p>}
 
           <div className={`relative flex flex-col gap-3 ${hideList ? "hidden" : ""}`} ref={listRef}>
-            <IdeaWalker containerRef={listRef} openId={openId} burst={burst} />
+            <IdeaWalker containerRef={listRef} openId={openId} burst={burst} green={tab === "accelerator"} noSit={tab !== "incubator"} />
             <div className="contents" key={`${tab}-${selFields.join("|")}-${rate}`}>
             {items.map((it, i) => (
               <Row

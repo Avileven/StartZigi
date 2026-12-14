@@ -3,14 +3,14 @@
 //
 // The page of one venture: open to everyone. Shows the venture in full (need, product, key features, pricing,
 // AI score, Community score) and the INSIGHTS questions. Registered people answer; guests are asked to register
-// and come back to this same page. A box with the link of the page, to copy.
+// and come back to this same page.
 // ============================================================
 "use client";
 
 import React, { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import {
-  AuthBar, BrandHeader, DomainChip, ModelChip, InsightsBlock, ScoreBlock, VentureBody, ShareLine,
+  AuthBar, BrandHeader, DomainChip, ModelChip, InsightsBlock, ScoreBlock, VentureBody,
   formatPublished, kindOfSource,
 } from "../arenaParts";
 
@@ -118,7 +118,6 @@ export default function VentureClient({ slug }) {
               </div>
               <VentureBody item={item} />
               <InsightsBlock key={row.id} accId={row.id} signedIn={!!userId} saved={saved} onSave={saveInsights} nextPath={here} />
-              <ShareLine slug={slug} />
             </div>
           </>
         )}
