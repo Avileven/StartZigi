@@ -5,9 +5,13 @@
 // with a column on the right reserved for more information.
 //
 //   Tab 1 "Incubator"   — the 30 ideas, read from the NEW table opp_ideas (run arena_setup.sql first).
-//   Tab 2 "Accelerator" — DealSense (in-depth version) with an AI score and a Community score on the right
-//                         (no values yet: "—"). An idea that moved on to this tab is not in tab 1.
-//                         Its feedback questions are shown only so the design can be judged — nothing is saved.
+//   Tab 2 "Accelerator" — the ventures are read from the table opp_accelerator (run arena-accelerator SQL first).
+//                         Each one shows the need, the product, key features, pricing, an AI score and a Community score
+//                         ("—" while empty), and an INSIGHTS block: two 1-10 scores, one question about features, and
+//                         one open question ("What would make this opportunity stronger?"). Registered people answer and
+//                         save (table opp_insights, one sheet per person per venture, editable). Guests see the questions
+//                         and are asked to register. An idea that moved to this tab is not in tab 1.
+//                         On a phone the two score blocks are hidden in the closed row (they covered the title).
 //   Closed row           — small picture, title, grey line "source · field · Since date". All rows closed on entry.
 //   Interest click       — anyone can click. Signed-in person: saved to opp_interest (counters update by trigger).
 //                          Signed-out visitor: saved as a GUEST vote (table opp_guest_interest, through the function
@@ -71,38 +75,6 @@ const CHIP_ON = [
 const FIELD_ORDER = Object.keys(FIELD_ICON);
 const chipOnOf = (field) => CHIP_ON[Math.max(0, FIELD_ORDER.indexOf(field)) % CHIP_ON.length];
 const tileOf = (field) => TILES[Math.max(0, FIELD_ORDER.indexOf(field)) % TILES.length];
-
-// Tab 2 content: DealSense, in-depth version (text copied from the concept image of 5 Dec 2026).
-const ACCELERATOR_ROWS = [
-  {
-    id: "deal-deep",
-    kind: "ai",
-    title: "DealSense",
-    tag: "AI",
-    field: "Sales & CRM",
-    scores: { ai: null, community: null },
-    feedback: [
-      { section: "THE PRODUCT", q: "How clearly and accurately is this product defined? (1-10)", slider: true, follow: "What feels unclear or inaccurate?" },
-      { section: "KEY FEATURES", q: "How well do these features support what this product is meant to do? (1-10)", slider: true, follow: "What feature would you add?" },
-      { section: "BUSINESS MODEL", q: "How well does this business model fit the product and the value it provides? (1-10)", slider: true },
-    ],
-    need:
-      "In large organizations, win-loss analysis is handled by complex solutions that cost thousands of dollars a month and rely on customer interviews, recorded calls and CRM integration. The small business market has only partial solutions, priced at roughly $10 to $90 a month. None of them gives a small business a simple answer to why it loses proposals and what to change to win more.",
-    oppLabel: "THE PRODUCT",
-    opp:
-      "DealSense is an AI-based deal analysis platform that helps small service businesses understand why their proposals are won or lost, and improve revenue. It works on its own, with no integration with an existing CRM.",
-    features: [
-      { t: "Proposal log and client feedback", d: "Track every proposal and automatically ask lost clients why they didn't move forward." },
-      { t: "Insights and pricing benchmarks", d: "See what separates won from lost proposals, and how your prices compare to the market." },
-      { t: "Improvement loop", d: "Get one suggested change, test it on your next proposals and see whether it worked." },
-    ],
-    pricing: [
-      { name: "Free", price: "Free", d: "Proposal log and basic win-loss tracking." },
-      { name: "Pro", price: "$30", d: "Adds client feedback and insights on won and lost proposals." },
-      { name: "Premium", price: "$50", d: "Adds pricing benchmarks and the improvement loop." },
-    ],
-  },
-];
 
 function formatPublished(iso) {
   if (!iso) return "";
@@ -561,49 +533,98 @@ function ScoreBlock({ label, value }) {
   );
 }
 
-// Display only — answers are kept in this component's memory and are not saved anywhere.
-function FeedbackBlock({ items }) {
-  const [vals, setVals] = useState({});
-  const [texts, setTexts] = useState({});
+// Insights on a venture in the Accelerator: two scores and one open question.
+// Registered people answer and save (opp_insights). Guests see the questions and are asked to register.
+function InsightsBlock({ accId, signedIn, saved, onSave }) {
+  const [featuresScore, setFeaturesScore] = useState(saved?.features_score ?? null);
+  const [featuresText, setFeaturesText] = useState(saved?.features_text || "");
+  const [modelScore, setModelScore] = useState(saved?.model_score ?? null);
+  const [suggestion, setSuggestion] = useState(saved?.suggestion_text || "");
+  const [status, setStatus] = useState(""); // "" | "saving" | "saved" | an error text
+  const edit = (setter) => (value) => { setter(value); if (status) setStatus(""); };
+  const locked = !signedIn;
+
+  const save = async () => {
+    if (featuresScore === null && modelScore === null && !featuresText.trim() && !suggestion.trim()) {
+      setStatus("Answer at least one question first.");
+      return;
+    }
+    setStatus("saving");
+    const error = await onSave(accId, {
+      features_score: featuresScore,
+      features_text: featuresText.trim() || null,
+      model_score: modelScore,
+      suggestion_text: suggestion.trim() || null,
+    });
+    setStatus(error || "saved");
+  };
+
+  const cardCls =
+    "flex flex-col gap-2.5 rounded-[14px] border-2 border-transparent bg-white p-[18px] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_8px_20px_rgba(15,42,36,0.08)]";
+  const hover = (i) => ({
+    onMouseEnter: (e) => { e.currentTarget.style.borderColor = BURST_COLORS[i % BURST_COLORS.length]; },
+    onMouseLeave: (e) => { e.currentTarget.style.borderColor = "transparent"; },
+  });
+  const textCls = "w-full rounded-[10px] border border-[#D9CFBC] bg-white p-3 text-[15px] text-[#1C2A26] disabled:bg-[#F6F1E6]";
+  const slider = (value, onChange, label) => (
+    <div className="flex items-center gap-3">
+      <input
+        type="range" min="1" max="10" step="1"
+        value={value ?? 5}
+        disabled={locked}
+        onChange={(e) => onChange(Number(e.target.value))}
+        className="h-2 w-full cursor-pointer accent-[#1F7059] disabled:cursor-default"
+        aria-label={label}
+      />
+      <span className="w-10 text-right text-[15px] font-bold text-[#1F7059]">{value ?? "—"}</span>
+    </div>
+  );
+
   return (
     <div className="flex flex-col gap-3">
-      <span className="text-[17px] font-bold text-[#B3500F]">Feedback</span>
-      {items.map((it, i) => (
-        <div
-          key={i}
-          className="flex flex-col gap-2.5 rounded-[14px] border-2 border-transparent bg-white p-[18px] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_8px_20px_rgba(15,42,36,0.08)]"
-          onMouseEnter={(e) => { e.currentTarget.style.borderColor = BURST_COLORS[i % BURST_COLORS.length]; }}
-          onMouseLeave={(e) => { e.currentTarget.style.borderColor = "transparent"; }}
-        >
-          {it.section && <span className="text-[12px] font-bold tracking-[0.12em] text-[#B3500F]">{it.section}</span>}
-          <span className="text-[16px] font-medium text-[#1C2A26]">{it.q}</span>
-          {it.scale && <span className="text-[13px] text-[#5F675F]">{it.scale}</span>}
-          {it.slider && (
-            <div className="flex items-center gap-3">
-              <input
-                type="range" min="1" max="10" step="1"
-                value={vals[i] ?? 5}
-                onChange={(e) => setVals((v) => ({ ...v, [i]: Number(e.target.value) }))}
-                className="h-2 w-full cursor-pointer accent-[#1F7059]"
-                aria-label={it.q}
-              />
-              <span className="w-10 text-right text-[15px] font-bold text-[#1F7059]">{vals[i] ?? "—"}</span>
-            </div>
-          )}
-          {(it.follow || it.textOnly) && (
-            <>
-              {it.follow && <span className="text-[14px] text-[#5F675F]">{it.follow}</span>}
-              <textarea
-                rows={it.textOnly ? 3 : 2}
-                value={texts[i] || ""}
-                onChange={(e) => setTexts((t) => ({ ...t, [i]: e.target.value }))}
-                className="w-full rounded-[10px] border border-[#D9CFBC] bg-white p-3 text-[15px] text-[#1C2A26]"
-                aria-label={it.follow || it.q}
-              />
-            </>
-          )}
+      <span className="text-[17px] font-bold text-[#B3500F]">Insights</span>
+
+      <div className={cardCls} {...hover(0)}>
+        <span className="text-[12px] font-bold tracking-[0.12em] text-[#B3500F]">KEY FEATURES</span>
+        <span className="text-[16px] font-medium text-[#1C2A26]">How well do these features support what this product is meant to do? (1-10)</span>
+        {slider(featuresScore, edit(setFeaturesScore), "Key features score")}
+        <span className="text-[14px] text-[#5F675F]">What feature would you add?</span>
+        <textarea rows={2} disabled={locked} value={featuresText} onChange={(e) => edit(setFeaturesText)(e.target.value)} className={textCls} aria-label="What feature would you add?" />
+      </div>
+
+      <div className={cardCls} {...hover(1)}>
+        <span className="text-[12px] font-bold tracking-[0.12em] text-[#B3500F]">BUSINESS MODEL</span>
+        <span className="text-[16px] font-medium text-[#1C2A26]">How well does this business model fit the product and the value it provides? (1-10)</span>
+        {slider(modelScore, edit(setModelScore), "Business model score")}
+      </div>
+
+      <div className={cardCls} {...hover(2)}>
+        <span className="text-[12px] font-bold tracking-[0.12em] text-[#B3500F]">YOUR SUGGESTION</span>
+        <span className="text-[16px] font-medium text-[#1C2A26]">What would make this opportunity stronger?</span>
+        <textarea rows={3} disabled={locked} value={suggestion} onChange={(e) => edit(setSuggestion)(e.target.value)} className={textCls} aria-label="What would make this opportunity stronger?" />
+      </div>
+
+      {locked ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="text-[15px] text-[#5F675F]">Register to share your insights.</span>
+          <a href="/register?next=%2Farena" className={`${AUTH_BTN} border-[#1F7059] bg-[#1F7059] text-white hover:bg-[#17594A]`}>Register</a>
+          <a href="/login?next=%2Farena" className={`${AUTH_BTN} bg-transparent text-[#0F2A24] hover:bg-white`}>Log in</a>
         </div>
-      ))}
+      ) : (
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={save}
+            disabled={status === "saving"}
+            className="min-h-[48px] rounded-xl border-2 border-[#1F7059] bg-[#1F7059] px-6 text-[16px] font-semibold text-white transition-all duration-150 hover:-translate-y-0.5 active:scale-95"
+          >
+            {saved ? "Update insights" : "Save insights"}
+          </button>
+          {status === "saving" && <span className="text-[14px] text-[#5F675F]">Saving…</span>}
+          {status === "saved" && <span className="text-[14px] font-semibold text-[#1F7059]">Saved</span>}
+          {status && status !== "saving" && status !== "saved" && <span className="text-[14px] text-red-700">{status}</span>}
+        </div>
+      )}
     </div>
   );
 }
@@ -667,13 +688,13 @@ function SidePanel({ standout, incubatorCount, acceleratorCount, ready }) {
       </div>
       <div className="flex flex-col gap-1.5 border-t border-[#E3D9C6] pt-4 text-[14px] text-[#5F675F]">
         <span className="flex justify-between"><span>In the Incubator</span><b className="text-[#0F2A24]">{ready ? incubatorCount : "—"}</b></span>
-        <span className="flex justify-between"><span>In the Accelerator</span><b className="text-[#0F2A24]">{acceleratorCount}</b></span>
+        <span className="flex justify-between"><span>In the Accelerator</span><b className="text-[#0F2A24]">{ready ? acceleratorCount : "—"}</b></span>
       </div>
     </div>
   );
 }
 
-function Row({ item, index, isOpen, onToggle, choice, onChoose, burst, savedNote, ballFill }) {
+function Row({ item, index, isOpen, onToggle, choice, onChoose, burst, savedNote, ballFill, signedIn, myInsight, onSaveInsights }) {
   const Icon = FIELD_ICON[item.field] || Sparkles;
   const chosen = LEVELS.find((l) => l.key === choice);
   return (
@@ -699,10 +720,10 @@ function Row({ item, index, isOpen, onToggle, choice, onChoose, burst, savedNote
         </span>
         <span className="flex flex-shrink-0 items-center gap-5">
           {item.scores && (
-            <>
+            <span className="hidden items-center gap-5 sm:flex">
               <ScoreBlock label="AI score" value={item.scores.ai} />
               <ScoreBlock label="Community score" value={item.scores.community} />
-            </>
+            </span>
           )}
           {chosen && (
             <span
@@ -796,7 +817,7 @@ function Row({ item, index, isOpen, onToggle, choice, onChoose, burst, savedNote
               </div>
             )}
 
-            {item.feedback && <FeedbackBlock items={item.feedback} />}
+            {item.insights && <InsightsBlock key={item.id} accId={item.id} signedIn={signedIn} saved={myInsight} onSave={onSaveInsights} />}
 
             {item.rateable && (
               <InterestButtons ideaId={item.id} choice={choice} onChoose={onChoose} burst={burst} savedNote={savedNote} />
@@ -896,6 +917,9 @@ export default function ArenaPage() {
   const [userName, setUserName] = useState("");
   const [sub, setSub] = useState("ideas"); // Incubator sub-tab: "ideas" | "generator"
   const [choices, setChoices] = useState({});
+  const [accelRows, setAccelRows] = useState([]); // ventures in the Accelerator, from opp_accelerator
+  const [accelError, setAccelError] = useState("");
+  const [myInsights, setMyInsights] = useState({}); // this person's saved insights, by venture id
   const [baseChoices, setBaseChoices] = useState({}); // what was saved before this visit's clicks (to adjust the counters)
   const [rate, setRate] = useState("all"); // Filter > Show: "all" | "unrated"
   const [justRated, setJustRated] = useState(() => new Set()); // stay visible in "Not rated" until the filter changes
@@ -934,6 +958,18 @@ export default function ArenaPage() {
         }
         setIdeas(list);
 
+        try {
+          const { data: ar, error: ae } = await supabase
+            .from("opp_accelerator")
+            .select("id, slug, title, field, source, published_at, need, opportunity, features, pricing, ai_score, community_score, sort_order")
+            .order("sort_order", { ascending: true });
+          if (ae) throw ae;
+          if (!cancelled) setAccelRows(ar || []);
+        } catch (e) {
+          console.error("Accelerator load failed:", e);
+          if (!cancelled) setAccelError("Could not load the Accelerator. Please try again later.");
+        }
+
         const { data: auth } = await supabase.auth.getUser();
         const uid = auth?.user?.id || null;
         if (cancelled) return;
@@ -963,6 +999,12 @@ export default function ArenaPage() {
             setChoices(m);
             setBaseChoices(m);
           }
+          const { data: ins, error: insError } = await supabase
+            .from("opp_insights")
+            .select("accelerator_id, features_score, features_text, model_score, suggestion_text")
+            .eq("user_id", uid);
+          if (insError) console.error("Insights could not be read:", insError);
+          else if (!cancelled) setMyInsights(Object.fromEntries((ins || []).map((x) => [x.accelerator_id, x])));
         }
       } catch (e) {
         console.error("Arena load failed:", e);
@@ -1004,7 +1046,26 @@ export default function ArenaPage() {
     return n >= STANDOUT_MIN ? Math.min(1, Math.max(0.2, n / FULL_AT)) : 0;
   };
 
-  const tabItems = tab === "incubator" ? incubatorItems : ACCELERATOR_ROWS;
+  const accelItems = useMemo(
+    () =>
+      accelRows.map((r) => ({
+        id: r.id,
+        kind: kindOfSource(r.source),
+        title: r.title,
+        field: r.field,
+        tag: r.source,
+        published: formatPublished(r.published_at),
+        scores: { ai: r.ai_score, community: r.community_score },
+        need: r.need,
+        oppLabel: "THE PRODUCT",
+        opp: r.opportunity,
+        features: Array.isArray(r.features) ? r.features : [],
+        pricing: Array.isArray(r.pricing) ? r.pricing : [],
+        insights: true,
+      })),
+    [accelRows]
+  );
+  const tabItems = tab === "incubator" ? incubatorItems : accelItems;
   const fieldList = useMemo(() => {
     const m = new Map();
     tabItems.forEach((it) => m.set(it.field, (m.get(it.field) || 0) + 1));
@@ -1018,6 +1079,19 @@ export default function ArenaPage() {
   const toggleField = (name) => {
     setSelFields((cur) => (cur.includes(name) ? cur.filter((x) => x !== name) : [...cur, name]));
     setOpenId(null);
+  };
+
+  // Saves this person's insights on a venture. Returns "" when saved, otherwise a short error text.
+  const saveInsights = async (accId, answers) => {
+    if (!userId) return "Register to share your insights.";
+    const row = { accelerator_id: accId, user_id: userId, ...answers, updated_at: new Date().toISOString() };
+    const { error } = await supabase.from("opp_insights").upsert(row, { onConflict: "accelerator_id,user_id" });
+    if (error) {
+      console.error("Insights save failed:", error);
+      return "Your insights could not be saved. Please try again.";
+    }
+    setMyInsights((m) => ({ ...m, [accId]: row }));
+    return "";
   };
 
   const choose = async (ideaId, level, rect) => {
@@ -1113,6 +1187,7 @@ export default function ArenaPage() {
 
           {!gen && tab === "incubator" && loading && <p className="text-[16px] text-[#5F675F]">Loading…</p>}
           {!gen && tab === "incubator" && loadError && <p className="text-[16px] text-red-700">{loadError}</p>}
+          {!gen && tab === "accelerator" && accelError && <p className="text-[16px] text-red-700">{accelError}</p>}
           {saveError && <p className="text-[16px] text-red-700">{saveError}</p>}
 
           <div className={`relative flex flex-col gap-3 ${gen ? "hidden" : ""}`} ref={listRef}>
@@ -1130,9 +1205,12 @@ export default function ArenaPage() {
                 burst={burst}
                 savedNote={savedNote}
                 ballFill={ballFillOf(it)}
+                signedIn={!!userId}
+                myInsight={myInsights[it.id]}
+                onSaveInsights={saveInsights}
               />
             ))}
-            {!loading && !loadError && items.length === 0 && (
+            {!loading && !loadError && !(tab === "accelerator" && accelError) && items.length === 0 && (
               <p className="text-[16px] text-[#5F675F]">Nothing here yet.</p>
             )}
             </div>
@@ -1141,7 +1219,7 @@ export default function ArenaPage() {
 
         {/* Right: standout ideas and the size of each tab */}
         <aside className={gen ? "hidden" : "hidden lg:block"}>
-          <FollowScroll><SidePanel standout={standout} incubatorCount={incubatorItems.length} acceleratorCount={ACCELERATOR_ROWS.length} ready={!loading} /></FollowScroll>
+          <FollowScroll><SidePanel standout={standout} incubatorCount={incubatorItems.length} acceleratorCount={accelItems.length} ready={!loading} /></FollowScroll>
         </aside>
       </div>
     </div>
