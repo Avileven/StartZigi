@@ -1,44 +1,41 @@
 // ============================================================
-// FILE DESTINATION: app/arena/page.jsx  (NEW file — nothing existing is touched; replaces the earlier version)
+// FILE DESTINATION: app/arena/page.jsx  (replaces the earlier version; needs the NEW file app/arena/arenaParts.jsx)
 //
-// Opportunities Arena — screen built from the approved mockup (Main.dc.html, 8 Dec 2026),
-// with a column on the right reserved for more information.
+// Opportunities Arena. A page of its own: no dashboard menu, "StartZig / Build your startup" above the title.
+// Run arena-accelerator-v2 SQL in Supabase BEFORE pushing this file.
 //
-//   Tab 1 "Incubator"   — the 30 ideas, read from the NEW table opp_ideas (run arena_setup.sql first).
-//   Tab 2 "Accelerator" — the ventures are read from the table opp_accelerator (run arena-accelerator SQL first).
-//                         Each one shows the need, the product, key features, pricing, an AI score and a Community score
-//                         ("—" while empty), and an INSIGHTS block: two 1-10 scores, one question about features, and
-//                         one open question ("What would make this opportunity stronger?"). Registered people answer and
-//                         save (table opp_insights, one sheet per person per venture, editable). Guests see the questions
-//                         and are asked to register. An idea that moved to this tab is not in tab 1.
-//                         On a phone the two score blocks are hidden in the closed row (they covered the title).
-//   Closed row           — small picture, title, grey line "source · field · Since date". All rows closed on entry.
-//   Interest click       — anyone can click. Signed-in person: saved to opp_interest (counters update by trigger).
-//                          Signed-out visitor: saved as a GUEST vote (table opp_guest_interest, through the function
-//                          opp_guest_vote, with a random id kept in this browser). Guest votes are counted separately.
-//                          Needs arena-connect SQL to be run first.
-//   Life in the page     — smooth open/close, hover lift, a burst animation after a click, the card moves on to the
-//                          next idea by itself, and rows you already rated carry a small marker.
-//   Every idea shows what you rated it, or "Not rated yet". Filter has Show: All ideas / Not rated.
-//   An idea with STANDOUT_MIN or more Amazing votes (registered + guests together) is a standout: after you rate it,
-//   a ball labelled "Community" fills next to your rating. No vote counts are shown anywhere.
-//   Right column: "Standout ideas" (up to 5 names, no numbers) + how many ideas are in Incubator and Accelerator.
-//   Header: Register / Log in (guest) or "Signed in as <name>" + Log out (signed in). Both go back to /arena.
-//   Incubator has two sub-tabs: Ideas (the list) and Generator (GeneratorTab, in app/arena/GeneratorTab.jsx).
-//   Sits inside the normal app layout because /arena is not in LayoutWrapper's marketingPages — not edited.
+//   Three tabs: Incubator, Accelerator, My profile.
+//   Incubator   - the opportunities, read from opp_ideas (rows with status "accelerator" are not listed).
+//                 Sub-tabs: Opportunities (the list) and Generator (GeneratorTab).
+//                 Next to every opportunity: its DOMAIN and its MODEL (B2C / B2B / B2G / C2C), the same lists as
+//                 the Generator (generatorData.js). What you rated it, or "Not rated yet". Filter: domain, and
+//                 Show All opportunities / Not rated. A standout (2+ Amazing votes, registered + guests) shows a
+//                 "Community" ball after you rate it. No vote counts anywhere.
+//   Accelerator - the ventures, read from opp_accelerator: need, product, key features, pricing, AI score,
+//                 Community score, link to the venture's own page (/arena/<slug>), and INSIGHTS (registered people
+//                 answer and save in opp_insights; guests see the questions and are asked to register).
+//   My profile  - registered people: a banner when something they rated moved to the Accelerator, their interest
+//                 by domain (from their own ratings), what they rated and what happened to it, and opportunities
+//                 they have not rated in their top domains. Guests are asked to register.
+//   Interest click - signed in: saved to opp_interest. Guest: saved as a guest vote (opp_guest_vote) if the
+//                 arena-connect SQL was run. Guest votes are counted separately.
+//   Right column - standout opportunities (names only) and how many opportunities each tab holds.
+//   Header      - Register / Log in (guest) or "Signed in as <name>" + Log out. Both come back to /arena.
 // ============================================================
 "use client";
 
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import {
-  Wrench, PawPrint, Shield, Pencil, Utensils, Heart, Film, Plane, ShoppingBag, GraduationCap,
-  Repeat, Briefcase, Factory, Users, Sparkles, Dumbbell, Landmark, Rocket, Gamepad2, Activity, Target, Filter as FilterIcon, Check,
-} from "lucide-react";
+import { Filter as FilterIcon, Check } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import GeneratorTab from "./GeneratorTab";
+import {
+  AUTH_BTN, AuthBar, BrandHeader, DomainChip, ModelChip, InsightsBlock, ScoreBlock, VentureBody, ShareLine,
+  chipOnOf, tileOf, domainIcon, formatPublished, kindOfSource,
+} from "./arenaParts";
 
 const TAB_1 = "Incubator";
 const TAB_2 = "Accelerator";
+const TAB_3 = "My profile";
 
 // Interest levels — as in the mockup. Dot colours come from the mockup's palette.
 const LEVELS = [
@@ -48,47 +45,9 @@ const LEVELS = [
   { key: 4, label: "Amazing", dot: "#1F7059" },
 ];
 
-// Small picture on every row: an icon per field, on a tile in the mockup's colours.
-// FIELD names are working labels (to be confirmed).
-const FIELD_ICON = {
-  "Home & repair": Wrench, "Pets": PawPrint, "Security": Shield, "Creators & writing": Pencil,
-  "Food & drink": Utensils, "Teens & wellbeing": Heart, "Media & creators": Film, "Travel": Plane,
-  "Shopping": ShoppingBag, "Education": GraduationCap, "Sharing economy": Repeat,
-  "Business services": Briefcase, "Manufacturing": Factory, "Family & care": Users,
-  "Lifestyle & interests": Sparkles, "Sports & fitness": Dumbbell, "Health & fitness": Activity,
-  "Finance": Landmark, "Careers": Briefcase, "Startups & work": Rocket, "Games": Gamepad2,
-  "Sales & CRM": Target,
-};
-const TILES = [
-  "bg-[#E3F0EA] text-[#1F7059]",
-  "bg-[#FCE9D8] text-[#9A4309]",
-  "bg-[#F6E7BF] text-[#8A5A00]",
-  "bg-[#E1E5E2] text-[#44514B]",
-];
-// Colour of a field chip once it is switched on (same four colours as the row tiles, a bit stronger).
-const CHIP_ON = [
-  "border-[#1F7059] bg-[#1F7059] text-white",
-  "border-[#E27A2B] bg-[#E27A2B] text-white",
-  "border-[#D9A441] bg-[#D9A441] text-[#3B2A00]",
-  "border-[#44514B] bg-[#44514B] text-white",
-];
-const FIELD_ORDER = Object.keys(FIELD_ICON);
-const chipOnOf = (field) => CHIP_ON[Math.max(0, FIELD_ORDER.indexOf(field)) % CHIP_ON.length];
-const tileOf = (field) => TILES[Math.max(0, FIELD_ORDER.indexOf(field)) % TILES.length];
-
-function formatPublished(iso) {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-}
-
-function kindOfSource(source) {
-  return String(source || "").trim().toLowerCase() === "ai" ? "ai" : null;
-}
-
+// Text under the title of a row: the source and, when there is one, the publish date.
 function greyLine(item) {
-  const parts = [item.tag, item.field];
+  const parts = [item.tag];
   if (item.published) parts.push(`Since ${item.published}`);
   return parts.filter(Boolean).join(" · ");
 }
@@ -141,7 +100,6 @@ const ANIMATION_CSS = `
 `;
 
 // Colours used on the cards you point at.
-const BURST_COLORS = ["#E27A2B", "#F6C453", "#5FA98A", "#1F7059", "#B3500F"];
 
 // Two tabs with a white highlight that glides to whichever tab you point at, overshoots a little, and settles.
 function GlideTabs({ tabs, value, onChange }) {
@@ -182,7 +140,7 @@ function GlideTabs({ tabs, value, onChange }) {
           onFocus={() => setHover(t.key)}
           onBlur={() => setHover(null)}
           onClick={() => onChange(t.key)}
-          className={`relative z-10 rounded-[10px] px-6 py-3 text-[17px] font-semibold transition-all duration-300 active:scale-95 ${
+          className={`relative z-10 rounded-[10px] px-3.5 py-3 text-[15px] font-semibold transition-all duration-300 active:scale-95 sm:px-6 sm:text-[17px] ${
             target === t.key ? "-translate-y-px text-[#1F7059]" : "text-[#5F675F]"
           }`}
         >
@@ -441,7 +399,7 @@ function FieldFilter({ fields, selected, onToggle, onClear, showRate, rate, onRa
             <div className="flex flex-col gap-2">
               <span className="text-[13px] font-semibold uppercase tracking-[0.12em] text-[#8A8F86]">Show</span>
               <div className="flex flex-wrap gap-2">
-                {[["all", "All ideas"], ["unrated", "Not rated"]].map(([k, label]) => (
+                {[["all", "All opportunities"], ["unrated", "Not rated"]].map(([k, label]) => (
                   <button
                     key={k}
                     type="button"
@@ -466,7 +424,7 @@ function FieldFilter({ fields, selected, onToggle, onClear, showRate, rate, onRa
           <div className="flex max-h-[320px] flex-wrap gap-2 overflow-y-auto">
             {fields.map((f) => {
               const on = selected.includes(f.name);
-              const Icon = FIELD_ICON[f.name] || Sparkles;
+              const Icon = domainIcon(f.name);
               return (
                 <button
                   key={f.name}
@@ -524,110 +482,6 @@ function InterestButtons({ ideaId, choice, onChoose, burst, savedNote }) {
   );
 }
 
-function ScoreBlock({ label, value }) {
-  return (
-    <span className="flex flex-col items-center">
-      <span className="text-[26px] font-extrabold leading-none text-[#1F7059]">{value ?? "—"}</span>
-      <span className="mt-1 text-[12px] text-[#5F675F]">{label}</span>
-    </span>
-  );
-}
-
-// Insights on a venture in the Accelerator: two scores and one open question.
-// Registered people answer and save (opp_insights). Guests see the questions and are asked to register.
-function InsightsBlock({ accId, signedIn, saved, onSave }) {
-  const [featuresScore, setFeaturesScore] = useState(saved?.features_score ?? null);
-  const [featuresText, setFeaturesText] = useState(saved?.features_text || "");
-  const [modelScore, setModelScore] = useState(saved?.model_score ?? null);
-  const [suggestion, setSuggestion] = useState(saved?.suggestion_text || "");
-  const [status, setStatus] = useState(""); // "" | "saving" | "saved" | an error text
-  const edit = (setter) => (value) => { setter(value); if (status) setStatus(""); };
-  const locked = !signedIn;
-
-  const save = async () => {
-    if (featuresScore === null && modelScore === null && !featuresText.trim() && !suggestion.trim()) {
-      setStatus("Answer at least one question first.");
-      return;
-    }
-    setStatus("saving");
-    const error = await onSave(accId, {
-      features_score: featuresScore,
-      features_text: featuresText.trim() || null,
-      model_score: modelScore,
-      suggestion_text: suggestion.trim() || null,
-    });
-    setStatus(error || "saved");
-  };
-
-  const cardCls =
-    "flex flex-col gap-2.5 rounded-[14px] border-2 border-transparent bg-white p-[18px] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_8px_20px_rgba(15,42,36,0.08)]";
-  const hover = (i) => ({
-    onMouseEnter: (e) => { e.currentTarget.style.borderColor = BURST_COLORS[i % BURST_COLORS.length]; },
-    onMouseLeave: (e) => { e.currentTarget.style.borderColor = "transparent"; },
-  });
-  const textCls = "w-full rounded-[10px] border border-[#D9CFBC] bg-white p-3 text-[15px] text-[#1C2A26] disabled:bg-[#F6F1E6]";
-  const slider = (value, onChange, label) => (
-    <div className="flex items-center gap-3">
-      <input
-        type="range" min="1" max="10" step="1"
-        value={value ?? 5}
-        disabled={locked}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className="h-2 w-full cursor-pointer accent-[#1F7059] disabled:cursor-default"
-        aria-label={label}
-      />
-      <span className="w-10 text-right text-[15px] font-bold text-[#1F7059]">{value ?? "—"}</span>
-    </div>
-  );
-
-  return (
-    <div className="flex flex-col gap-3">
-      <span className="text-[17px] font-bold text-[#B3500F]">Insights</span>
-
-      <div className={cardCls} {...hover(0)}>
-        <span className="text-[12px] font-bold tracking-[0.12em] text-[#B3500F]">KEY FEATURES</span>
-        <span className="text-[16px] font-medium text-[#1C2A26]">How well do these features support what this product is meant to do? (1-10)</span>
-        {slider(featuresScore, edit(setFeaturesScore), "Key features score")}
-        <span className="text-[14px] text-[#5F675F]">What feature would you add?</span>
-        <textarea rows={2} disabled={locked} value={featuresText} onChange={(e) => edit(setFeaturesText)(e.target.value)} className={textCls} aria-label="What feature would you add?" />
-      </div>
-
-      <div className={cardCls} {...hover(1)}>
-        <span className="text-[12px] font-bold tracking-[0.12em] text-[#B3500F]">BUSINESS MODEL</span>
-        <span className="text-[16px] font-medium text-[#1C2A26]">How well does this business model fit the product and the value it provides? (1-10)</span>
-        {slider(modelScore, edit(setModelScore), "Business model score")}
-      </div>
-
-      <div className={cardCls} {...hover(2)}>
-        <span className="text-[12px] font-bold tracking-[0.12em] text-[#B3500F]">YOUR SUGGESTION</span>
-        <span className="text-[16px] font-medium text-[#1C2A26]">What would make this opportunity stronger?</span>
-        <textarea rows={3} disabled={locked} value={suggestion} onChange={(e) => edit(setSuggestion)(e.target.value)} className={textCls} aria-label="What would make this opportunity stronger?" />
-      </div>
-
-      {locked ? (
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="text-[15px] text-[#5F675F]">Register to share your insights.</span>
-          <a href="/register?next=%2Farena" className={`${AUTH_BTN} border-[#1F7059] bg-[#1F7059] text-white hover:bg-[#17594A]`}>Register</a>
-          <a href="/login?next=%2Farena" className={`${AUTH_BTN} bg-transparent text-[#0F2A24] hover:bg-white`}>Log in</a>
-        </div>
-      ) : (
-        <div className="flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            onClick={save}
-            disabled={status === "saving"}
-            className="min-h-[48px] rounded-xl border-2 border-[#1F7059] bg-[#1F7059] px-6 text-[16px] font-semibold text-white transition-all duration-150 hover:-translate-y-0.5 active:scale-95"
-          >
-            {saved ? "Update insights" : "Save insights"}
-          </button>
-          {status === "saving" && <span className="text-[14px] text-[#5F675F]">Saving…</span>}
-          {status === "saved" && <span className="text-[14px] font-semibold text-[#1F7059]">Saved</span>}
-          {status && status !== "saving" && status !== "saved" && <span className="text-[14px] text-red-700">{status}</span>}
-        </div>
-      )}
-    </div>
-  );
-}
 
 // Keeps its content in view while the person scrolls, whatever the page around it does
 // (it follows the scroll itself instead of relying on CSS "sticky", which stops working inside some layouts).
@@ -674,9 +528,9 @@ function FollowScroll({ children, offset = 24 }) {
 function SidePanel({ standout, incubatorCount, acceleratorCount, ready }) {
   return (
     <div className="flex flex-col gap-4 rounded-2xl border border-[#E3D9C6] bg-[#FDFBF7] p-6 shadow-[0_6px_20px_rgba(15,42,36,0.05)]">
-      <span className="text-[13px] font-semibold uppercase tracking-[0.12em] text-[#8A8F86]">Standout ideas</span>
+      <span className="text-[13px] font-semibold uppercase tracking-[0.12em] text-[#8A8F86]">Standout opportunities</span>
       {ready && standout.length === 0 && (
-        <span className="text-[14px] leading-[1.5] text-[#5F675F]">No standout ideas yet.</span>
+        <span className="text-[14px] leading-[1.5] text-[#5F675F]">No standout opportunities yet.</span>
       )}
       <div className="flex flex-col gap-3">
         {standout.map((it, i) => (
@@ -695,7 +549,7 @@ function SidePanel({ standout, incubatorCount, acceleratorCount, ready }) {
 }
 
 function Row({ item, index, isOpen, onToggle, choice, onChoose, burst, savedNote, ballFill, signedIn, myInsight, onSaveInsights }) {
-  const Icon = FIELD_ICON[item.field] || Sparkles;
+  const Icon = domainIcon(item.field);
   const chosen = LEVELS.find((l) => l.key === choice);
   return (
     <div
@@ -716,7 +570,11 @@ function Row({ item, index, isOpen, onToggle, choice, onChoose, burst, savedNote
         </span>
         <span className="min-w-0 flex-1 transition-transform duration-300 ease-out group-hover:translate-x-1.5">
           <span data-arena-title className="block text-[21px] font-bold leading-tight text-[#0F2A24]">{item.title}</span>
-          <span className="mt-0.5 block truncate text-[13px] text-[#5F675F]">{greyLine(item)}</span>
+          <span className="mt-1 flex flex-wrap items-center gap-1.5">
+            <DomainChip field={item.field} />
+            <ModelChip model={item.model} />
+            <span className="text-[13px] text-[#5F675F]">{greyLine(item)}</span>
+          </span>
         </span>
         <span className="flex flex-shrink-0 items-center gap-5">
           {item.scores && (
@@ -773,49 +631,9 @@ function Row({ item, index, isOpen, onToggle, choice, onChoose, burst, savedNote
               {item.published && <span>Published {item.published}</span>}
             </div>
 
-            {item.need && (
-              <div className="flex flex-col gap-2 rounded-[14px] bg-white px-[22px] py-5">
-                <span className="text-[12px] font-bold tracking-[0.12em] text-[#B3500F]">THE NEED</span>
-                <span className="text-[16px] leading-[1.6] text-[#1C2A26]">{item.need}</span>
-              </div>
-            )}
+            <VentureBody item={item} />
 
-            <div className="flex flex-col gap-2 rounded-[14px] bg-[#1F7059] px-[22px] py-5">
-              <span className="text-[12px] font-bold tracking-[0.12em] text-[#CDE9DE]">{item.oppLabel}</span>
-              <span className="whitespace-pre-line text-[16px] leading-[1.6] text-white">{item.opp}</span>
-            </div>
-
-            {item.features && (
-              <div className="flex flex-col gap-2.5">
-                <span className="text-[17px] font-bold text-[#B3500F]">Key features</span>
-                <div className="grid gap-2.5 sm:grid-cols-3">
-                  {item.features.map((f, i) => (
-                    <div key={f.t} className="flex gap-3 rounded-[14px] bg-white p-4">
-                      <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg bg-[#E3F0EA] text-[14px] font-bold text-[#1F7059]">{i + 1}</span>
-                      <span className="flex flex-col gap-1">
-                        <span className="text-[15px] font-bold">{f.t}</span>
-                        <span className="text-[14px] leading-[1.5] text-[#5F675F]">{f.d}</span>
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {item.pricing && (
-              <div className="flex flex-col gap-2.5">
-                <span className="text-[17px] font-bold text-[#B3500F]">Pricing</span>
-                <div className="grid gap-2.5 sm:grid-cols-3">
-                  {item.pricing.map((p) => (
-                    <div key={p.name} className="flex flex-col gap-1 rounded-[14px] border border-[#CDE9DE] bg-[#F1F9F5] p-4">
-                      <span className="text-[15px] font-bold">{p.name}</span>
-                      <span className="text-[14px] leading-[1.5] text-[#5F675F]">{p.d}</span>
-                      <span className="mt-2 text-[26px] font-extrabold">{p.price}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
+            {item.slug && <ShareLine slug={item.slug} />}
 
             {item.insights && <InsightsBlock key={item.id} accId={item.id} signedIn={signedIn} saved={myInsight} onSave={onSaveInsights} />}
 
@@ -851,42 +669,9 @@ function getGuestId() {
 const STANDOUT_MIN = 2;
 const FULL_AT = 10;
 
-const AUTH_BTN =
-  "rounded-full border-2 border-[#0F2A24] px-5 py-2 text-[15px] font-semibold transition-all duration-200 hover:-translate-y-px active:scale-95";
-
-// Top-right of the page: who is in, or how to get in. Register and Log in come back to /arena.
-function AuthBar({ ready, userId, userName }) {
-  if (!ready) return null;
-  if (userId) {
-    return (
-      <div className="flex flex-wrap items-center gap-3">
-        <span className="text-[15px] text-[#5F675F]">
-          Signed in as <b className="text-[#0F2A24]">{userName || "you"}</b>
-        </span>
-        <button
-          type="button"
-          className={`${AUTH_BTN} bg-transparent text-[#0F2A24] hover:bg-white`}
-          onClick={async () => {
-            await supabase.auth.signOut();
-            window.location.reload();
-          }}
-        >
-          Log out
-        </button>
-      </div>
-    );
-  }
-  return (
-    <div className="flex flex-wrap items-center gap-3">
-      <a href="/login?next=%2Farena" className={`${AUTH_BTN} bg-transparent text-[#0F2A24] hover:bg-white`}>Log in</a>
-      <a href="/register?next=%2Farena" className={`${AUTH_BTN} border-[#1F7059] bg-[#1F7059] text-white hover:bg-[#17594A]`}>Register</a>
-    </div>
-  );
-}
-
 // Second level under Incubator: the list of ideas, or the generator.
 function SubTabs({ value, onChange }) {
-  const tabs = [{ key: "ideas", label: "Ideas" }, { key: "generator", label: "Generator" }];
+  const tabs = [{ key: "ideas", label: "Opportunities" }, { key: "generator", label: "Generator" }];
   return (
     <div className="flex flex-wrap gap-2">
       {tabs.map((t) => (
@@ -903,6 +688,151 @@ function SubTabs({ value, onChange }) {
           {t.label}
         </button>
       ))}
+    </div>
+  );
+}
+
+// ---- My profile -----------------------------------------------------------------------------
+function daysAgo(iso) {
+  if (!iso) return "";
+  const d = Math.floor((Date.now() - new Date(iso).getTime()) / 86400000);
+  if (Number.isNaN(d)) return "";
+  if (d <= 0) return "today";
+  return d === 1 ? "1 day ago" : `${d} days ago`;
+}
+const levelWord = (avg) => (avg >= 3 ? "High" : avg >= 2 ? "Medium" : "Low");
+const levelColor = (avg) => (avg >= 3 ? "#1F7059" : avg >= 2 ? "#D9A441" : "#8A8F86");
+const PROFILE_CARD = "flex flex-col gap-4 rounded-2xl border border-[#E3D9C6] bg-[#FDFBF7] p-6 shadow-[0_6px_20px_rgba(15,42,36,0.05)]";
+
+function ProfileTab({ ready, userId, userName, banner, interests, rated, picked, ballFillOf, onOpen }) {
+  if (!ready) return <p className="text-[16px] text-[#5F675F]">Loading…</p>;
+  if (!userId) {
+    return (
+      <div className={PROFILE_CARD}>
+        <span className="text-[22px] font-bold">Your profile</span>
+        <span className="text-[16px] leading-[1.6] text-[#5F675F]">
+          Register to keep your ratings on your name and see your interests, what you rated, and what happened to it.
+        </span>
+        <div className="flex flex-wrap gap-3">
+          <a href="/register?next=%2Farena" className={`${AUTH_BTN} border-[#1F7059] bg-[#1F7059] text-white hover:bg-[#17594A]`}>Register</a>
+          <a href="/login?next=%2Farena" className={`${AUTH_BTN} bg-transparent text-[#0F2A24] hover:bg-white`}>Log in</a>
+        </div>
+      </div>
+    );
+  }
+  const first = String(userName || "").split("@")[0];
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-1">
+        <span className="text-[28px] font-extrabold leading-tight">Welcome back{first ? `, ${first}` : ""}</span>
+        <span className="text-[16px] text-[#5F675F]">Here is what happened to what you rated, and what matches your interests.</span>
+      </div>
+
+      {banner && (
+        <div className="flex flex-wrap items-center gap-4 rounded-2xl border-2 border-[#1F7059] bg-[#E3F0EA] px-5 py-4">
+          <span className="min-w-[180px] flex-1">
+            <span className="block text-[16px] font-bold text-[#0F2A24]">
+              An opportunity you rated {LEVELS.find((l) => l.key === banner.level)?.label} moved to the Accelerator.
+            </span>
+            <span className="block text-[14px] text-[#44514B]">{banner.item.title} · {daysAgo(banner.movedAt)}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => onOpen(banner)}
+            className="min-h-[44px] rounded-xl border-2 border-[#1F7059] bg-[#1F7059] px-5 text-[15px] font-semibold text-white transition-all duration-150 hover:-translate-y-0.5 active:scale-95"
+          >
+            Open
+          </button>
+        </div>
+      )}
+
+      <div className={PROFILE_CARD}>
+        <div className="flex flex-col gap-0.5">
+          <span className="text-[20px] font-bold">Your interests</span>
+          <span className="text-[14px] text-[#5F675F]">Built from the opportunities you rated</span>
+        </div>
+        {interests.length === 0 ? (
+          <span className="text-[15px] text-[#5F675F]">Rate a few opportunities in the Incubator and your interests will appear here.</span>
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2">
+            {interests.map((x) => (
+              <div key={x.field} className="flex flex-col gap-1.5">
+                <span className="flex items-center justify-between gap-2 text-[14px]">
+                  <span className="font-semibold">{x.field}</span>
+                  <span className="font-bold" style={{ color: levelColor(x.avg) }}>{levelWord(x.avg)}</span>
+                </span>
+                <span className="h-2 overflow-hidden rounded-full bg-[#E9E0D0]">
+                  <span className="block h-full rounded-full" style={{ width: `${Math.round((x.avg / 4) * 100)}%`, background: levelColor(x.avg) }} />
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className={PROFILE_CARD}>
+        <div className="flex flex-col gap-0.5">
+          <span className="text-[20px] font-bold">Opportunities you rated</span>
+          <span className="text-[14px] text-[#5F675F]">See what happened to them</span>
+        </div>
+        {rated.length === 0 && <span className="text-[15px] text-[#5F675F]">You have not rated an opportunity yet.</span>}
+        <div className="flex flex-col">
+          {rated.map((r) => {
+            const lv = LEVELS.find((l) => l.key === r.level);
+            const fill = r.moved ? 0 : ballFillOf(r.item);
+            return (
+              <button
+                key={r.item.id}
+                type="button"
+                onClick={() => onOpen(r)}
+                className="flex flex-wrap items-center gap-3 border-t border-[#EFE7D6] bg-transparent py-3 text-left transition-colors first:border-t-0 hover:bg-white/60"
+              >
+                <span className="min-w-[180px] flex-1">
+                  <span className="block text-[17px] font-bold leading-tight">{r.item.title}</span>
+                  <span className="mt-1 flex flex-wrap gap-1.5"><DomainChip field={r.item.field} /><ModelChip model={r.item.model} /></span>
+                </span>
+                <span className="flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-[12px] font-semibold text-[#44514B]">
+                  <span className="h-2 w-2 rounded-full" style={{ background: lv?.dot }} />
+                  {lv?.label}
+                </span>
+                {fill > 0 && (
+                  <span className="flex flex-col items-center gap-0.5" aria-label="Community">
+                    <span className="relative h-7 w-7 overflow-hidden rounded-full border-2 border-[#1F7059] bg-white">
+                      <span className="absolute inset-x-0 bottom-0 bg-[#1F7059]" style={{ height: `${Math.round(fill * 100)}%` }} />
+                    </span>
+                    <span className="text-[10px] leading-none text-[#5F675F]">Community</span>
+                  </span>
+                )}
+                <span className={`rounded-full px-2.5 py-1 text-[12px] font-semibold ${r.moved ? "bg-[#F6E7BF] text-[#5C4A12]" : "text-[#5F675F]"}`}>
+                  {r.moved ? `Moved to Accelerator${r.movedAt ? " · " + daysAgo(r.movedAt) : ""}` : "In the Incubator"}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {picked.length > 0 && (
+        <div className={PROFILE_CARD}>
+          <div className="flex flex-col gap-0.5">
+            <span className="text-[20px] font-bold">Picked for your interests</span>
+            <span className="text-[14px] text-[#5F675F]">Opportunities you have not rated yet, in your top domains</span>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {picked.map((it) => (
+              <button
+                key={it.id}
+                type="button"
+                onClick={() => onOpen({ item: it, moved: false })}
+                className="flex flex-col gap-2 rounded-[14px] bg-white p-4 text-left transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_8px_20px_rgba(15,42,36,0.08)]"
+              >
+                <span className="text-[16px] font-bold leading-tight">{it.title}</span>
+                <span className="flex flex-wrap gap-1.5"><DomainChip field={it.field} /><ModelChip model={it.model} /></span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -945,7 +875,7 @@ export default function ArenaPage() {
       try {
         const { data: rows, error } = await supabase
           .from("opp_ideas")
-          .select("id, title, field, source, need, opportunity, created_at, sort_order, cnt_3, cnt_4")
+          .select("id, title, field, model, status, status_changed_at, source, need, opportunity, created_at, sort_order, cnt_3, cnt_4")
           .order("sort_order", { ascending: true });
         if (error) throw error;
         if (cancelled) return;
@@ -961,7 +891,7 @@ export default function ArenaPage() {
         try {
           const { data: ar, error: ae } = await supabase
             .from("opp_accelerator")
-            .select("id, slug, title, field, source, published_at, need, opportunity, features, pricing, ai_score, community_score, sort_order")
+            .select("id, slug, title, field, model, source_idea_id, source, published_at, need, opportunity, features, pricing, ai_score, community_score, sort_order")
             .order("sort_order", { ascending: true });
           if (ae) throw ae;
           if (!cancelled) setAccelRows(ar || []);
@@ -1017,11 +947,12 @@ export default function ArenaPage() {
 
   const incubatorItems = useMemo(
     () =>
-      ideas.map((r) => ({
+      ideas.filter((r) => (r.status || "idea") !== "accelerator").map((r) => ({
         id: r.id,
         kind: kindOfSource(r.source),
         title: r.title,
         field: r.field,
+        model: r.model,
         tag: r.source,
         published: formatPublished(r.created_at),
         need: r.need,
@@ -1046,10 +977,50 @@ export default function ArenaPage() {
     return n >= STANDOUT_MIN ? Math.min(1, Math.max(0.2, n / FULL_AT)) : 0;
   };
 
+  // Opportunities that already moved up to the Accelerator (their rows stay in opp_ideas so the votes stay linked).
+  const movedItems = useMemo(
+    () =>
+      ideas
+        .filter((r) => r.status === "accelerator")
+        .map((r) => ({ id: r.id, title: r.title, field: r.field, model: r.model, movedAt: r.status_changed_at })),
+    [ideas]
+  );
+
+  // ---- My profile: everything comes from what this person rated ----
+  const ratedAll = [
+    ...incubatorItems.filter((it) => choices[it.id]).map((it) => ({ item: it, level: choices[it.id], moved: false })),
+    ...movedItems.filter((it) => choices[it.id]).map((it) => ({ item: it, level: choices[it.id], moved: true, movedAt: it.movedAt })),
+  ].sort((a, b) => b.level - a.level || a.item.title.localeCompare(b.item.title));
+  const interestByField = (() => {
+    const m = new Map();
+    ratedAll.forEach((r) => {
+      const f = r.item.field;
+      if (!f) return;
+      const e = m.get(f) || { field: f, sum: 0, n: 0 };
+      e.sum += r.level;
+      e.n += 1;
+      m.set(f, e);
+    });
+    return [...m.values()].map((e) => ({ field: e.field, avg: e.sum / e.n, n: e.n })).sort((a, b) => b.avg - a.avg || b.n - a.n).slice(0, 5);
+  })();
+  const topFields = interestByField.slice(0, 3).map((x) => x.field);
+  const pickedItems = incubatorItems
+    .filter((it) => !choices[it.id] && topFields.includes(it.field))
+    .sort((a, b) => topFields.indexOf(a.field) - topFields.indexOf(b.field))
+    .slice(0, 4);
+  // A notice for the last 14 days: something this person rated Interesting or Amazing moved to the Accelerator.
+  const profileBanner =
+    ratedAll
+      .filter((r) => r.moved && r.level >= 3 && r.movedAt && (Date.now() - new Date(r.movedAt).getTime()) / 86400000 <= 14)
+      .sort((a, b) => new Date(b.movedAt) - new Date(a.movedAt))[0] || null;
+
   const accelItems = useMemo(
     () =>
       accelRows.map((r) => ({
         id: r.id,
+        slug: r.slug,
+        model: r.model,
+        sourceIdeaId: r.source_idea_id,
         kind: kindOfSource(r.source),
         title: r.title,
         field: r.field,
@@ -1065,7 +1036,7 @@ export default function ArenaPage() {
       })),
     [accelRows]
   );
-  const tabItems = tab === "incubator" ? incubatorItems : accelItems;
+  const tabItems = tab === "incubator" ? incubatorItems : tab === "accelerator" ? accelItems : [];
   const fieldList = useMemo(() => {
     const m = new Map();
     tabItems.forEach((it) => m.set(it.field, (m.get(it.field) || 0) + 1));
@@ -1076,9 +1047,35 @@ export default function ArenaPage() {
     (tab !== "incubator" || rate !== "unrated" || !choices[it.id] || justRated.has(it.id));
   const items = tabItems.filter(passes);
   const gen = tab === "incubator" && sub === "generator"; // the generator replaces the list and the side column
+  const prof = tab === "profile"; // the profile replaces the list and the side column
+  const hideList = gen || prof;
   const toggleField = (name) => {
     setSelFields((cur) => (cur.includes(name) ? cur.filter((x) => x !== name) : [...cur, name]));
     setOpenId(null);
+  };
+
+  // A click in My profile: go to that opportunity (or to its venture in the Accelerator).
+  const openFromProfile = (entry) => {
+    setSelFields([]);
+    setRate("all");
+    setJustRated(new Set());
+    let id;
+    if (entry.moved) {
+      const v = accelItems.find((a) => a.sourceIdeaId === entry.item.id);
+      setTab("accelerator");
+      id = v ? v.id : null;
+    } else {
+      setTab("incubator");
+      setSub("ideas");
+      id = entry.item.id;
+    }
+    setOpenId(id);
+    if (id) {
+      setTimeout(() => {
+        const el = document.getElementById(`arena-row-${id}`);
+        if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 450);
+    }
   };
 
   // Saves this person's insights on a venture. Returns "" when saved, otherwise a short error text.
@@ -1151,11 +1148,12 @@ export default function ArenaPage() {
   return (
     <div className="min-h-screen w-full bg-[#F3ECDF] text-[#0F2A24]">
       <style>{ANIMATION_CSS}</style>
-      <div className={`mx-auto grid max-w-[1320px] gap-8 px-6 pb-16 pt-10 ${gen ? "" : "lg:grid-cols-[minmax(0,1fr)_340px]"}`}>
+      <div className={`mx-auto grid max-w-[1320px] gap-8 px-6 pb-16 pt-10 ${hideList ? "" : "lg:grid-cols-[minmax(0,1fr)_340px]"}`}>
         {/* Left: the arena */}
         <div className="flex min-w-0 flex-col gap-[22px]">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="flex flex-col gap-2">
+              <div className="mb-2"><BrandHeader /></div>
               <h1 className="m-0 text-[44px] font-extrabold leading-[1.1] tracking-[-0.02em]">Opportunities</h1>
               <p className="m-0 text-[18px] text-[#5F675F]">Business opportunities shaped by the entrepreneurial community.</p>
             </div>
@@ -1164,11 +1162,11 @@ export default function ArenaPage() {
 
           <div className="flex flex-wrap items-center justify-between gap-4">
             <GlideTabs
-              tabs={[{ key: "incubator", label: TAB_1 }, { key: "accelerator", label: TAB_2 }]}
+              tabs={[{ key: "incubator", label: TAB_1 }, { key: "accelerator", label: TAB_2 }, { key: "profile", label: TAB_3 }]}
               value={tab}
               onChange={(k) => { setTab(k); setSub("ideas"); setSelFields([]); setRate("all"); setJustRated(new Set()); setOpenId(null); }}
             />
-            {!gen && (
+            {!hideList && (
               <FieldFilter
                 fields={fieldList}
                 selected={selFields}
@@ -1184,13 +1182,26 @@ export default function ArenaPage() {
           {tab === "incubator" && <SubTabs value={sub} onChange={(k) => { setSub(k); setOpenId(null); }} />}
 
           {gen && <GeneratorTab />}
+          {prof && (
+            <ProfileTab
+              ready={!loading}
+              userId={userId}
+              userName={userName}
+              banner={profileBanner}
+              interests={interestByField}
+              rated={ratedAll}
+              picked={pickedItems}
+              ballFillOf={ballFillOf}
+              onOpen={openFromProfile}
+            />
+          )}
 
-          {!gen && tab === "incubator" && loading && <p className="text-[16px] text-[#5F675F]">Loading…</p>}
-          {!gen && tab === "incubator" && loadError && <p className="text-[16px] text-red-700">{loadError}</p>}
-          {!gen && tab === "accelerator" && accelError && <p className="text-[16px] text-red-700">{accelError}</p>}
+          {!hideList && tab === "incubator" && loading && <p className="text-[16px] text-[#5F675F]">Loading…</p>}
+          {!hideList && tab === "incubator" && loadError && <p className="text-[16px] text-red-700">{loadError}</p>}
+          {!hideList && tab === "accelerator" && accelError && <p className="text-[16px] text-red-700">{accelError}</p>}
           {saveError && <p className="text-[16px] text-red-700">{saveError}</p>}
 
-          <div className={`relative flex flex-col gap-3 ${gen ? "hidden" : ""}`} ref={listRef}>
+          <div className={`relative flex flex-col gap-3 ${hideList ? "hidden" : ""}`} ref={listRef}>
             <IdeaWalker containerRef={listRef} openId={openId} burst={burst} />
             <div className="contents" key={`${tab}-${selFields.join("|")}-${rate}`}>
             {items.map((it, i) => (
@@ -1218,7 +1229,7 @@ export default function ArenaPage() {
         </div>
 
         {/* Right: standout ideas and the size of each tab */}
-        <aside className={gen ? "hidden" : "hidden lg:block"}>
+        <aside className={hideList ? "hidden" : "hidden lg:block"}>
           <FollowScroll><SidePanel standout={standout} incubatorCount={incubatorItems.length} acceleratorCount={accelItems.length} ready={!loading} /></FollowScroll>
         </aside>
       </div>

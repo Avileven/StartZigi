@@ -55,6 +55,12 @@ export default function LayoutWrapper({ children }) {
     return <>{children}</>;
   }
 
+  // [NEW] The arena (/arena) and the page of each venture (/arena/<name>) are pages of their own:
+  // no dashboard menu, they bring their own header.
+  if (pathname === "/arena" || pathname?.startsWith("/arena/")) {
+    return <>{children}</>;
+  }
+
   // דפי שיווק - מקבלים Navbar + פוטר
   if (marketingPages.includes(pathname)) {
     return (
