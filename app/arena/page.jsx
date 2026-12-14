@@ -15,6 +15,10 @@
 //                          Needs arena-connect SQL to be run first.
 //   Life in the page     — smooth open/close, hover lift, a burst animation after a click, the card moves on to the
 //                          next idea by itself, and rows you already rated carry a small marker.
+//   Every idea shows what you rated it, or "Not rated yet". Filter has Show: All ideas / Not rated.
+//   An idea with STANDOUT_MIN or more Amazing votes (registered + guests together) is a standout: after you rate it,
+//   a ball labelled "Community" fills next to your rating. No vote counts are shown anywhere.
+//   Right column: "Standout ideas" (up to 5 names, no numbers) + how many ideas are in Incubator and Accelerator.
 //   Header: Register / Log in (guest) or "Signed in as <name>" + Log out (signed in). Both go back to /arena.
 //   Incubator has two sub-tabs: Ideas (the list) and Generator (GeneratorTab, in app/arena/GeneratorTab.jsx).
 //   Sits inside the normal app layout because /arena is not in LayoutWrapper's marketingPages — not edited.
@@ -431,8 +435,9 @@ function IdeaWalker({ containerRef, openId, burst }) {
   );
 }
 
-function FieldFilter({ fields, selected, onToggle, onClear }) {
+function FieldFilter({ fields, selected, onToggle, onClear, showRate, rate, onRate }) {
   const [open, setOpen] = useState(false);
+  const active = selected.length + (showRate && rate === "unrated" ? 1 : 0);
   const ref = useRef(null);
   useEffect(() => {
     const close = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
@@ -446,23 +451,43 @@ function FieldFilter({ fields, selected, onToggle, onClear }) {
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         className={`flex min-h-[48px] items-center gap-2.5 rounded-[10px] border-2 border-[#1F7059] px-[18px] text-[16px] font-medium transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_6px_16px_rgba(31,112,89,0.2)] active:scale-95 ${
-          selected.length ? "bg-[#1F7059] text-white" : "bg-white text-[#0F2A24]"
+          active ? "bg-[#1F7059] text-white" : "bg-white text-[#0F2A24]"
         }`}
       >
         <FilterIcon className="h-4 w-4" />
         Filter
-        {selected.length > 0 && (
-          <span key={selected.length} className="arena-pill flex h-6 min-w-[24px] items-center justify-center rounded-full bg-white px-1.5 text-[13px] font-bold text-[#1F7059]">
-            {selected.length}
+        {active > 0 && (
+          <span key={active} className="arena-pill flex h-6 min-w-[24px] items-center justify-center rounded-full bg-white px-1.5 text-[13px] font-bold text-[#1F7059]">
+            {active}
           </span>
         )}
         <span className="text-[12px]">▾</span>
       </button>
       {open && (
         <div className="arena-fade absolute right-0 top-14 z-20 flex w-[min(560px,calc(100vw-32px))] flex-col gap-3 rounded-2xl border border-[#D9CFBC] bg-white p-4 shadow-[0_10px_30px_rgba(15,42,36,0.15)]">
+          {showRate && (
+            <div className="flex flex-col gap-2">
+              <span className="text-[13px] font-semibold uppercase tracking-[0.12em] text-[#8A8F86]">Show</span>
+              <div className="flex flex-wrap gap-2">
+                {[["all", "All ideas"], ["unrated", "Not rated"]].map(([k, label]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    aria-pressed={rate === k}
+                    onClick={() => onRate(k)}
+                    className={`flex min-h-[42px] items-center rounded-full border-2 px-3.5 text-[15px] font-semibold transition-all duration-200 active:scale-90 ${
+                      rate === k ? "border-[#1F7059] bg-[#1F7059] text-white" : "border-[#E3D9C6] bg-[#FDFBF7] text-[#0F2A24] hover:border-[#1F7059]"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="flex items-center justify-between">
             <span className="text-[13px] font-semibold uppercase tracking-[0.12em] text-[#8A8F86]">Fields</span>
-            {selected.length > 0 && (
+            {active > 0 && (
               <button type="button" onClick={onClear} className="text-[14px] font-semibold text-[#1F7059] hover:underline">Clear</button>
             )}
           </div>
@@ -624,58 +649,31 @@ function FollowScroll({ children, offset = 24 }) {
   );
 }
 
-// Right column: a live summary of what the person has rated so far (from the clicks on this page).
-function SummaryPanel({ total, choices, signedIn, ready }) {
-  const counts = LEVELS.map((l) => ({ ...l, n: Object.values(choices).filter((v) => v === l.key).length }));
-  const rated = counts.reduce((a, c) => a + c.n, 0);
-  const pct = total ? Math.min(rated / total, 1) : 0;
-  const R = 62;
-  const C = 2 * Math.PI * R;
-  const biggest = Math.max(1, ...counts.map((c) => c.n));
+// Right column: the standout ideas (names only, no numbers) and how many ideas each tab holds.
+function SidePanel({ standout, incubatorCount, acceleratorCount, ready }) {
   return (
-    <div className="flex flex-col gap-5 rounded-2xl border border-[#E3D9C6] bg-[#FDFBF7] p-6 shadow-[0_6px_20px_rgba(15,42,36,0.05)]">
-      <span className="text-[13px] font-semibold uppercase tracking-[0.12em] text-[#8A8F86]">Your progress</span>
-      <div className="relative mx-auto h-[160px] w-[160px]">
-        <svg viewBox="0 0 160 160" className="h-full w-full -rotate-90">
-          <circle cx="80" cy="80" r={R} fill="none" stroke="#E9E0D0" strokeWidth="14" />
-          <circle
-            cx="80" cy="80" r={R} fill="none" stroke="#1F7059" strokeWidth="14" strokeLinecap="round"
-            strokeDasharray={C} strokeDashoffset={C * (1 - pct)}
-            style={{ transition: "stroke-dashoffset 900ms cubic-bezier(0.2, 0.8, 0.2, 1)" }}
-          />
-        </svg>
-        <div className="absolute inset-0 flex flex-col items-center justify-center">
-          <span key={rated} className="arena-pill text-[40px] font-extrabold leading-none text-[#0F2A24]">{rated}</span>
-          <span className="mt-1 text-[13px] text-[#5F675F]">of {ready ? total : "—"} rated</span>
-        </div>
-      </div>
+    <div className="flex flex-col gap-4 rounded-2xl border border-[#E3D9C6] bg-[#FDFBF7] p-6 shadow-[0_6px_20px_rgba(15,42,36,0.05)]">
+      <span className="text-[13px] font-semibold uppercase tracking-[0.12em] text-[#8A8F86]">Standout ideas</span>
+      {ready && standout.length === 0 && (
+        <span className="text-[14px] leading-[1.5] text-[#5F675F]">No standout ideas yet.</span>
+      )}
       <div className="flex flex-col gap-3">
-        {counts.map((c) => (
-          <div key={c.key} className="flex flex-col gap-1">
-            <div className="flex items-center justify-between text-[14px]">
-              <span className="flex items-center gap-2 font-medium text-[#0F2A24]">
-                <span className="h-2.5 w-2.5 rounded-full" style={{ background: c.dot }} />
-                {c.label}
-              </span>
-              <span className="font-bold text-[#0F2A24]">{c.n}</span>
-            </div>
-            <div className="h-2 overflow-hidden rounded-full bg-[#EFE7D8]">
-              <div
-                className="h-full rounded-full"
-                style={{ width: `${(c.n / biggest) * 100}%`, background: c.dot, transition: "width 700ms cubic-bezier(0.2, 0.8, 0.2, 1)" }}
-              />
-            </div>
+        {standout.map((it, i) => (
+          <div key={it.id} className="flex items-start gap-3 text-[15px] font-semibold leading-snug text-[#0F2A24]">
+            <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-[#E3F0EA] text-[13px] font-bold text-[#1F7059]">{i + 1}</span>
+            <span className="min-w-0">{it.title}</span>
           </div>
         ))}
       </div>
-      {!signedIn && ready && (
-        <span className="text-[13px] leading-[1.5] text-[#5F675F]">You are not signed in. Your choices are counted as a guest.</span>
-      )}
+      <div className="flex flex-col gap-1.5 border-t border-[#E3D9C6] pt-4 text-[14px] text-[#5F675F]">
+        <span className="flex justify-between"><span>In the Incubator</span><b className="text-[#0F2A24]">{ready ? incubatorCount : "—"}</b></span>
+        <span className="flex justify-between"><span>In the Accelerator</span><b className="text-[#0F2A24]">{acceleratorCount}</b></span>
+      </div>
     </div>
   );
 }
 
-function Row({ item, index, isOpen, onToggle, choice, onChoose, burst, savedNote }) {
+function Row({ item, index, isOpen, onToggle, choice, onChoose, burst, savedNote, ballFill }) {
   const Icon = FIELD_ICON[item.field] || Sparkles;
   const chosen = LEVELS.find((l) => l.key === choice);
   return (
@@ -713,6 +711,20 @@ function Row({ item, index, isOpen, onToggle, choice, onChoose, burst, savedNote
             >
               <span className="h-2 w-2 rounded-full" style={{ background: chosen.dot }} />
               {chosen.label}
+            </span>
+          )}
+          {!chosen && item.rateable && (
+            <span className="text-[12px] text-[#8A8F86]">Not rated yet</span>
+          )}
+          {chosen && ballFill > 0 && (
+            <span className="flex flex-col items-center gap-0.5" aria-label="Community">
+              <span className="relative h-7 w-7 overflow-hidden rounded-full border-2 border-[#1F7059] bg-white">
+                <span
+                  className="absolute inset-x-0 bottom-0 bg-[#1F7059]"
+                  style={{ height: `${Math.round(ballFill * 100)}%`, transition: "height 900ms cubic-bezier(0.2, 0.8, 0.2, 1)" }}
+                />
+              </span>
+              <span className="text-[10px] leading-none text-[#5F675F]">Community</span>
             </span>
           )}
           <span className="text-[14px] text-[#5F675F] transition-all duration-300 group-hover:-translate-x-1 group-hover:font-semibold group-hover:text-[#1F7059]">{isOpen ? "Close ▴" : "Open ▾"}</span>
@@ -813,6 +825,11 @@ function getGuestId() {
   }
 }
 
+// An idea is a "standout" when it has at least STANDOUT_MIN Amazing votes. The ball is full at FULL_AT Amazing votes.
+// Both numbers are only used here and can be changed freely.
+const STANDOUT_MIN = 2;
+const FULL_AT = 10;
+
 const AUTH_BTN =
   "rounded-full border-2 border-[#0F2A24] px-5 py-2 text-[15px] font-semibold transition-all duration-200 hover:-translate-y-px active:scale-95";
 
@@ -879,6 +896,9 @@ export default function ArenaPage() {
   const [userName, setUserName] = useState("");
   const [sub, setSub] = useState("ideas"); // Incubator sub-tab: "ideas" | "generator"
   const [choices, setChoices] = useState({});
+  const [baseChoices, setBaseChoices] = useState({}); // what was saved before this visit's clicks (to adjust the counters)
+  const [rate, setRate] = useState("all"); // Filter > Show: "all" | "unrated"
+  const [justRated, setJustRated] = useState(() => new Set()); // stay visible in "Not rated" until the filter changes
   const [saveError, setSaveError] = useState("");
   const [openId, setOpenId] = useState(null); // every row is closed on entry
   const [burst, setBurst] = useState(null); // { ideaId, level, nonce } for the animation after a click
@@ -901,11 +921,18 @@ export default function ArenaPage() {
       try {
         const { data: rows, error } = await supabase
           .from("opp_ideas")
-          .select("id, title, field, source, need, opportunity, created_at, sort_order")
+          .select("id, title, field, source, need, opportunity, created_at, sort_order, cnt_3, cnt_4")
           .order("sort_order", { ascending: true });
         if (error) throw error;
         if (cancelled) return;
-        setIdeas(rows || []);
+        let list = rows || [];
+        // Guest counters exist only after the arena-connect SQL was run: if they are missing, the arena still works.
+        const { data: gRows, error: gErr } = await supabase.from("opp_ideas").select("id, g_cnt_3, g_cnt_4");
+        if (!gErr && gRows) {
+          const gm = new Map(gRows.map((g) => [g.id, g]));
+          list = list.map((r) => ({ ...r, g_cnt_3: gm.get(r.id)?.g_cnt_3 || 0, g_cnt_4: gm.get(r.id)?.g_cnt_4 || 0 }));
+        }
+        setIdeas(list);
 
         const { data: auth } = await supabase.auth.getUser();
         const uid = auth?.user?.id || null;
@@ -918,7 +945,11 @@ export default function ArenaPage() {
           if (gid) {
             const { data: gv, error: gvError } = await supabase.rpc("opp_guest_my_votes", { p_guest: gid });
             if (gvError) console.error("Guest votes could not be read:", gvError);
-            else if (!cancelled) setChoices(Object.fromEntries((gv || []).map((m) => [m.idea_id, m.level])));
+            else if (!cancelled) {
+              const m = Object.fromEntries((gv || []).map((x) => [x.idea_id, x.level]));
+              setChoices(m);
+              setBaseChoices(m);
+            }
           }
         }
         if (uid) {
@@ -927,7 +958,11 @@ export default function ArenaPage() {
             .select("idea_id, level")
             .eq("user_id", uid);
           if (mineError) throw mineError;
-          if (!cancelled) setChoices(Object.fromEntries((mine || []).map((m) => [m.idea_id, m.level])));
+          if (!cancelled) {
+            const m = Object.fromEntries((mine || []).map((x) => [x.idea_id, x.level]));
+            setChoices(m);
+            setBaseChoices(m);
+          }
         }
       } catch (e) {
         console.error("Arena load failed:", e);
@@ -951,9 +986,23 @@ export default function ArenaPage() {
         oppLabel: "THE OPPORTUNITY",
         opp: r.opportunity,
         rateable: true,
+        c3: (r.cnt_3 || 0) + (r.g_cnt_3 || 0), // Interesting votes, registered + guests
+        c4: (r.cnt_4 || 0) + (r.g_cnt_4 || 0), // Amazing votes, registered + guests
       })),
     [ideas]
   );
+
+  // Counters as loaded, corrected for what this person clicked during this visit.
+  const amazingOf = (it) => it.c4 + (choices[it.id] === 4 ? 1 : 0) - (baseChoices[it.id] === 4 ? 1 : 0);
+  const interestingOf = (it) => it.c3 + (choices[it.id] === 3 ? 1 : 0) - (baseChoices[it.id] === 3 ? 1 : 0);
+  const standout = [...incubatorItems]
+    .filter((it) => amazingOf(it) >= STANDOUT_MIN)
+    .sort((a, b) => amazingOf(b) - amazingOf(a) || interestingOf(b) - interestingOf(a))
+    .slice(0, 5);
+  const ballFillOf = (it) => {
+    const n = it.rateable ? amazingOf(it) : 0;
+    return n >= STANDOUT_MIN ? Math.min(1, Math.max(0.2, n / FULL_AT)) : 0;
+  };
 
   const tabItems = tab === "incubator" ? incubatorItems : ACCELERATOR_ROWS;
   const fieldList = useMemo(() => {
@@ -961,7 +1010,9 @@ export default function ArenaPage() {
     tabItems.forEach((it) => m.set(it.field, (m.get(it.field) || 0) + 1));
     return [...m.entries()].map(([name, n]) => ({ name, n }));
   }, [tabItems]);
-  const passes = (it) => selFields.length === 0 || selFields.includes(it.field);
+  const passes = (it) =>
+    (selFields.length === 0 || selFields.includes(it.field)) &&
+    (tab !== "incubator" || rate !== "unrated" || !choices[it.id] || justRated.has(it.id));
   const items = tabItems.filter(passes);
   const gen = tab === "incubator" && sub === "generator"; // the generator replaces the list and the side column
   const toggleField = (name) => {
@@ -973,6 +1024,7 @@ export default function ArenaPage() {
     setSaveError("");
     const previous = choices[ideaId];
     setChoices((c) => ({ ...c, [ideaId]: level })); // shown at once
+    setJustRated((s) => new Set(s).add(ideaId));
     setBurst({
       ideaId, level, nonce: Date.now(),
       x: rect ? rect.left + rect.width / 2 : window.innerWidth / 2,
@@ -1040,9 +1092,19 @@ export default function ArenaPage() {
             <GlideTabs
               tabs={[{ key: "incubator", label: TAB_1 }, { key: "accelerator", label: TAB_2 }]}
               value={tab}
-              onChange={(k) => { setTab(k); setSub("ideas"); setSelFields([]); setOpenId(null); }}
+              onChange={(k) => { setTab(k); setSub("ideas"); setSelFields([]); setRate("all"); setJustRated(new Set()); setOpenId(null); }}
             />
-            {!gen && <FieldFilter fields={fieldList} selected={selFields} onToggle={toggleField} onClear={() => { setSelFields([]); setOpenId(null); }} />}
+            {!gen && (
+              <FieldFilter
+                fields={fieldList}
+                selected={selFields}
+                onToggle={toggleField}
+                onClear={() => { setSelFields([]); setRate("all"); setJustRated(new Set()); setOpenId(null); }}
+                showRate={tab === "incubator"}
+                rate={rate}
+                onRate={(k) => { setRate(k); setJustRated(new Set()); setOpenId(null); }}
+              />
+            )}
           </div>
 
           {tab === "incubator" && <SubTabs value={sub} onChange={(k) => { setSub(k); setOpenId(null); }} />}
@@ -1055,7 +1117,7 @@ export default function ArenaPage() {
 
           <div className={`relative flex flex-col gap-3 ${gen ? "hidden" : ""}`} ref={listRef}>
             <IdeaWalker containerRef={listRef} openId={openId} burst={burst} />
-            <div className="contents" key={`${tab}-${selFields.join("|")}`}>
+            <div className="contents" key={`${tab}-${selFields.join("|")}-${rate}`}>
             {items.map((it, i) => (
               <Row
                 key={it.id}
@@ -1067,6 +1129,7 @@ export default function ArenaPage() {
                 onChoose={choose}
                 burst={burst}
                 savedNote={savedNote}
+                ballFill={ballFillOf(it)}
               />
             ))}
             {!loading && !loadError && items.length === 0 && (
@@ -1076,9 +1139,9 @@ export default function ArenaPage() {
           </div>
         </div>
 
-        {/* Right: summary of what the person has rated so far */}
+        {/* Right: standout ideas and the size of each tab */}
         <aside className={gen ? "hidden" : "hidden lg:block"}>
-          <FollowScroll><SummaryPanel total={incubatorItems.length} choices={choices} signedIn={!!userId} ready={!loading} /></FollowScroll>
+          <FollowScroll><SidePanel standout={standout} incubatorCount={incubatorItems.length} acceleratorCount={ACCELERATOR_ROWS.length} ready={!loading} /></FollowScroll>
         </aside>
       </div>
     </div>
