@@ -31,7 +31,7 @@
 "use client";
 
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Filter as FilterIcon, Check } from "lucide-react";
+import { Filter as FilterIcon, Check, Trash2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { InvokeLLM } from "@/api/integrations";
 import GeneratorTab from "./GeneratorTab";
@@ -82,8 +82,24 @@ const LEVELS = [
 // Text under the title of a row: the source and, when there is one, the publish date.
 function greyLine(item) {
   const parts = [item.tag];
+  if (item.authorName) parts.push(`Added by ${item.authorName}`);
   if (item.published) parts.push(`Since ${item.published}`);
   return parts.filter(Boolean).join(" · ");
+}
+
+// ---- Saving a generated opportunity into the list (all checks are inside the database) ----
+const MAX_OWN = 5;
+const SAVE_ERRORS = {
+  NOT_SIGNED_IN: "Register or log in to add opportunities.",
+  DUPLICATE_TITLE: "Already in the list.",
+  LIMIT_REACHED: `You've used all ${MAX_OWN} of your opportunities. Delete one in My profile to add another.`,
+  BAD_TITLE: "The title is too short or too long.",
+  TOO_LONG: "The text is too long.",
+};
+function saveErrorText(err) {
+  const msg = String((err && (err.message || err.details)) || "");
+  const key = Object.keys(SAVE_ERRORS).find((k) => msg.includes(k));
+  return key ? SAVE_ERRORS[key] : "Could not add it. Try again.";
 }
 
 // Animations (kept inside the page; no existing CSS is touched). Switched off for people who ask for less motion.
@@ -741,7 +757,70 @@ const levelWord = (avg) => (avg >= 3 ? "High" : avg >= 2 ? "Medium" : "Low");
 const levelColor = (avg) => (avg >= 3 ? "#1F7059" : avg >= 2 ? "#D9A441" : "#8A8F86");
 const PROFILE_CARD = "flex flex-col gap-4 rounded-2xl border border-[#E3D9C6] bg-[#FDFBF7] p-6 shadow-[0_6px_20px_rgba(15,42,36,0.05)]";
 
-function ProfileTab({ ready, userId, userName, banner, interests, rated, picked, ballFillOf, onOpen }) {
+function MyOpportunities({ mine, newIds, ballFillOf, onOpen, onDelete }) {
+  const [confirmId, setConfirmId] = useState(null);
+  const [busyId, setBusyId] = useState(null);
+  const [err, setErr] = useState("");
+  const del = async (it) => {
+    setBusyId(it.id);
+    setErr("");
+    try {
+      await onDelete(it);
+      setConfirmId(null);
+    } catch (e) {
+      setErr("Could not delete it. Try again.");
+    }
+    setBusyId(null);
+  };
+  return (
+    <div className={PROFILE_CARD}>
+      <div className="flex flex-col gap-0.5">
+        <span className="text-[20px] font-bold">My opportunities</span>
+        <span className="text-[14px] text-[#5F675F]">{mine.length} of {MAX_OWN} used. Add more from the Generator.</span>
+      </div>
+      {mine.length === 0 && <span className="text-[15px] text-[#5F675F]">You have not added an opportunity yet. Create one in the Generator and press "Add to opportunities".</span>}
+      {err && <span className="text-[14px] text-red-700" role="alert">{err}</span>}
+      <div className="flex flex-col">
+        {mine.map((it) => {
+          const moved = it.status === "accelerator";
+          const fill = moved ? 0 : ballFillOf(it);
+          return (
+            <div key={it.id} className="flex flex-wrap items-center gap-3 border-t border-[#EFE7D6] py-3 first:border-t-0">
+              <button type="button" onClick={() => onOpen({ item: it, moved })} className="min-w-[180px] flex-1 bg-transparent text-left">
+                <span className="flex items-center gap-2 text-[17px] font-bold leading-tight">
+                  {it.title}
+                  {newIds.has(it.id) && <span className="rounded-full bg-[#E27A2B] px-2 py-0.5 text-[11px] font-bold text-white">New reactions</span>}
+                </span>
+                <span className="mt-1 flex flex-wrap gap-1.5"><DomainChip field={it.field} /><ModelChip model={it.model} /></span>
+              </button>
+              {fill > 0 && (
+                <span className="flex flex-col items-center gap-0.5" aria-label="Community">
+                  <span className="relative h-7 w-7 overflow-hidden rounded-full border-2 border-[#1F7059] bg-white">
+                    <span className="absolute inset-x-0 bottom-0 bg-[#1F7059]" style={{ height: `${Math.round(fill * 100)}%` }} />
+                  </span>
+                  <span className="text-[10px] leading-none text-[#5F675F]">Community</span>
+                </span>
+              )}
+              <span className={`rounded-full px-2.5 py-1 text-[12px] font-semibold ${moved ? "bg-[#F6E7BF] text-[#5C4A12]" : "bg-white text-[#44514B]"}`}>
+                {moved ? "Moved to Accelerator" : "In the Incubator"}
+              </span>
+              {!moved && (confirmId === it.id ? (
+                <span className="flex items-center gap-2">
+                  <button type="button" disabled={busyId === it.id} onClick={() => del(it)} className="min-h-[40px] rounded-xl bg-red-700 px-4 text-[14px] font-semibold text-white active:scale-95">{busyId === it.id ? "Deleting…" : "Yes, delete"}</button>
+                  <button type="button" onClick={() => setConfirmId(null)} className="min-h-[40px] rounded-xl border-2 border-[#D9CFBB] bg-transparent px-4 text-[14px] font-semibold text-[#44514B] active:scale-95">Keep</button>
+                </span>
+              ) : (
+                <button type="button" onClick={() => setConfirmId(it.id)} className="flex min-h-[40px] items-center gap-1.5 rounded-xl border-2 border-[#D9CFBB] bg-transparent px-3 text-[14px] font-semibold text-[#44514B] transition-colors hover:border-red-700 hover:text-red-700"><Trash2 size={16} aria-hidden="true" />Delete</button>
+              ))}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function ProfileTab({ ready, userId, userName, banner, interests, rated, picked, ballFillOf, onOpen, mine, newIds, onDeleteMine }) {
   if (!ready) return <p className="text-[16px] text-[#5F675F]">Loading…</p>;
   if (!userId) {
     return (
@@ -782,6 +861,8 @@ function ProfileTab({ ready, userId, userName, banner, interests, rated, picked,
           </button>
         </div>
       )}
+
+      <MyOpportunities mine={mine} newIds={newIds} ballFillOf={ballFillOf} onOpen={onOpen} onDelete={onDeleteMine} />
 
       <div className={PROFILE_CARD}>
         <div className="flex flex-col gap-0.5">
@@ -882,6 +963,7 @@ export default function ArenaPage() {
   const [loadError, setLoadError] = useState("");
   const [userId, setUserId] = useState(null);
   const [userName, setUserName] = useState("");
+  const [newIds, setNewIds] = useState(() => new Set()); // my opportunities with a reaction since I last looked
   const [sub, setSub] = useState("ideas"); // Incubator sub-tab: "ideas" | "generator"
   const [choices, setChoices] = useState({});
   const [accelRows, setAccelRows] = useState([]); // ventures in the Accelerator, from opp_accelerator
@@ -922,6 +1004,12 @@ export default function ArenaPage() {
         if (!gErr && gRows) {
           const gm = new Map(gRows.map((g) => [g.id, g]));
           list = list.map((r) => ({ ...r, g_cnt_3: gm.get(r.id)?.g_cnt_3 || 0, g_cnt_4: gm.get(r.id)?.g_cnt_4 || 0 }));
+        }
+        // Author columns exist only after the arena-save SQL was run: if they are missing, the arena still works.
+        const { data: aRows, error: aErr } = await supabase.from("opp_ideas").select("id, author_id, author_name");
+        if (!aErr && aRows) {
+          const am = new Map(aRows.map((a) => [a.id, a]));
+          list = list.map((r) => ({ ...r, author_id: am.get(r.id)?.author_id || null, author_name: am.get(r.id)?.author_name || null }));
         }
         setIdeas(list);
 
@@ -966,6 +1054,8 @@ export default function ArenaPage() {
             setChoices(m);
             setBaseChoices(m);
           }
+          const { data: act, error: actErr } = await supabase.rpc("opp_my_activity");
+          if (!actErr && act && !cancelled) setNewIds(new Set(act.filter((a) => a.has_new).map((a) => a.idea_id)));
           const { data: ins, error: insError } = await supabase
             .from("opp_insights")
             .select("accelerator_id, features_score, features_text, model_score, suggestion_text")
@@ -990,6 +1080,7 @@ export default function ArenaPage() {
         title: r.title,
         field: r.field,
         model: r.model,
+        authorName: r.author_name,
         tag: r.source,
         published: formatPublished(r.created_at),
         need: r.need,
@@ -1050,6 +1141,45 @@ export default function ArenaPage() {
     ratedAll
       .filter((r) => r.moved && r.level >= 3 && r.movedAt && (Date.now() - new Date(r.movedAt).getTime()) / 86400000 <= 14)
       .sort((a, b) => new Date(b.movedAt) - new Date(a.movedAt))[0] || null;
+
+  // ---- My opportunities (added from the Generator) ----
+  const myOpps = useMemo(
+    () => (userId ? ideas.filter((r) => r.author_id === userId) : []).map((r) => ({
+      id: r.id, title: r.title, field: r.field, model: r.model, status: r.status || "idea",
+      c4: (r.cnt_4 || 0) + (r.g_cnt_4 || 0), rateable: true,
+    })),
+    [ideas, userId]
+  );
+
+  async function saveGenerated(o, selection) {
+    if (!userId) throw new Error(SAVE_ERRORS.NOT_SIGNED_IN);
+    const field = selection && selection.domain;
+    const model = selection && selection.model;
+    const { data: newId, error } = await supabase.rpc("opp_add_generated", {
+      p_title: o.title, p_need: o.need, p_opportunity: o.opportunity, p_field: field, p_model: model,
+    });
+    if (error) throw new Error(saveErrorText(error));
+    const now = new Date().toISOString();
+    setIdeas((cur) => [
+      { id: newId, title: o.title.trim(), field, model, status: "idea", source: "AI", need: o.need, opportunity: o.opportunity,
+        created_at: now, sort_order: (cur.reduce((m, r) => Math.min(m, r.sort_order ?? 0), 0)) - 1,
+        cnt_3: 0, cnt_4: 0, g_cnt_3: 0, g_cnt_4: 0, author_id: userId, author_name: userName && !userName.includes("@") ? userName : "A StartZig member" },
+      ...cur,
+    ]);
+  }
+
+  async function deleteMine(it) {
+    const { error } = await supabase.rpc("opp_delete_mine", { p_id: it.id });
+    if (error) throw error;
+    setIdeas((cur) => cur.filter((r) => r.id !== it.id));
+    setChoices((cur) => { const n = { ...cur }; delete n[it.id]; return n; });
+    setBaseChoices((cur) => { const n = { ...cur }; delete n[it.id]; return n; });
+  }
+
+  // Looking at the profile counts as having seen the new reactions (the marks stay visible during this visit).
+  useEffect(() => {
+    if (tab === "profile" && userId) supabase.rpc("opp_mark_seen").then(() => {}, () => {});
+  }, [tab, userId]);
 
   const accelItems = useMemo(
     () =>
@@ -1221,7 +1351,7 @@ export default function ArenaPage() {
             <div className="flex justify-center"><SubTabs value={sub} onChange={(k) => { setSub(k); setOpenId(null); }} /></div>
           )}
 
-          {gen && <GeneratorTab onGenerate={arenaGenerate} />}
+          {gen && <GeneratorTab onGenerate={arenaGenerate} onSave={saveGenerated} quota={userId ? { used: myOpps.length, limit: MAX_OWN } : null} />}
           {prof && (
             <ProfileTab
               ready={!loading}
@@ -1233,6 +1363,9 @@ export default function ArenaPage() {
               picked={pickedItems}
               ballFillOf={ballFillOf}
               onOpen={openFromProfile}
+              mine={myOpps}
+              newIds={newIds}
+              onDeleteMine={deleteMine}
             />
           )}
 

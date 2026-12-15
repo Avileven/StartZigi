@@ -21,6 +21,9 @@
 //
 // The AI is NOT called from here. The page passes one function:
 //     onGenerate(step, selection) -> Promise
+//     onSave(opportunity, selection) -> Promise   (optional) adds one written opportunity to the list in the person's name;
+//                                                 it throws an Error with a short message when it cannot
+//     quota = { used, limit }                      (optional) how many of his places are used, for the "2 of 5 used" line
 //        step "directions"     -> resolves to a list of 3 direction titles (strings)
 //        step "opportunities"  -> resolves to a list of 5 { title, need, opportunity }
 //        selection = { domain, model, value, direction }  (direction is empty for step "directions")
@@ -234,7 +237,9 @@ function Thinking({ label }) {
   );
 }
 
-function OpportunityRow({ item, index, isOpen, onToggle }) {
+function OpportunityRow({ item, index, isOpen, onToggle, save, onSave, quota }) {
+  const state = save || { status: "idle" };
+  const full = quota && quota.used >= quota.limit;
   return (
     <div
       className={`gen-rise ${isOpen ? "gen-open " : ""}overflow-hidden rounded-2xl border-2 bg-[#FDFBF7] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_8px_24px_rgba(15,42,36,0.08)] ${
@@ -251,7 +256,10 @@ function OpportunityRow({ item, index, isOpen, onToggle }) {
           <Lightbulb size={22} aria-hidden="true" />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block text-[21px] font-bold leading-tight">{item.title}</span>
+          <span className="block text-[21px] font-bold leading-tight">
+            {item.title}
+            {state.status === "saved" && <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-[#E3F0EA] px-2.5 py-0.5 align-middle text-[12px] font-semibold text-[#1F7059]"><Check size={12} aria-hidden="true" />Added</span>}
+          </span>
           {!isOpen && <span className="mt-1 block truncate text-[14px] text-[#8A8F86]">{item.need}</span>}
         </span>
         <span className="flex-none text-[14px] text-[#5F675F] transition-all duration-300 group-hover:-translate-x-1 group-hover:font-semibold group-hover:text-[#1F7059]">
@@ -270,13 +278,35 @@ function OpportunityRow({ item, index, isOpen, onToggle }) {
               <p className="m-0 text-[17px] leading-normal text-white">{item.opportunity}</p>
             </div>
           </div>
+          {onSave && (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 pb-5">
+              {state.status === "saved" ? (
+                <span className="flex items-center gap-2 text-[15px] font-semibold text-[#1F7059]"><Check size={18} aria-hidden="true" />Added. It is in the opportunities list and in My profile.</span>
+              ) : full ? (
+                <span className="text-[14px] text-[#5F675F]">You have used all {quota.limit} places. Delete one in My profile to add another.</span>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={onSave}
+                    aria-disabled={state.status === "saving"}
+                    className="flex min-h-[46px] items-center gap-2 rounded-full bg-[#1F7059] px-6 text-[15px] font-bold text-white transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_6px_16px_rgba(31,112,89,0.3)] active:scale-95"
+                  >
+                    <Plus size={16} aria-hidden="true" />{state.status === "saving" ? "Adding…" : "Add to opportunities"}
+                  </button>
+                  {quota && <span className="text-[13px] text-[#5F675F]">{quota.used} of {quota.limit} used</span>}
+                </>
+              )}
+              {state.status === "error" && <span className="w-full text-[14px] text-red-700" role="alert">{state.message}</span>}
+            </div>
+          )}
         </div>
       </div>
     </div>
   );
 }
 
-export default function GeneratorTab({ onGenerate }) {
+export default function GeneratorTab({ onGenerate, onSave, quota }) {
   const [sel, setSel] = useState(EMPTY);
   const [started, setStarted] = useState(false);     // GO was pressed
   const [arriving, setArriving] = useState(-1);       // tile whose name is still hidden while its icon flies in
@@ -287,6 +317,7 @@ export default function GeneratorTab({ onGenerate }) {
   const [opps, setOpps] = useState([]);
   const [openIdx, setOpenIdx] = useState(null);
   const [error, setError] = useState("");
+  const [saves, setSaves] = useState({});             // by opportunity title: { status: "saving" | "saved" | "error", message }
   const req = useRef(0);                             // a newer request makes an older answer ignored
 
   // 0-2 choosing (first empty dropdown), 3 ready (GO), 4 direction, 5 opportunities
@@ -396,6 +427,17 @@ export default function GeneratorTab({ onGenerate }) {
 
   const loading = phase !== "idle";
 
+  async function saveOne(o) {
+    if (!onSave || (saves[o.title] && (saves[o.title].status === "saving" || saves[o.title].status === "saved"))) return;
+    setSaves((cur) => ({ ...cur, [o.title]: { status: "saving" } }));
+    try {
+      await onSave(o, sel);
+      setSaves((cur) => ({ ...cur, [o.title]: { status: "saved" } }));
+    } catch (e) {
+      setSaves((cur) => ({ ...cur, [o.title]: { status: "error", message: (e && e.message) || "Could not add it. Try again." } }));
+    }
+  }
+
   return (
     <div className="flex min-w-0 flex-col gap-[22px]">
       <style>{GEN_CSS}</style>
@@ -491,7 +533,7 @@ export default function GeneratorTab({ onGenerate }) {
         ) : (
           <div className="flex flex-col gap-3">
             {opps.map((o, i) => (
-              <OpportunityRow key={`${o.title}-${i}`} item={o} index={i} isOpen={openIdx === i} onToggle={() => setOpenIdx(openIdx === i ? null : i)} />
+              <OpportunityRow key={`${o.title}-${i}`} item={o} index={i} isOpen={openIdx === i} onToggle={() => setOpenIdx(openIdx === i ? null : i)} save={saves[o.title]} onSave={onSave ? () => saveOne(o) : null} quota={quota} />
             ))}
           </div>
         )
