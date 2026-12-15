@@ -6,7 +6,8 @@
 //
 //   Three tabs: Incubator, Accelerator, My profile.
 //   Incubator   - the opportunities, read from opp_ideas (rows with status "accelerator" are not listed).
-//                 Sub-tabs: Opportunities (the list) and Generator (GeneratorTab).
+//                 Sub-tabs: Opportunities (the list) and Generator (GeneratorTab, connected to Gemini through
+//                 InvokeLLM; needs generatorPrompts.js in app/arena; registered people only; cost set by GEN_CREDIT).
 //                 Next to every opportunity: its DOMAIN and its MODEL (B2C / B2B / B2G / C2C), the same lists as
 //                 the Generator (generatorData.js). What you rated it, or "Not rated yet". Filter: domain, and
 //                 Show All opportunities / Not rated. A standout (2+ Amazing votes, registered + guests) shows a
@@ -32,11 +33,39 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Filter as FilterIcon, Check } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { InvokeLLM } from "@/api/integrations";
 import GeneratorTab from "./GeneratorTab";
+import { directionsPrompt, opportunitiesPrompt, parseDirections, parseOpportunities } from "./generatorPrompts";
 import {
   AUTH_BTN, AuthBar, BrandHeader, DomainChip, ModelChip, InsightsBlock, ScoreBlock, VentureBody,
   tileOf, domainIcon, formatPublished, kindOfSource,
 } from "./arenaParts";
+
+// What one Generator call costs the person (see InvokeLLM in src/api/integrations.js):
+//   "sys" = free, no limit.   "mentor" = 1 credit per call (a full run is 2 calls).
+// Do not use "forge": it is the ZigForge lifetime cap (10 texts) and a run would use it up.
+const GEN_CREDIT = "sys";
+
+// Connects the Generator to Gemini through the same InvokeLLM that ZigForge uses.
+// step "directions" -> list of 3 titles.  step "opportunities" -> list of 5 { title, need, opportunity }.
+// Only registered people can generate. Any problem becomes a short message that the Generator shows with "Try again".
+async function arenaGenerate(step, selection) {
+  const { data } = await supabase.auth.getUser();
+  if (!data || !data.user) throw new Error("Register or log in to use the generator.");
+  const prompt = step === "directions" ? directionsPrompt(selection) : opportunitiesPrompt(selection);
+  let out;
+  try {
+    out = await InvokeLLM({ prompt, creditType: GEN_CREDIT });
+  } catch (e) {
+    if (e && e.message === "NO_CREDITS") throw new Error("You've used all your credits this month.");
+    console.error("Arena generator error:", e);
+    throw new Error("The AI did not answer. Try again.");
+  }
+  const text = out && out.response;
+  const list = step === "directions" ? parseDirections(text) : parseOpportunities(text);
+  if (!list) throw new Error("The answer came back in the wrong shape. Try again.");
+  return list;
+}
 
 const TAB_1 = "Incubator";
 const TAB_2 = "Accelerator";
@@ -1192,7 +1221,7 @@ export default function ArenaPage() {
             <div className="flex justify-center"><SubTabs value={sub} onChange={(k) => { setSub(k); setOpenId(null); }} /></div>
           )}
 
-          {gen && <GeneratorTab />}
+          {gen && <GeneratorTab onGenerate={arenaGenerate} />}
           {prof && (
             <ProfileTab
               ready={!loading}
