@@ -20,6 +20,7 @@
 //   Interest click - signed in: saved to opp_interest. Guest: saved as a guest vote (opp_guest_vote) if the
 //                 arena-connect SQL was run. Guest votes are counted separately.
 //   Right column - standout opportunities (names only) and how many opportunities each tab holds.
+//                 It stays in every tab, also in My profile and in the Generator.
 //   Header      - top of the screen: StartZig on the left; Register / Log in (guest) or "Signed in as <name>" + Log out
 //                 on the right. Both come back to /arena. Title, subtitle and tabs are centered above the list.
 //   Filter      - Show: All opportunities / Not rated by me / Rated by me, plus domains. Green; orange while
@@ -1160,7 +1161,7 @@ export default function ArenaPage() {
         <BrandHeader />
         <AuthBar ready={!loading} userId={userId} userName={userName} />
       </div>
-      <div className={`mx-auto grid max-w-[1320px] gap-8 px-6 pb-16 pt-8 ${hideList ? "" : "lg:grid-cols-[minmax(0,1fr)_340px]"}`}>
+      <div className={`mx-auto grid max-w-[1320px] gap-8 px-6 pb-16 pt-8 lg:grid-cols-[minmax(0,1fr)_340px]`}>
         {/* Left: the arena */}
         <div className="flex min-w-0 flex-col gap-[22px]">
           <div className="flex flex-col items-center gap-2 text-center">
@@ -1239,7 +1240,7 @@ export default function ArenaPage() {
         </div>
 
         {/* Right: standout ideas and the size of each tab */}
-        <aside className={hideList ? "hidden" : "hidden lg:block"}>
+        <aside className="hidden lg:block">
           <FollowScroll><SidePanel standout={standout} incubatorCount={incubatorItems.length} acceleratorCount={accelItems.length} ready={!loading} /></FollowScroll>
         </aside>
       </div>
