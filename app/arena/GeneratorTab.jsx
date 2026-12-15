@@ -13,8 +13,10 @@
 // Flow:  STEP 1 Domain  ->  STEP 2 Business model  ->  STEP 3 Added value  ->  GO  ->  3 directions (pick one)  ->  5 opportunities.
 // Domain, Business model and Added value are three small dropdown buttons side by side. Pressing one opens a short list,
 // one item per row, that scrolls. Under them a card shows the choice as  Domain + Model + Value  and GO: the icon of a chosen
-// item flies from its button into its tile, the link between two chosen tiles fills, and GO lights up (and shines) when all three
-// are in. Tap a tile to change it, x to clear it. Built for phones first.
+// item flies from its button into its tile (its name fades in during the flight), the link between two chosen tiles fills, and
+// GO lights up when all three are in. Tap a tile to change it, x to clear it. After GO the same tiles stay, with the chosen
+// direction as a fourth tile. One colour per kind: Domain green, Model blue, Value gold, Direction purple (GO stays orange).
+// Built for phones first.
 // Nothing is saved and nothing is checked in the market: every opportunity is general knowledge.
 //
 // The AI is NOT called from here. The page passes one function:
@@ -70,13 +72,11 @@ const GEN_CSS = `
 @keyframes gen-land { 0% { transform: scale(.2) rotate(-25deg); } 100% { transform: none; } }
 @keyframes gen-wig { 25% { transform: rotate(-4deg); } 75% { transform: rotate(4deg); } }
 @keyframes gen-beat { 50% { transform: scale(1.14); } }
-@keyframes gen-shine { to { left: 130%; } }
 .gen-land { animation: gen-land .55s cubic-bezier(.34,1.8,.5,1) both; }
 .gen-wig { animation: gen-wig .4s; }
 .gen-beat { animation: gen-beat .5s both; }
-.gen-go-on::before { content: ""; position: absolute; top: 0; left: -60%; width: 40%; height: 100%; background: linear-gradient(100deg, transparent, rgba(255,255,255,.55), transparent); animation: gen-shine 1.6s .3s infinite; }
 @media (prefers-reduced-motion: reduce) {
-  .gen-land, .gen-wig, .gen-beat, .gen-go-on::before { animation: none !important; } .gen-rise, .gen-spring, .gen-pop, .gen-sk, .gen-think::after { animation: none !important; } .gen-exp { transition: none; } }
+  .gen-land, .gen-wig, .gen-beat { animation: none !important; } .gen-rise, .gen-spring, .gen-pop, .gen-sk, .gen-think::after { animation: none !important; } .gen-exp { transition: none; } }
 `;
 
 const EMPTY = { domain: "", model: "", value: "", direction: "" };
@@ -103,8 +103,17 @@ function Step({ title, children }) {
   );
 }
 
+// One colour per kind of choice: dropdown button, its list, its tile and the link to the next tile.
+const CAT = {
+  domain: { fg: "#1F7059", bg: "#E3F0EA", line: "#CFE6DB", edge: "#1F7059" },
+  model: { fg: "#2F6FA8", bg: "#E4EEF8", line: "#CFE0F1", edge: "#2F6FA8" },
+  value: { fg: "#8A5A00", bg: "#F6E7BF", line: "#EBD79E", edge: "#C58A12" },
+  direction: { fg: "#6B4A9A", bg: "#EEE7F6", line: "#DDD1EE", edge: "#6B4A9A" },
+};
+
 // One dropdown button with its floating list: one item per row, the list scrolls.
-function Dropdown({ idx, label, value, items, open, onToggle, onPick, alignRight }) {
+function Dropdown({ idx, cat, label, value, items, open, onToggle, onPick, alignRight }) {
+  const c = CAT[cat];
   return (
     <div className="relative min-w-0">
       <button
@@ -113,9 +122,8 @@ function Dropdown({ idx, label, value, items, open, onToggle, onPick, alignRight
         onClick={onToggle}
         aria-expanded={open}
         aria-haspopup="listbox"
-        className={`flex min-h-[46px] w-full items-center justify-center gap-1.5 rounded-[10px] border-2 border-[#1F7059] px-2 text-[14px] font-semibold transition-all duration-200 active:scale-[0.96] ${
-          value ? "bg-[#1F7059] text-white" : "bg-white text-[#0F2A24] hover:-translate-y-0.5 hover:shadow-[0_6px_16px_rgba(31,112,89,0.2)]"
-        }`}
+        style={{ borderColor: c.edge, background: value ? c.fg : "#fff", color: value ? "#fff" : "#0F2A24" }}
+        className="flex min-h-[46px] w-full items-center justify-center gap-1.5 rounded-[10px] border-2 px-2 text-[14px] font-semibold transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.96]"
       >
         <span className="min-w-0 truncate">{value || label}</span>
         <ChevronDown size={14} aria-hidden="true" className={`flex-none transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
@@ -128,14 +136,15 @@ function Dropdown({ idx, label, value, items, open, onToggle, onPick, alignRight
           {items.map((it) => {
             const on = it.name === value;
             return (
-              <li key={it.name} role="option" aria-selected={on} className="border-b border-[#F0E8D8] last:border-b-0">
+              <li key={it.name} role="option" aria-selected={on} style={{ borderBottom: `1px solid ${c.line}` }}>
                 <button
                   type="button"
                   onClick={() => onPick(it.name)}
-                  className={`flex min-h-[46px] w-full items-center gap-2 px-4 text-left text-[15px] transition-colors ${on ? "bg-[#E3F0EA] font-semibold text-[#1F7059]" : "text-[#0F2A24] hover:bg-[#F3EFE5] active:bg-[#E3F0EA]"}`}
+                  style={{ background: on ? c.fg : c.bg, color: on ? "#fff" : "#0F2A24" }}
+                  className={`flex min-h-[46px] w-full items-center gap-2 px-4 text-left text-[15px] transition-[filter] hover:brightness-95 active:brightness-90 ${on ? "font-semibold" : ""}`}
                 >
                   <span className="min-w-0 flex-1">{it.name}</span>
-                  {it.sub && <span className="flex-none text-[12px] text-[#8A8F86]">{it.sub}</span>}
+                  {it.sub && <span className="flex-none text-[12px]" style={{ color: on ? "#E6F0EC" : "#6B746E" }}>{it.sub}</span>}
                   {on && <Check size={16} aria-hidden="true" className="flex-none" />}
                 </button>
               </li>
@@ -147,25 +156,37 @@ function Dropdown({ idx, label, value, items, open, onToggle, onPick, alignRight
   );
 }
 
-// One tile of the  Domain + Model + Value  card. Empty = dashed "Choose". Chosen = icon, name, and a tiny line (model only).
-function Tile({ idx, label, item, k, onOpen, onClear }) {
+// One tile of the  Domain + Model + Value  card. Empty = dashed "Choose". Chosen = icon and name in the kind's colour.
+// "arriving" keeps the name hidden for a moment, so it fades in while the icon is still flying.
+function Tile({ idx, cat, label, item, onOpen, onClear, arriving }) {
+  const c = CAT[cat];
   return (
     <div
       data-gen-tile={idx}
+      data-gen-filled={item ? "1" : "0"}
+      style={item ? { borderColor: c.edge } : undefined}
       className={`relative flex min-w-0 flex-1 flex-col rounded-[14px] border-2 transition-all duration-300 ${
-        item ? "border-[#1F7059] bg-white shadow-[0_6px_16px_rgba(31,112,89,0.14)]" : "border-dashed border-[#D9CFBC]"
+        item ? "bg-white shadow-[0_6px_16px_rgba(15,42,36,0.1)]" : "border-dashed border-[#D9CFBC]"
       }`}
     >
       <button type="button" onClick={onOpen} aria-label={item ? `Change ${label}: ${item.name}` : `Choose ${label}`} className="flex w-full min-w-0 flex-col items-center gap-1.5 rounded-[12px] px-1.5 py-2.5 text-center">
         <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#8A8F86]">{label}</span>
-        <span id={`gen-ib-${idx}`} className={`flex h-[46px] w-[46px] items-center justify-center rounded-xl ${item ? TILES[k % 4] : "bg-[#F4ECDD] text-[#B7B2A3]"}`}>
+        <span
+          id={`gen-ib-${idx}`}
+          style={item ? { background: c.bg, color: c.fg } : undefined}
+          className={`flex h-[46px] w-[46px] items-center justify-center rounded-xl ${item ? "" : "bg-[#F4ECDD] text-[#B7B2A3]"}`}
+        >
           {item ? React.createElement(ICONS[item.icon] || Lightbulb, { size: 24, "aria-hidden": true }) : <Plus size={22} aria-hidden="true" />}
         </span>
-        <b className={`w-full break-words text-[14px] leading-[1.15] ${item ? "text-[#0F2A24]" : "font-medium text-[#B7B2A3]"}`}>{item ? item.name : "Choose"}</b>
-        {item && item.sub && <span className="text-[10.5px] leading-tight text-[#5F675F]">{item.sub}</span>}
+        <b
+          className={`w-full break-words text-[14px] leading-[1.15] ${item && arriving ? "transition-none" : "transition-opacity duration-[600ms] ease-in"} ${item ? "text-[#0F2A24]" : "font-medium text-[#B7B2A3]"}`}
+          style={{ opacity: item && arriving ? 0 : 1 }}
+        >
+          {item ? item.name : "Choose"}
+        </b>
       </button>
       {item && (
-        <button type="button" onClick={onClear} aria-label={`Clear ${label}`} className="absolute right-1 top-1 flex h-[18px] w-[18px] items-center justify-center rounded-full bg-[#E3F0EA] text-[#1F7059] active:scale-90">
+        <button type="button" onClick={onClear} aria-label={`Clear ${label}`} style={{ background: c.bg, color: c.fg }} className="absolute right-1 top-1 flex h-[18px] w-[18px] items-center justify-center rounded-full active:scale-90">
           <X size={11} aria-hidden="true" />
         </button>
       )}
@@ -173,11 +194,30 @@ function Tile({ idx, label, item, k, onOpen, onClear }) {
   );
 }
 
-function Link({ on }) {
+// The chosen direction: a wide purple tile under the three.
+function DirectionTile({ text, onOpen, onClear }) {
+  const c = CAT.direction;
+  return (
+    <div className="relative flex items-center gap-3 rounded-[14px] border-2 bg-white px-3 py-2.5 shadow-[0_6px_16px_rgba(15,42,36,0.1)]" style={{ borderColor: c.edge }}>
+      <button type="button" onClick={onOpen} aria-label={`Change direction: ${text}`} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+        <span className="flex h-10 w-10 flex-none items-center justify-center rounded-xl" style={{ background: c.bg, color: c.fg }}><Sparkles size={20} aria-hidden="true" /></span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[10px] font-bold uppercase tracking-[0.1em] text-[#8A8F86]">Direction</span>
+          <span className="block text-[14px] font-bold leading-snug text-[#0F2A24]">{text}</span>
+        </span>
+      </button>
+      <button type="button" onClick={onClear} aria-label="Clear direction" style={{ background: c.bg, color: c.fg }} className="flex h-[18px] w-[18px] flex-none items-center justify-center rounded-full active:scale-90">
+        <X size={11} aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
+
+function Link({ on, color }) {
   return (
     <div className="flex w-[22px] flex-none items-center justify-center" aria-hidden="true">
       <div className="relative h-1 w-full overflow-hidden rounded-full bg-[#E3D9C6]">
-        <div className="absolute inset-y-0 left-0 rounded-full bg-[#1F7059] transition-[width] duration-500" style={{ width: on ? "100%" : "0%", transitionDelay: on ? ".25s" : "0s" }} />
+        <div className="absolute inset-y-0 left-0 rounded-full transition-[width] duration-500" style={{ width: on ? "100%" : "0%", background: color, transitionDelay: on ? ".25s" : "0s" }} />
       </div>
     </div>
   );
@@ -239,6 +279,7 @@ function OpportunityRow({ item, index, isOpen, onToggle }) {
 export default function GeneratorTab({ onGenerate }) {
   const [sel, setSel] = useState(EMPTY);
   const [started, setStarted] = useState(false);     // GO was pressed
+  const [arriving, setArriving] = useState(-1);       // tile whose name is still hidden while its icon flies in
   const [menu, setMenu] = useState(-1);               // which dropdown is open (0 domain, 1 model, 2 added value)
   const pickRef = useRef(null);
   const [phase, setPhase] = useState("idle");        // idle | loadingDirections | loadingOpportunities
@@ -285,11 +326,11 @@ export default function GeneratorTab({ onGenerate }) {
 
   // The icon of the chosen item flies from its button into its tile (skipped for people who ask for less motion).
   function fly(idx) {
-    if (typeof window === "undefined" || (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)) return;
+    if (typeof window === "undefined" || (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)) { setArriving(-1); return; }
     const btn = document.querySelector(`[data-gen-btn="${idx}"]`);
     requestAnimationFrame(() => requestAnimationFrame(() => {
       const dest = document.getElementById(`gen-ib-${idx}`);
-      if (!btn || !dest || !dest.animate) return;
+      if (!btn || !dest || !dest.animate) { setArriving(-1); return; }
       const b = btn.getBoundingClientRect();
       const r = dest.getBoundingClientRect();
       const el = dest.cloneNode(true);
@@ -297,6 +338,7 @@ export default function GeneratorTab({ onGenerate }) {
       el.style.cssText += `;position:fixed;z-index:99;pointer-events:none;left:${b.left + b.width / 2 - r.width / 2}px;top:${b.top + b.height / 2 - r.height / 2}px;width:${r.width}px;height:${r.height}px;`;
       document.body.appendChild(el);
       dest.style.visibility = "hidden";
+      setArriving(-1);                               // the name now fades in (600 ms), landing together with the icon
       const dx = r.left - (b.left + b.width / 2 - r.width / 2);
       const dy = r.top - (b.top + b.height / 2 - r.height / 2);
       const anim = el.animate(
@@ -312,7 +354,7 @@ export default function GeneratorTab({ onGenerate }) {
         dest.style.visibility = "";
         dest.classList.add("gen-land");
         const all = document.querySelectorAll("[data-gen-tile] [id^=gen-ib-]");
-        const full = [...document.querySelectorAll("[data-gen-tile]")].every((t) => t.className.includes("border-[#1F7059]"));
+        const full = [...document.querySelectorAll("[data-gen-tile]")].every((t) => t.getAttribute("data-gen-filled") === "1");
         if (full) all.forEach((n, k) => setTimeout(() => { n.classList.remove("gen-land"); void n.offsetWidth; n.classList.add("gen-beat"); }, k * 160 + 300));
       };
     }));
@@ -320,6 +362,7 @@ export default function GeneratorTab({ onGenerate }) {
   function pick(key, name, i) {
     setSel((cur) => ({ ...cur, [key]: name }));
     setMenu(-1);
+    setArriving(i);
     fly(i);
   }
   function clearOne(i) { setSel((cur) => ({ ...cur, [KEY_AT[i]]: "" })); }
@@ -343,7 +386,7 @@ export default function GeneratorTab({ onGenerate }) {
     req.current++;                                    // drop any answer still on its way
     const next = { ...sel, direction: "" };
     if (i <= 2) next[KEYS[i]] = "";                    // the other choices stay
-    setSel(next); setStarted(i <= 2 ? false : started); setPhase("idle"); setError(""); setDirs([]); setOpps([]); setOpenIdx(null);
+    setSel(next); setStarted(i <= 2 ? false : started); setPhase("idle"); setError(""); if (i <= 2) setDirs([]); setOpps([]); setOpenIdx(null);   // changing only the direction keeps the 3 directions already written
     if (i <= 2) setMenu(i);
   }
   function retry() {
@@ -360,20 +403,19 @@ export default function GeneratorTab({ onGenerate }) {
       {stepIndex <= 3 && (
         <div className="flex flex-col gap-3" ref={pickRef}>
           <div className="grid grid-cols-3 gap-2">
-            <Dropdown idx={0} label="Domain" value={sel.domain} items={DOMAINS} open={menu === 0} onToggle={() => setMenu(menu === 0 ? -1 : 0)} onPick={(name) => pick("domain", name, 0)} />
-            <Dropdown idx={1} label="Model" value={sel.model} items={LISTS.model} open={menu === 1} onToggle={() => setMenu(menu === 1 ? -1 : 1)} onPick={(name) => pick("model", name, 1)} />
-            <Dropdown idx={2} label="Value" value={sel.value} items={VALUES} alignRight open={menu === 2} onToggle={() => setMenu(menu === 2 ? -1 : 2)} onPick={(name) => pick("value", name, 2)} />
+            <Dropdown idx={0} cat="domain" label="Domain" value={sel.domain} items={DOMAINS} open={menu === 0} onToggle={() => setMenu(menu === 0 ? -1 : 0)} onPick={(name) => pick("domain", name, 0)} />
+            <Dropdown idx={1} cat="model" label="Model" value={sel.model} items={LISTS.model} open={menu === 1} onToggle={() => setMenu(menu === 1 ? -1 : 1)} onPick={(name) => pick("model", name, 1)} />
+            <Dropdown idx={2} cat="value" label="Value" value={sel.value} items={VALUES} alignRight open={menu === 2} onToggle={() => setMenu(menu === 2 ? -1 : 2)} onPick={(name) => pick("value", name, 2)} />
           </div>
           <div className="relative overflow-hidden rounded-[18px] border-2 border-[#E3D9C6] bg-[#FDFBF7] p-3">
             <div className="flex items-stretch">
               {KEY_AT.map((key, i) => {
                 const list = LISTS[key];
-                const at = list.findIndex((x) => x.name === sel[key]);
-                const item = at >= 0 ? list[at] : null;
+                const item = list.find((x) => x.name === sel[key]) || null;
                 return (
                   <React.Fragment key={key}>
-                    {i > 0 && <Link on={!!sel[KEY_AT[i - 1]] && !!sel[key]} />}
-                    <Tile idx={i} label={["Domain", "Model", "Value"][i]} item={item} k={at < 0 ? 0 : at} onOpen={(e) => openTile(i, e)} onClear={() => clearOne(i)} />
+                    {i > 0 && <Link on={!!sel[KEY_AT[i - 1]] && !!sel[key]} color={CAT[KEY_AT[i - 1]].fg} />}
+                    <Tile idx={i} cat={key} label={["Domain", "Model", "Value"][i]} item={item} arriving={arriving === i} onOpen={(e) => openTile(i, e)} onClear={() => clearOne(i)} />
                   </React.Fragment>
                 );
               })}
@@ -382,8 +424,8 @@ export default function GeneratorTab({ onGenerate }) {
               type="button"
               onClick={pressGo}
               aria-disabled={filled < 3}
-              className={`relative mt-3 flex min-h-[52px] w-full items-center justify-center gap-2 overflow-hidden rounded-full bg-[#E27A2B] text-[17px] font-extrabold tracking-[0.04em] text-white transition-all duration-300 ${
-                filled < 3 ? "cursor-default opacity-35" : "gen-go-on shadow-[0_8px_20px_rgba(226,122,43,0.35)] hover:-translate-y-0.5 active:scale-95"
+              className={`mt-3 flex min-h-[52px] w-full items-center justify-center gap-2 rounded-full bg-[#E27A2B] text-[17px] font-extrabold tracking-[0.04em] text-white transition-all duration-300 ${
+                filled < 3 ? "cursor-default opacity-35" : "shadow-[0_8px_20px_rgba(226,122,43,0.35)] hover:-translate-y-0.5 active:scale-95"
               }`}
             >
               <Play size={16} aria-hidden="true" /> GO
@@ -394,20 +436,23 @@ export default function GeneratorTab({ onGenerate }) {
       )}
 
       {stepIndex >= 4 && (
-        <div className="flex flex-wrap gap-2">
-          {KEYS.map((k, i) =>
-            sel[k] ? (
-              <button
-                key={k}
-                type="button"
-                onClick={() => goBack(i)}
-                aria-label={`Remove ${sel[k]}`}
-                className="gen-spring inline-flex items-center gap-2 rounded-full border-2 border-[#1F7059] bg-white py-1.5 pl-4 pr-2 text-[15px] font-semibold text-[#1F7059] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_4px_12px_rgba(15,42,36,0.12)] active:scale-95"
-              >
-                {sel[k]}
-                <span className="flex h-[22px] w-[22px] items-center justify-center rounded-full bg-[#E3F0EA]"><X size={13} aria-hidden="true" /></span>
-              </button>
-            ) : null
+        <div className="overflow-hidden rounded-[18px] border-2 border-[#E3D9C6] bg-[#FDFBF7] p-3">
+          <div className="flex items-stretch">
+            {KEY_AT.map((key, i) => {
+              const item = LISTS[key].find((x) => x.name === sel[key]) || null;
+              return (
+                <React.Fragment key={key}>
+                  {i > 0 && <Link on color={CAT[KEY_AT[i - 1]].fg} />}
+                  <Tile idx={i} cat={key} label={["Domain", "Model", "Value"][i]} item={item} onOpen={() => goBack(i)} onClear={() => goBack(i)} />
+                </React.Fragment>
+              );
+            })}
+          </div>
+          {sel.direction && (
+            <>
+              <div className="flex h-3.5 justify-center" aria-hidden="true"><i className="block w-1 rounded-full" style={{ background: CAT.direction.fg }} /></div>
+              <DirectionTile text={sel.direction} onOpen={() => goBack(3)} onClear={() => goBack(3)} />
+            </>
           )}
         </div>
       )}
