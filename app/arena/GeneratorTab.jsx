@@ -11,7 +11,10 @@
 //     {tab === "generator" && <GeneratorTab onGenerate={generate} />}
 //
 // Flow:  STEP 1 Domain  ->  STEP 2 Business model  ->  STEP 3 Added value  ->  GO  ->  3 directions (pick one)  ->  5 opportunities.
-// Steps 1-3 are the same small scrollable list (with search); a progress bar shows how close the end is. Built for phones first.
+// Domain, Business model and Added value are three small dropdown buttons side by side. Pressing one opens a short list,
+// one item per row, that scrolls. Under them a card shows the choice as  Domain + Model + Value  and GO: the icon of a chosen
+// item flies from its button into its tile, the link between two chosen tiles fills, and GO lights up (and shines) when all three
+// are in. Tap a tile to change it, x to clear it. Built for phones first.
 // Nothing is saved and nothing is checked in the market: every opportunity is general knowledge.
 //
 // The AI is NOT called from here. The page passes one function:
@@ -27,12 +30,12 @@
 // ============================================================
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Plane, Car, Utensils, Wine, HeartPulse, Dumbbell, Moon, Baby, Backpack, PawPrint, Wrench, House, Landmark,
   ShoppingBag, Shirt, Heart, Users, CalendarDays, Gamepad2, Clapperboard, GraduationCap, Languages, Briefcase,
   Scale, Shield, Accessibility, Tent, ListChecks, Target, Megaphone, Store, Code, Sparkles, Pencil, Handshake,
-  Mail, PiggyBank, Coins, Workflow, User, Building2, ArrowLeftRight, Lightbulb, X, ChevronRight, Search, Check, Play,
+  Mail, PiggyBank, Coins, Workflow, User, Building2, ArrowLeftRight, Lightbulb, X, ChevronRight, ChevronDown, Check, Play, Plus,
 } from "lucide-react";
 import { DOMAINS, MODELS, VALUES } from "./generatorData";
 
@@ -64,7 +67,16 @@ const GEN_CSS = `
 .gen-think::after { content: ""; display: inline-block; width: 1.2em; text-align: left; animation: gen-dots 1.2s steps(4) infinite; }
 .gen-exp { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .4s cubic-bezier(.2,.7,.2,1); }
 .gen-open .gen-exp { grid-template-rows: 1fr; }
-@media (prefers-reduced-motion: reduce) { .gen-rise, .gen-spring, .gen-pop, .gen-sk, .gen-think::after { animation: none !important; } .gen-exp { transition: none; } }
+@keyframes gen-land { 0% { transform: scale(.2) rotate(-25deg); } 100% { transform: none; } }
+@keyframes gen-wig { 25% { transform: rotate(-4deg); } 75% { transform: rotate(4deg); } }
+@keyframes gen-beat { 50% { transform: scale(1.14); } }
+@keyframes gen-shine { to { left: 130%; } }
+.gen-land { animation: gen-land .55s cubic-bezier(.34,1.8,.5,1) both; }
+.gen-wig { animation: gen-wig .4s; }
+.gen-beat { animation: gen-beat .5s both; }
+.gen-go-on::before { content: ""; position: absolute; top: 0; left: -60%; width: 40%; height: 100%; background: linear-gradient(100deg, transparent, rgba(255,255,255,.55), transparent); animation: gen-shine 1.6s .3s infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .gen-land, .gen-wig, .gen-beat, .gen-go-on::before { animation: none !important; } .gen-rise, .gen-spring, .gen-pop, .gen-sk, .gen-think::after { animation: none !important; } .gen-exp { transition: none; } }
 `;
 
 const EMPTY = { domain: "", model: "", value: "", direction: "" };
@@ -91,100 +103,82 @@ function Step({ title, children }) {
   );
 }
 
-function Progress({ stage }) {
-  const labels = ["STEP 1", "STEP 2", "STEP 3", "GO"];
+// One dropdown button with its floating list: one item per row, the list scrolls.
+function Dropdown({ idx, label, value, items, open, onToggle, onPick, alignRight }) {
   return (
-    <div>
-      <div className="flex items-start" role="progressbar" aria-label="Progress" aria-valuemin={0} aria-valuemax={4} aria-valuenow={Math.min(stage, 4)}>
-        {labels.map((l, i) => {
-          const done = i < stage;
-          const on = i === stage;
-          const go = i === 3;
-          const dot = go
-            ? done || on ? "border-[#E27A2B] bg-[#E27A2B] text-white" : "border-[#D9CFBC] bg-white text-[#8A8F86]"
-            : done ? "border-[#1F7059] bg-[#1F7059] text-white" : on ? "border-[#1F7059] bg-white text-[#1F7059]" : "border-[#D9CFBC] bg-white text-[#8A8F86]";
-          return (
-            <React.Fragment key={l}>
-              <div className="flex w-[52px] flex-none flex-col items-center gap-1">
-                <span className={`flex h-7 w-7 items-center justify-center rounded-full border-2 text-[13px] font-bold transition-all duration-300 ${dot} ${on ? "scale-110" : ""}`}>
-                  {done && !go ? <Check size={15} aria-hidden="true" /> : go ? <Play size={12} aria-hidden="true" /> : i + 1}
-                </span>
-                <span className={`text-[11px] font-bold tracking-[0.08em] ${on || done ? (go ? "text-[#B3500F]" : "text-[#1F7059]") : "text-[#8A8F86]"}`}>{l}</span>
-              </div>
-              {i < 3 && (
-                <div className="mt-[12px] h-[4px] min-w-0 flex-1 overflow-hidden rounded-full bg-[#E3D9C6]">
-                  <div className="h-full rounded-full bg-[#1F7059] transition-all duration-500" style={{ width: i < stage ? "100%" : "0%" }} />
-                </div>
-              )}
-            </React.Fragment>
-          );
-        })}
-      </div>
-      {stage < 4 && (
-        <p className="m-0 mt-2 text-center text-[13px] text-[#5F675F]">
-          {stage < 3 ? `${3 - stage} more ${3 - stage === 1 ? "step" : "steps"} to go` : "Ready. Press GO"}
-        </p>
+    <div className="relative min-w-0">
+      <button
+        type="button"
+        data-gen-btn={idx}
+        onClick={onToggle}
+        aria-expanded={open}
+        aria-haspopup="listbox"
+        className={`flex min-h-[46px] w-full items-center justify-center gap-1.5 rounded-[10px] border-2 border-[#1F7059] px-2 text-[14px] font-semibold transition-all duration-200 active:scale-[0.96] ${
+          value ? "bg-[#1F7059] text-white" : "bg-white text-[#0F2A24] hover:-translate-y-0.5 hover:shadow-[0_6px_16px_rgba(31,112,89,0.2)]"
+        }`}
+      >
+        <span className="min-w-0 truncate">{value || label}</span>
+        <ChevronDown size={14} aria-hidden="true" className={`flex-none transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open && (
+        <ul
+          role="listbox"
+          className={`gen-rise absolute top-[calc(100%+6px)] z-30 m-0 max-h-[240px] min-w-[230px] list-none overflow-y-auto overscroll-contain rounded-xl border border-[#D9CFBC] bg-white p-0 shadow-[0_10px_30px_rgba(15,42,36,0.18)] ${alignRight ? "right-0" : "left-0"}`}
+        >
+          {items.map((it) => {
+            const on = it.name === value;
+            return (
+              <li key={it.name} role="option" aria-selected={on} className="border-b border-[#F0E8D8] last:border-b-0">
+                <button
+                  type="button"
+                  onClick={() => onPick(it.name)}
+                  className={`flex min-h-[46px] w-full items-center gap-2 px-4 text-left text-[15px] transition-colors ${on ? "bg-[#E3F0EA] font-semibold text-[#1F7059]" : "text-[#0F2A24] hover:bg-[#F3EFE5] active:bg-[#E3F0EA]"}`}
+                >
+                  <span className="min-w-0 flex-1">{it.name}</span>
+                  {it.sub && <span className="flex-none text-[12px] text-[#8A8F86]">{it.sub}</span>}
+                  {on && <Check size={16} aria-hidden="true" className="flex-none" />}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
       )}
     </div>
   );
 }
 
-// One small list with its own scroll: used for Domain, Business model and Added value.
-function ListPicker({ items, onPick, placeholder, allowCustom, hint }) {
-  const [q, setQ] = useState("");
-  const t = q.trim();
-  const low = t.toLowerCase();
-  const list = items.filter((i) => i.name.toLowerCase().includes(low));
-  const exact = items.find((i) => i.name.toLowerCase() === low);
-  function enter() {
-    const first = exact || list[0];
-    if (first) onPick(first.name);
-    else if (allowCustom && t) onPick(t);
-  }
+// One tile of the  Domain + Model + Value  card. Empty = dashed "Choose". Chosen = icon, name, and a tiny line (model only).
+function Tile({ idx, label, item, k, onOpen, onClear }) {
   return (
-    <div className="overflow-hidden rounded-2xl border-2 border-[#D9CFBC] bg-white">
-      {placeholder && (
-        <div className="flex items-center gap-2 border-b border-[#E3D9C6] bg-[#FBF7EF] px-3.5">
-          <Search size={18} aria-hidden="true" className="flex-none text-[#8A8F86]" />
-          <input
-            type="text"
-            dir="auto"
-            value={q}
-            placeholder={placeholder}
-            onChange={(e) => setQ(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter") enter(); }}
-            className="min-h-[50px] w-full min-w-0 bg-transparent text-[16px] text-[#1C2A26] outline-none placeholder:text-[#8A8F86]"
-          />
-        </div>
+    <div
+      data-gen-tile={idx}
+      className={`relative flex min-w-0 flex-1 flex-col rounded-[14px] border-2 transition-all duration-300 ${
+        item ? "border-[#1F7059] bg-white shadow-[0_6px_16px_rgba(31,112,89,0.14)]" : "border-dashed border-[#D9CFBC]"
+      }`}
+    >
+      <button type="button" onClick={onOpen} aria-label={item ? `Change ${label}: ${item.name}` : `Choose ${label}`} className="flex w-full min-w-0 flex-col items-center gap-1.5 rounded-[12px] px-1.5 py-2.5 text-center">
+        <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#8A8F86]">{label}</span>
+        <span id={`gen-ib-${idx}`} className={`flex h-[46px] w-[46px] items-center justify-center rounded-xl ${item ? TILES[k % 4] : "bg-[#F4ECDD] text-[#B7B2A3]"}`}>
+          {item ? React.createElement(ICONS[item.icon] || Lightbulb, { size: 24, "aria-hidden": true }) : <Plus size={22} aria-hidden="true" />}
+        </span>
+        <b className={`w-full break-words text-[14px] leading-[1.15] ${item ? "text-[#0F2A24]" : "font-medium text-[#B7B2A3]"}`}>{item ? item.name : "Choose"}</b>
+        {item && item.sub && <span className="text-[10.5px] leading-tight text-[#5F675F]">{item.sub}</span>}
+      </button>
+      {item && (
+        <button type="button" onClick={onClear} aria-label={`Clear ${label}`} className="absolute right-1 top-1 flex h-[18px] w-[18px] items-center justify-center rounded-full bg-[#E3F0EA] text-[#1F7059] active:scale-90">
+          <X size={11} aria-hidden="true" />
+        </button>
       )}
-      <ul className="m-0 max-h-[320px] list-none overflow-y-auto overscroll-contain p-0" role="listbox">
-        {allowCustom && t && !exact && (
-          <li>
-            <button type="button" onClick={() => onPick(t)} className="flex min-h-[56px] w-full items-center gap-3 bg-[#E3F0EA] px-3.5 text-left text-[16px] font-semibold text-[#1F7059] active:bg-[#CDE9DE]">
-              <Ic name="Pencil" k={0} size={36} iconSize={18} />
-              <span className="min-w-0 flex-1 break-words">Use “{t}”</span>
-            </button>
-          </li>
-        )}
-        {list.map((it, i) => (
-          <li key={it.name}>
-            <button
-              type="button"
-              onClick={() => onPick(it.name)}
-              className={`group flex min-h-[56px] w-full items-center gap-3 px-3.5 py-2 text-left text-[#0F2A24] transition-colors hover:bg-[#F3EFE5] active:bg-[#E3F0EA] ${i > 0 || (allowCustom && t && !exact) ? "border-t border-[#EFE7D8]" : ""}`}
-            >
-              <Ic name={it.icon} k={i} size={36} iconSize={18} className="group-hover:-rotate-6" />
-              <span className="min-w-0 flex-1">
-                <span className="block text-[16px] font-semibold leading-tight">{it.name}</span>
-                {it.sub && <span className="mt-0.5 block text-[13px] text-[#5F675F]">{it.sub}</span>}
-              </span>
-              <ChevronRight size={18} aria-hidden="true" className="flex-none text-[#B7B2A3] transition-transform group-hover:translate-x-0.5 group-hover:text-[#1F7059]" />
-            </button>
-          </li>
-        ))}
-        {list.length === 0 && !allowCustom && <li className="px-3.5 py-4 text-[15px] text-[#5F675F]">Nothing found.</li>}
-      </ul>
-      {hint && items.length > 5 && <p className="m-0 border-t border-[#E3D9C6] bg-[#FBF7EF] px-3.5 py-2 text-center text-[12px] text-[#8A8F86]">{hint}</p>}
+    </div>
+  );
+}
+
+function Link({ on }) {
+  return (
+    <div className="flex w-[22px] flex-none items-center justify-center" aria-hidden="true">
+      <div className="relative h-1 w-full overflow-hidden rounded-full bg-[#E3D9C6]">
+        <div className="absolute inset-y-0 left-0 rounded-full bg-[#1F7059] transition-[width] duration-500" style={{ width: on ? "100%" : "0%", transitionDelay: on ? ".25s" : "0s" }} />
+      </div>
     </div>
   );
 }
@@ -245,6 +239,8 @@ function OpportunityRow({ item, index, isOpen, onToggle }) {
 export default function GeneratorTab({ onGenerate }) {
   const [sel, setSel] = useState(EMPTY);
   const [started, setStarted] = useState(false);     // GO was pressed
+  const [menu, setMenu] = useState(-1);               // which dropdown is open (0 domain, 1 model, 2 added value)
+  const pickRef = useRef(null);
   const [phase, setPhase] = useState("idle");        // idle | loadingDirections | loadingOpportunities
   const [dirs, setDirs] = useState([]);
   const [opps, setOpps] = useState([]);
@@ -252,8 +248,18 @@ export default function GeneratorTab({ onGenerate }) {
   const [error, setError] = useState("");
   const req = useRef(0);                             // a newer request makes an older answer ignored
 
-  // 0 domain, 1 model, 2 added value, 3 ready (GO), 4 direction, 5 opportunities
-  const stepIndex = !sel.domain ? 0 : !sel.model ? 1 : !sel.value ? 2 : !started ? 3 : !sel.direction ? 4 : 5;
+  // 0-2 choosing (first empty dropdown), 3 ready (GO), 4 direction, 5 opportunities
+  const filled = [sel.domain, sel.model, sel.value].filter(Boolean).length;
+  const firstEmpty = !sel.domain ? 0 : !sel.model ? 1 : 2;
+  const stepIndex = filled < 3 ? firstEmpty : !started ? 3 : !sel.direction ? 4 : 5;
+
+  useEffect(() => {
+    const close = (e) => { if (pickRef.current && !pickRef.current.contains(e.target)) setMenu(-1); };
+    const esc = (e) => { if (e.key === "Escape") setMenu(-1); };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", esc); };
+  }, []);
 
   async function call(step, selection) {
     const id = ++req.current;
@@ -274,8 +280,58 @@ export default function GeneratorTab({ onGenerate }) {
     }
   }
 
+  const LISTS = { domain: DOMAINS, model: MODELS.map((m) => ({ ...m, sub: m.who })), value: VALUES };
+  const KEY_AT = ["domain", "model", "value"];
+
+  // The icon of the chosen item flies from its button into its tile (skipped for people who ask for less motion).
+  function fly(idx) {
+    if (typeof window === "undefined" || (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)) return;
+    const btn = document.querySelector(`[data-gen-btn="${idx}"]`);
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const dest = document.getElementById(`gen-ib-${idx}`);
+      if (!btn || !dest || !dest.animate) return;
+      const b = btn.getBoundingClientRect();
+      const r = dest.getBoundingClientRect();
+      const el = dest.cloneNode(true);
+      el.removeAttribute("id");
+      el.style.cssText += `;position:fixed;z-index:99;pointer-events:none;left:${b.left + b.width / 2 - r.width / 2}px;top:${b.top + b.height / 2 - r.height / 2}px;width:${r.width}px;height:${r.height}px;`;
+      document.body.appendChild(el);
+      dest.style.visibility = "hidden";
+      const dx = r.left - (b.left + b.width / 2 - r.width / 2);
+      const dy = r.top - (b.top + b.height / 2 - r.height / 2);
+      const anim = el.animate(
+        [
+          { transform: "translate(0,0) scale(.6)" },
+          { transform: `translate(${dx * 0.5}px,${dy * 0.5 - 30}px) scale(1.25) rotate(8deg)`, offset: 0.55 },
+          { transform: `translate(${dx}px,${dy}px) scale(1)` },
+        ],
+        { duration: 620, easing: "cubic-bezier(.4,.1,.2,1)" }
+      );
+      anim.onfinish = () => {
+        el.remove();
+        dest.style.visibility = "";
+        dest.classList.add("gen-land");
+        const all = document.querySelectorAll("[data-gen-tile] [id^=gen-ib-]");
+        const full = [...document.querySelectorAll("[data-gen-tile]")].every((t) => t.className.includes("border-[#1F7059]"));
+        if (full) all.forEach((n, k) => setTimeout(() => { n.classList.remove("gen-land"); void n.offsetWidth; n.classList.add("gen-beat"); }, k * 160 + 300));
+      };
+    }));
+  }
+  function pick(key, name, i) {
+    setSel((cur) => ({ ...cur, [key]: name }));
+    setMenu(-1);
+    fly(i);
+  }
+  function clearOne(i) { setSel((cur) => ({ ...cur, [KEY_AT[i]]: "" })); }
+  function openTile(i, e) {
+    const t = e && e.currentTarget && e.currentTarget.closest("[data-gen-tile]");
+    if (t) { t.classList.add("gen-wig"); setTimeout(() => t.classList.remove("gen-wig"), 400); }
+    setMenu(i);
+  }
   function pressGo() {
+    if (filled < 3) return;
     setStarted(true);
+    setMenu(-1);
     call("directions", sel);
   }
   function chooseDirection(d) {
@@ -285,9 +341,10 @@ export default function GeneratorTab({ onGenerate }) {
   }
   function goBack(i) {
     req.current++;                                    // drop any answer still on its way
-    const next = { ...sel };
-    KEYS.slice(i).forEach((k) => { next[k] = ""; });
+    const next = { ...sel, direction: "" };
+    if (i <= 2) next[KEYS[i]] = "";                    // the other choices stay
     setSel(next); setStarted(i <= 2 ? false : started); setPhase("idle"); setError(""); setDirs([]); setOpps([]); setOpenIdx(null);
+    if (i <= 2) setMenu(i);
   }
   function retry() {
     if (stepIndex === 4) call("directions", sel);
@@ -300,9 +357,43 @@ export default function GeneratorTab({ onGenerate }) {
     <div className="flex min-w-0 flex-col gap-[22px]">
       <style>{GEN_CSS}</style>
 
-      <Progress stage={stepIndex} />
+      {stepIndex <= 3 && (
+        <div className="flex flex-col gap-3" ref={pickRef}>
+          <div className="grid grid-cols-3 gap-2">
+            <Dropdown idx={0} label="Domain" value={sel.domain} items={DOMAINS} open={menu === 0} onToggle={() => setMenu(menu === 0 ? -1 : 0)} onPick={(name) => pick("domain", name, 0)} />
+            <Dropdown idx={1} label="Model" value={sel.model} items={LISTS.model} open={menu === 1} onToggle={() => setMenu(menu === 1 ? -1 : 1)} onPick={(name) => pick("model", name, 1)} />
+            <Dropdown idx={2} label="Value" value={sel.value} items={VALUES} alignRight open={menu === 2} onToggle={() => setMenu(menu === 2 ? -1 : 2)} onPick={(name) => pick("value", name, 2)} />
+          </div>
+          <div className="relative overflow-hidden rounded-[18px] border-2 border-[#E3D9C6] bg-[#FDFBF7] p-3">
+            <div className="flex items-stretch">
+              {KEY_AT.map((key, i) => {
+                const list = LISTS[key];
+                const at = list.findIndex((x) => x.name === sel[key]);
+                const item = at >= 0 ? list[at] : null;
+                return (
+                  <React.Fragment key={key}>
+                    {i > 0 && <Link on={!!sel[KEY_AT[i - 1]] && !!sel[key]} />}
+                    <Tile idx={i} label={["Domain", "Model", "Value"][i]} item={item} k={at < 0 ? 0 : at} onOpen={(e) => openTile(i, e)} onClear={() => clearOne(i)} />
+                  </React.Fragment>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              onClick={pressGo}
+              aria-disabled={filled < 3}
+              className={`relative mt-3 flex min-h-[52px] w-full items-center justify-center gap-2 overflow-hidden rounded-full bg-[#E27A2B] text-[17px] font-extrabold tracking-[0.04em] text-white transition-all duration-300 ${
+                filled < 3 ? "cursor-default opacity-35" : "gen-go-on shadow-[0_8px_20px_rgba(226,122,43,0.35)] hover:-translate-y-0.5 active:scale-95"
+              }`}
+            >
+              <Play size={16} aria-hidden="true" /> GO
+            </button>
+            <p className="m-0 mt-1.5 text-center text-[12px] text-[#5F675F]">{filled < 3 ? `${3 - filled} more to go` : "Ready. Press GO"}</p>
+          </div>
+        </div>
+      )}
 
-      {stepIndex > 0 && (
+      {stepIndex >= 4 && (
         <div className="flex flex-wrap gap-2">
           {KEYS.map((k, i) =>
             sel[k] ? (
@@ -319,50 +410,6 @@ export default function GeneratorTab({ onGenerate }) {
             ) : null
           )}
         </div>
-      )}
-
-      {stepIndex === 0 && (
-        <Step title="Domain">
-          <ListPicker
-            items={DOMAINS}
-            allowCustom
-            placeholder="Search, or type your own"
-            hint={`${DOMAINS.length} domains. Scroll the list`}
-            onPick={(name) => setSel({ ...EMPTY, domain: name })}
-          />
-        </Step>
-      )}
-
-      {stepIndex === 1 && (
-        <Step title="Business model">
-          <ListPicker items={MODELS.map((m) => ({ name: m.name, icon: m.icon, sub: m.who }))} onPick={(name) => setSel({ ...sel, model: name })} />
-        </Step>
-      )}
-
-      {stepIndex === 2 && (
-        <Step title="Added value">
-          <ListPicker items={VALUES} onPick={(name) => setSel({ ...sel, value: name })} />
-        </Step>
-      )}
-
-      {stepIndex === 3 && (
-        <Step title="Ready">
-          <div className="mb-5 flex flex-col gap-2">
-            {[["Domain", sel.domain], ["Business model", sel.model], ["Added value", sel.value]].map(([k, v]) => (
-              <div key={k} className="flex items-center justify-between gap-3 rounded-xl bg-white px-4 py-3">
-                <span className="text-[14px] text-[#5F675F]">{k}</span>
-                <span className="min-w-0 break-words text-right text-[16px] font-semibold text-[#0F2A24]">{v}</span>
-              </div>
-            ))}
-          </div>
-          <button
-            type="button"
-            onClick={pressGo}
-            className="flex min-h-[58px] w-full items-center justify-center gap-2 rounded-full bg-[#E27A2B] px-8 text-[19px] font-extrabold tracking-[0.04em] text-white transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_8px_20px_rgba(226,122,43,0.35)] active:scale-95"
-          >
-            <Play size={18} aria-hidden="true" /> GO
-          </button>
-        </Step>
       )}
 
       {stepIndex === 4 && (
