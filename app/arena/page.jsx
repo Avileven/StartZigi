@@ -647,7 +647,10 @@ function Row({ item, index, isOpen, onToggle, choice, onChoose, burst, savedNote
               {chosen.label}
             </span>
           )}
-          {!chosen && item.rateable && (
+          {item.mine && !chosen && (
+            <span className="rounded-full bg-[#E3F0EA] px-2.5 py-1 text-[12px] font-semibold text-[#1F7059]">Yours</span>
+          )}
+          {!chosen && item.rateable && !item.mine && (
             <span className="text-[12px] text-[#8A8F86]">You haven't rated</span>
           )}
           {chosen && ballFill > 0 && (
@@ -757,6 +760,51 @@ const levelWord = (avg) => (avg >= 3 ? "High" : avg >= 2 ? "Medium" : "Low");
 const levelColor = (avg) => (avg >= 3 ? "#1F7059" : avg >= 2 ? "#D9A441" : "#8A8F86");
 const PROFILE_CARD = "flex flex-col gap-4 rounded-2xl border border-[#E3D9C6] bg-[#FDFBF7] p-6 shadow-[0_6px_20px_rgba(15,42,36,0.05)]";
 
+function DisplayNameCard({ name, onSave }) {
+  const [val, setVal] = useState(name || "");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  useEffect(() => { setVal(name || ""); }, [name]);
+  const clean = val.trim();
+  const save = async () => {
+    setBusy(true);
+    setMsg("");
+    try {
+      await onSave(clean);
+      setMsg("Saved.");
+    } catch (e) {
+      setMsg(String((e && e.message) || "").includes("NO_PROFILE") ? "Your profile was not found." : "Could not save the name. Try again.");
+    }
+    setBusy(false);
+  };
+  return (
+    <div className={PROFILE_CARD}>
+      <div className="flex flex-col gap-0.5">
+        <span className="text-[20px] font-bold">Your display name</span>
+        <span className="text-[14px] text-[#5F675F]">Shown next to the opportunities you add. {name ? "" : "You have none yet, so it shows StartZig member."}</span>
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <input
+          value={val}
+          onChange={(e) => { setVal(e.target.value); setMsg(""); }}
+          maxLength={40}
+          aria-label="Display name"
+          className="min-h-[46px] min-w-[200px] flex-1 rounded-xl border-2 border-[#D9CFBB] bg-white px-4 text-[16px] text-[#0F2A24] outline-none focus:border-[#1F7059]"
+        />
+        <button
+          type="button"
+          onClick={save}
+          disabled={busy || clean.length < 2 || clean === (name || "")}
+          className="min-h-[46px] rounded-xl border-2 border-[#1F7059] bg-[#1F7059] px-6 text-[15px] font-semibold text-white transition-all duration-150 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          {busy ? "Saving…" : "Save"}
+        </button>
+      </div>
+      {msg && <span className="text-[14px] text-[#44514B]" role="status">{msg}</span>}
+    </div>
+  );
+}
+
 function MyOpportunities({ mine, newIds, ballFillOf, onOpen, onDelete }) {
   const [confirmId, setConfirmId] = useState(null);
   const [busyId, setBusyId] = useState(null);
@@ -820,7 +868,7 @@ function MyOpportunities({ mine, newIds, ballFillOf, onOpen, onDelete }) {
   );
 }
 
-function ProfileTab({ ready, userId, userName, banner, interests, rated, picked, ballFillOf, onOpen, mine, newIds, onDeleteMine }) {
+function ProfileTab({ ready, userId, userName, banner, interests, rated, picked, ballFillOf, onOpen, mine, newIds, onDeleteMine, displayName, onRename }) {
   if (!ready) return <p className="text-[16px] text-[#5F675F]">Loading…</p>;
   if (!userId) {
     return (
@@ -861,6 +909,8 @@ function ProfileTab({ ready, userId, userName, banner, interests, rated, picked,
           </button>
         </div>
       )}
+
+      <DisplayNameCard name={displayName} onSave={onRename} />
 
       <MyOpportunities mine={mine} newIds={newIds} ballFillOf={ballFillOf} onOpen={onOpen} onDelete={onDeleteMine} />
 
@@ -963,6 +1013,8 @@ export default function ArenaPage() {
   const [loadError, setLoadError] = useState("");
   const [userId, setUserId] = useState(null);
   const [userName, setUserName] = useState("");
+  const [displayName, setDisplayName] = useState(""); // user_profiles.username; empty when none
+  const [mineIds, setMineIds] = useState(() => new Set()); // ids of the opportunities I added
   const [newIds, setNewIds] = useState(() => new Set()); // my opportunities with a reaction since I last looked
   const [sub, setSub] = useState("ideas"); // Incubator sub-tab: "ideas" | "generator"
   const [choices, setChoices] = useState({});
@@ -1030,6 +1082,16 @@ export default function ArenaPage() {
         if (cancelled) return;
         setUserId(uid);
         setUserName(auth?.user?.user_metadata?.username || auth?.user?.email || "");
+        if (uid) {
+          // The name people chose (or got from Google) lives in user_profiles.username.
+          const { data: prof, error: profErr } = await supabase.from("user_profiles").select("username").eq("id", uid).maybeSingle();
+          if (!profErr && prof && prof.username) {
+            setUserName(prof.username);
+            setDisplayName(prof.username);
+          }
+          const { data: mineRows, error: mineErr } = await supabase.rpc("opp_my_opportunities");
+          if (!mineErr && mineRows && !cancelled) setMineIds(new Set(mineRows.map((m) => m.id)));
+        }
         if (!uid) {
           // Guest: bring back the choices made earlier in this browser.
           const gid = getGuestId();
@@ -1081,6 +1143,7 @@ export default function ArenaPage() {
         field: r.field,
         model: r.model,
         authorName: r.author_name,
+        mine: !!userId && (r.author_id === userId || mineIds.has(r.id)),
         tag: r.source,
         published: formatPublished(r.created_at),
         need: r.need,
@@ -1090,7 +1153,7 @@ export default function ArenaPage() {
         c3: (r.cnt_3 || 0) + (r.g_cnt_3 || 0), // Interesting votes, registered + guests
         c4: (r.cnt_4 || 0) + (r.g_cnt_4 || 0), // Amazing votes, registered + guests
       })),
-    [ideas]
+    [ideas, userId, mineIds]
   );
 
   // Counters as loaded, corrected for what this person clicked during this visit.
@@ -1144,11 +1207,11 @@ export default function ArenaPage() {
 
   // ---- My opportunities (added from the Generator) ----
   const myOpps = useMemo(
-    () => (userId ? ideas.filter((r) => r.author_id === userId) : []).map((r) => ({
+    () => (userId ? ideas.filter((r) => r.author_id === userId || mineIds.has(r.id)) : []).map((r) => ({
       id: r.id, title: r.title, field: r.field, model: r.model, status: r.status || "idea",
       c4: (r.cnt_4 || 0) + (r.g_cnt_4 || 0), rateable: true,
     })),
-    [ideas, userId]
+    [ideas, userId, mineIds]
   );
 
   async function saveGenerated(o, selection) {
@@ -1159,13 +1222,23 @@ export default function ArenaPage() {
       p_title: o.title, p_need: o.need, p_opportunity: o.opportunity, p_field: field, p_model: model,
     });
     if (error) throw new Error(saveErrorText(error));
+    setMineIds((cur) => new Set(cur).add(newId));
     const now = new Date().toISOString();
     setIdeas((cur) => [
       { id: newId, title: o.title.trim(), field, model, status: "idea", source: "AI", need: o.need, opportunity: o.opportunity,
         created_at: now, sort_order: (cur.reduce((m, r) => Math.min(m, r.sort_order ?? 0), 0)) - 1,
-        cnt_3: 0, cnt_4: 0, g_cnt_3: 0, g_cnt_4: 0, author_id: userId, author_name: userName && !userName.includes("@") ? userName : "A StartZig member" },
+        cnt_3: 0, cnt_4: 0, g_cnt_3: 0, g_cnt_4: 0, author_id: userId, author_name: displayName || "StartZig member" },
       ...cur,
     ]);
+  }
+
+  async function renameMe(name) {
+    const { data, error } = await supabase.rpc("opp_set_display_name", { p_name: name });
+    if (error) throw error;
+    const n = data || name.trim();
+    setDisplayName(n);
+    setUserName(n);
+    setIdeas((cur) => cur.map((r) => (r.author_id === userId || mineIds.has(r.id) ? { ...r, author_name: n } : r)));
   }
 
   async function deleteMine(it) {
@@ -1366,6 +1439,8 @@ export default function ArenaPage() {
               mine={myOpps}
               newIds={newIds}
               onDeleteMine={deleteMine}
+              displayName={displayName}
+              onRename={renameMe}
             />
           )}
 
