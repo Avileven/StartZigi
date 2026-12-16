@@ -473,6 +473,7 @@ export default function GeneratorTab({ onGenerate, onSave, quota }) {
             <Dropdown idx={1} cat="model" label="Model" value={sel.model} items={LISTS.model} open={menu === 1} onToggle={() => setMenu(menu === 1 ? -1 : 1)} onPick={(name) => pick("model", name, 1)} />
             <Dropdown idx={2} cat="value" label="Value" value={sel.value} items={VALUES} alignRight open={menu === 2} onToggle={() => setMenu(menu === 2 ? -1 : 2)} onPick={(name) => pick("value", name, 2)} />
           </div>
+          {filled >= 1 && (
           <div className="relative overflow-hidden rounded-[18px] border-2 border-[#E3D9C6] bg-[#FDFBF7] p-3">
             <div className="flex items-stretch">
               {KEY_AT.map((key, i) => {
@@ -498,6 +499,7 @@ export default function GeneratorTab({ onGenerate, onSave, quota }) {
             </button>
             <p className="m-0 mt-1.5 text-center text-[12px] text-[#5F675F]">{filled < 3 ? `${3 - filled} more to go` : "Ready. Press GO"}</p>
           </div>
+          )}
         </div>
       )}
 

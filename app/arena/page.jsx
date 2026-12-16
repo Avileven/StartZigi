@@ -638,7 +638,7 @@ function SidePanel({ standout, recent, moved, ready, signedIn, used, limit, newC
             </>
           ) : (
             <>
-              <span className="text-[15px] leading-[1.5] text-[#0F2A24]">Register to keep your ratings and add your own opportunities.</span>
+              <span className="text-[15px] leading-[1.5] text-[#0F2A24]">You're not registered yet. Once you register, you can follow the opportunities you liked, get recommendations for new ones, and more.</span>
               <a href="/register?next=%2Farena" className="flex min-h-[44px] items-center justify-center rounded-xl border-2 border-[#1F7059] bg-[#1F7059] px-5 text-[15px] font-semibold text-white no-underline transition-all duration-150 hover:bg-[#17594A] active:scale-95">Register</a>
             </>
           )}
@@ -666,9 +666,9 @@ function CommunityBall({ fill, animate }) {
         timer.current = setTimeout(() => setTap(false), 2500);
       }}
     >
-      <span className="relative h-7 w-7 overflow-hidden rounded-full border-2 border-[#1F7059] bg-white">
+      <span className="relative h-7 w-7 overflow-hidden rounded-full border-2 border-[#B3500F] bg-white">
         <span
-          className="absolute inset-x-0 bottom-0 bg-[#1F7059]"
+          className="absolute inset-x-0 bottom-0 bg-[#B3500F]"
           style={{ height: `${Math.round(fill * 100)}%`, transition: animate ? "height 900ms cubic-bezier(0.2, 0.8, 0.2, 1)" : undefined }}
         />
       </span>
@@ -937,7 +937,7 @@ function ProfileTab({ ready, userId, userName, banner, interests, rated, picked,
       <div className={PROFILE_CARD}>
         <span className="text-[22px] font-bold">Your profile</span>
         <span className="text-[16px] leading-[1.6] text-[#5F675F]">
-          Register to keep your ratings on your name and see your interests, what you rated, and what happened to it.
+          You're not registered yet. Once you register, you can follow the opportunities you liked, get recommendations for new ones, and more.
         </span>
         <div className="flex flex-wrap gap-3">
           <a href="/register?next=%2Farena" className={`${AUTH_BTN} border-[#1F7059] bg-[#1F7059] text-white hover:bg-[#17594A]`}>Register</a>
@@ -1077,7 +1077,7 @@ export default function ArenaPage() {
   const [accelError, setAccelError] = useState("");
   const [myInsights, setMyInsights] = useState({}); // this person's saved insights, by venture id
   const [baseChoices, setBaseChoices] = useState({}); // what was saved before this visit's clicks (to adjust the counters)
-  const [sortBy, setSortBy] = useState(""); // "" (the list as ordered) | "new" | "standout" | "yours"
+  const [quick, setQuick] = useState(""); // quick filter: "" (everything) | "new" | "standout" | "yours"
   const [rate, setRate] = useState("all"); // Filter > Show: "all" | "unrated"
   const [justRated, setJustRated] = useState(() => new Set()); // stay visible in "Not rated" until the filter changes
   const [saveError, setSaveError] = useState("");
@@ -1353,15 +1353,14 @@ export default function ArenaPage() {
     (selFields.length === 0 || selFields.includes(it.field)) &&
     (tab !== "incubator" || rate === "all" || (rate === "unrated" ? !choices[it.id] || justRated.has(it.id) : !!choices[it.id]));
   const filtered = tabItems.filter(passes);
-  const items = (() => {
-    if (tab !== "incubator" || !sortBy) return filtered;
-    const by = {
-      new: (a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0),
-      standout: (a, b) => amazingOf(b) - amazingOf(a) || interestingOf(b) - interestingOf(a),
-      yours: (a, b) => Number(!!b.mine) - Number(!!a.mine),
-    }[sortBy];
-    return [...filtered].sort(by); // stable: equal items keep the list order
-  })();
+  const isNew = (it) => !!it.createdAt && (Date.now() - new Date(it.createdAt).getTime()) / 86400000 <= 7;
+  const QUICK = {
+    new: isNew,
+    standout: (it) => amazingOf(it) >= STANDOUT_MIN,
+    yours: (it) => !!it.mine,
+  };
+  const quickCount = (k) => (tab === "incubator" ? filtered.filter(QUICK[k]).length : 0);
+  const items = tab === "incubator" && quick ? filtered.filter(QUICK[quick]) : filtered;
   const gen = tab === "incubator" && sub === "generator"; // the generator replaces the list and the side column
   const prof = tab === "profile"; // the profile replaces the list and the side column
   const hideList = gen || prof;
@@ -1487,27 +1486,31 @@ export default function ArenaPage() {
             )}
           </div>
 
+          {tab === "accelerator" && (
+            <p className="m-0 text-center text-[14px] text-[#5F675F]">Opportunities that were shown to the community and matured into discussion and deeper exploration.</p>
+          )}
+
           {tab === "incubator" && (
             <div className="flex flex-col items-center gap-2">
               <SubTabs value={sub} onChange={(k) => { setSub(k); setOpenId(null); }} />
               <p className="m-0 text-center text-[14px] text-[#5F675F]">
                 {sub === "generator"
-                  ? "AI that creates business opportunities. Pick three things, get opportunities."
+                  ? "Try our AI algorithm to generate business opportunities that might interest you."
                   : "Business opportunities from AI and the community. Rate them, watch them grow."}
               </p>
               {sub !== "generator" && (
-                <div className="flex flex-wrap justify-center gap-2" role="group" aria-label="Sort the list">
+                <div className="flex flex-wrap justify-center gap-2" role="group" aria-label="Quick filter">
                   {[["new", "New"], ["standout", "Standout"], ["yours", "Yours"]].map(([k, label]) => (
                     <button
                       key={k}
                       type="button"
-                      aria-pressed={sortBy === k}
-                      onClick={() => { setSortBy(sortBy === k ? "" : k); setOpenId(null); }}
+                      aria-pressed={quick === k}
+                      onClick={() => { setQuick(quick === k ? "" : k); setOpenId(null); }}
                       className={`rounded-full border-2 px-4 py-1 text-[14px] font-semibold transition-all duration-200 active:scale-95 ${
-                        sortBy === k ? "border-[#1F7059] bg-[#E3F0EA] text-[#1F7059]" : "border-[#D8CDB8] bg-transparent text-[#5F675F] hover:border-[#1F7059] hover:text-[#1F7059]"
+                        quick === k ? "border-[#1F7059] bg-[#E3F0EA] text-[#1F7059]" : "border-[#D8CDB8] bg-transparent text-[#5F675F] hover:border-[#1F7059] hover:text-[#1F7059]"
                       }`}
                     >
-                      {label}
+                      {label} <span className="opacity-60">{quickCount(k)}</span>
                     </button>
                   ))}
                 </div>
@@ -1542,7 +1545,7 @@ export default function ArenaPage() {
 
           <div className={`relative flex flex-col gap-3 ${hideList ? "hidden" : ""}`} ref={listRef}>
             <IdeaWalker containerRef={listRef} openId={openId} burst={burst} green={tab === "accelerator"} noSit={tab !== "incubator"} />
-            <div className="contents" key={`${tab}-${selFields.join("|")}-${rate}-${sortBy}`}>
+            <div className="contents" key={`${tab}-${selFields.join("|")}-${rate}-${quick}`}>
             {items.map((it, i) => (
               <Row
                 key={it.id}
@@ -1561,7 +1564,12 @@ export default function ArenaPage() {
               />
             ))}
             {!loading && !loadError && !(tab === "accelerator" && accelError) && items.length === 0 && (
-              <p className="text-[16px] text-[#5F675F]">Nothing here yet.</p>
+              <p className="text-[16px] text-[#5F675F]">
+                {tab === "incubator" && quick === "yours" ? "You haven't added an opportunity yet."
+                  : tab === "incubator" && quick === "new" ? "No new opportunities this week."
+                  : tab === "incubator" && quick === "standout" ? "No standout opportunities yet."
+                  : "Nothing here yet."}
+              </p>
             )}
             </div>
           </div>
