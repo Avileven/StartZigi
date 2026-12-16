@@ -422,9 +422,7 @@ function FieldFilter({ fields, selected, onToggle, onClear, showRate, rate, onRa
   const active = selected.length + (showRate && rate !== "all" ? 1 : 0);
   // Green for "All opportunities" and "Rated by me", orange while "Not rated by me" is on (button and chosen domains).
   const orange = showRate && rate === "unrated";
-  const GREEN_ON = "border-[#1F7059] bg-[#1F7059] text-white";
-  const ORANGE_ON = "border-[#E27A2B] bg-[#E27A2B] text-white";
-  const ref = useRef(null);
+    const ref = useRef(null);
   useEffect(() => {
     const close = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
     document.addEventListener("mousedown", close);
@@ -450,54 +448,56 @@ function FieldFilter({ fields, selected, onToggle, onClear, showRate, rate, onRa
         <span className="text-[12px]">▾</span>
       </button>
       {open && (
-        <div className="arena-fade absolute right-0 top-14 z-20 flex w-[min(560px,calc(100vw-32px))] flex-col gap-3 rounded-2xl border border-[#D9CFBC] bg-white p-4 shadow-[0_10px_30px_rgba(15,42,36,0.15)]">
+        <div className="arena-fade absolute left-1/2 top-14 z-20 -ml-[min(170px,calc((100vw-32px)/2))] flex max-h-[min(460px,70vh)] w-[min(340px,calc(100vw-32px))] flex-col gap-1 overflow-y-auto rounded-2xl border border-[#D9CFBC] bg-white p-2 shadow-[0_10px_30px_rgba(15,42,36,0.15)] md:left-auto md:right-0 md:ml-0">
           {showRate && (
-            <div className="flex flex-col gap-2">
-              <span className="text-[13px] font-semibold uppercase tracking-[0.12em] text-[#8A8F86]">Show</span>
-              <div className="flex flex-wrap gap-2">
-                {[["all", "All opportunities"], ["unrated", "Not rated by me"], ["rated", "Rated by me"]].map(([k, label]) => (
+            <>
+              <span className="px-3 pb-1 pt-2 text-[12px] font-semibold uppercase tracking-[0.12em] text-[#8A8F86]">Show</span>
+              {[["all", "All opportunities"], ["unrated", "Not rated by me"], ["rated", "Rated by me"]].map(([k, label]) => {
+                const on = rate === k;
+                const warm = k === "unrated";
+                return (
                   <button
                     key={k}
                     type="button"
-                    aria-pressed={rate === k}
+                    aria-pressed={on}
                     onClick={() => onRate(k)}
-                    className={`flex min-h-[42px] items-center rounded-full border-2 px-3.5 text-[15px] font-semibold transition-all duration-200 active:scale-90 ${
-                      rate === k ? (k === "unrated" ? ORANGE_ON : GREEN_ON) : "border-[#E3D9C6] bg-[#FDFBF7] text-[#0F2A24] hover:border-[#1F7059]"
+                    className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-3 text-left text-[15px] font-semibold transition-colors duration-150 ${
+                      on ? (warm ? "bg-[#E27A2B] text-white" : "bg-[#1F7059] text-white") : warm ? "bg-[#FCEBDD] text-[#0F2A24] hover:bg-[#F9DEC8]" : "bg-[#E3F0EA] text-[#0F2A24] hover:bg-[#D3E8DE]"
                     }`}
                   >
-                    {label}
+                    <span className="min-w-0 flex-1">{label}</span>
+                    {on && <Check className="h-4 w-4 flex-none" aria-hidden="true" />}
                   </button>
-                ))}
-              </div>
-            </div>
+                );
+              })}
+              <div className="my-1 border-t border-[#EFE7D6]" />
+            </>
           )}
-          <div className="flex items-center justify-between">
-            <span className="text-[13px] font-semibold uppercase tracking-[0.12em] text-[#8A8F86]">Fields</span>
+          <div className="flex items-center justify-between px-3 pb-1 pt-2">
+            <span className="text-[12px] font-semibold uppercase tracking-[0.12em] text-[#8A8F86]">Fields</span>
             {active > 0 && (
-              <button type="button" onClick={onClear} className={`text-[14px] font-semibold hover:underline ${orange ? "text-[#E27A2B]" : "text-[#1F7059]"}`}>Clear</button>
+              <button type="button" onClick={onClear} className={`bg-transparent text-[14px] font-semibold hover:underline ${orange ? "text-[#B3500F]" : "text-[#1F7059]"}`}>Clear</button>
             )}
           </div>
-          <div className="flex max-h-[320px] flex-wrap gap-2 overflow-y-auto">
-            {fields.map((f) => {
-              const on = selected.includes(f.name);
-              const Icon = domainIcon(f.name);
-              return (
-                <button
-                  key={f.name}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => onToggle(f.name)}
-                  className={`flex min-h-[42px] items-center gap-2 rounded-full border-2 px-3.5 text-[15px] font-semibold transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_4px_12px_rgba(15,42,36,0.12)] active:scale-90 ${
-                    on ? (orange ? ORANGE_ON : GREEN_ON) : "border-[#E3D9C6] bg-[#FDFBF7] text-[#0F2A24] hover:border-[#1F7059]"
-                  }`}
-                >
-                  {on ? <Check className="h-4 w-4" /> : <Icon className="h-4 w-4" />}
-                  {f.name}
-                  <span className={`text-[12px] ${on ? "opacity-80" : "text-[#8A8F86]"}`}>{f.n}</span>
-                </button>
-              );
-            })}
-          </div>
+          {fields.map((f) => {
+            const on = selected.includes(f.name);
+            const Icon = domainIcon(f.name);
+            return (
+              <button
+                key={f.name}
+                type="button"
+                aria-pressed={on}
+                onClick={() => onToggle(f.name)}
+                className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-3 text-left text-[15px] font-semibold transition-colors duration-150 ${
+                  on ? (orange ? "bg-[#E27A2B] text-white" : "bg-[#1F7059] text-white") : "bg-[#E3F0EA] text-[#0F2A24] hover:bg-[#D3E8DE]"
+                }`}
+              >
+                {on ? <Check className="h-4 w-4 flex-none" aria-hidden="true" /> : <Icon className="h-4 w-4 flex-none text-[#1F7059]" aria-hidden="true" />}
+                <span className="min-w-0 flex-1">{f.name}</span>
+                <span className={`text-[12px] ${on ? "opacity-80" : "text-[#5F675F]"}`}>{f.n}</span>
+              </button>
+            );
+          })}
         </div>
       )}
     </div>
@@ -1495,7 +1495,7 @@ export default function ArenaPage() {
               <SubTabs value={sub} onChange={(k) => { setSub(k); setOpenId(null); }} />
               <p className="m-0 text-center text-[14px] text-[#5F675F]">
                 {sub === "generator"
-                  ? "Try our AI algorithm to generate business opportunities that might interest you."
+                  ? "Generate business opportunities that fit you, powered by our AI algorithm."
                   : "Business opportunities from AI and the community. Rate them, watch them grow."}
               </p>
               {sub !== "generator" && (
