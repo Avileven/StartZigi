@@ -49,10 +49,10 @@ const GEN_CREDIT = "sys";
 // Connects the Generator to Gemini through the same InvokeLLM that ZigForge uses.
 // step "directions" -> list of 3 titles.  step "opportunities" -> list of 5 { title, need, opportunity }.
 // Only registered people can generate. Any problem becomes a short message that the Generator shows with "Try again".
-async function arenaGenerate(step, selection) {
+async function arenaGenerate(step, selection, shown = []) {
   const { data } = await supabase.auth.getUser();
   if (!data || !data.user) throw new Error("Register or log in to use the generator.");
-  const prompt = step === "directions" ? directionsPrompt(selection) : opportunitiesPrompt(selection);
+  const prompt = step === "directions" ? directionsPrompt(selection) : opportunitiesPrompt(selection, shown);
   let out;
   try {
     out = await InvokeLLM({ prompt, creditType: GEN_CREDIT });
@@ -1077,6 +1077,7 @@ export default function ArenaPage() {
   const [accelError, setAccelError] = useState("");
   const [myInsights, setMyInsights] = useState({}); // this person's saved insights, by venture id
   const [baseChoices, setBaseChoices] = useState({}); // what was saved before this visit's clicks (to adjust the counters)
+  const [sortBy, setSortBy] = useState(""); // "" (the list as ordered) | "new" | "standout" | "yours"
   const [rate, setRate] = useState("all"); // Filter > Show: "all" | "unrated"
   const [justRated, setJustRated] = useState(() => new Set()); // stay visible in "Not rated" until the filter changes
   const [saveError, setSaveError] = useState("");
@@ -1351,7 +1352,16 @@ export default function ArenaPage() {
   const passes = (it) =>
     (selFields.length === 0 || selFields.includes(it.field)) &&
     (tab !== "incubator" || rate === "all" || (rate === "unrated" ? !choices[it.id] || justRated.has(it.id) : !!choices[it.id]));
-  const items = tabItems.filter(passes);
+  const filtered = tabItems.filter(passes);
+  const items = (() => {
+    if (tab !== "incubator" || !sortBy) return filtered;
+    const by = {
+      new: (a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0),
+      standout: (a, b) => amazingOf(b) - amazingOf(a) || interestingOf(b) - interestingOf(a),
+      yours: (a, b) => Number(!!b.mine) - Number(!!a.mine),
+    }[sortBy];
+    return [...filtered].sort(by); // stable: equal items keep the list order
+  })();
   const gen = tab === "incubator" && sub === "generator"; // the generator replaces the list and the side column
   const prof = tab === "profile"; // the profile replaces the list and the side column
   const hideList = gen || prof;
@@ -1407,21 +1417,6 @@ export default function ArenaPage() {
       x: rect ? rect.left + rect.width / 2 : window.innerWidth / 2,
       y: rect ? rect.top + rect.height / 2 : window.innerHeight / 2,
     });
-
-    // The card moves on to the next idea by itself.
-    clearTimeout(advanceTimer.current);
-    advanceTimer.current = setTimeout(() => {
-      const list = incubatorItems.filter(passes);
-      const at = list.findIndex((it) => it.id === ideaId);
-      const next = at >= 0 ? list[at + 1] : null;
-      setOpenId(next ? next.id : null);
-      if (next) {
-        setTimeout(() => {
-          const el = document.getElementById(`arena-row-${next.id}`);
-          if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
-        }, 120);
-      }
-    }, 2600);
 
     let error;
     if (!userId) {
@@ -1498,8 +1493,25 @@ export default function ArenaPage() {
               <p className="m-0 text-center text-[14px] text-[#5F675F]">
                 {sub === "generator"
                   ? "AI that creates business opportunities. Pick three things, get opportunities."
-                  : "Business opportunities from AI and the community. Rate them, follow them."}
+                  : "Business opportunities from AI and the community. Rate them, watch them grow."}
               </p>
+              {sub !== "generator" && (
+                <div className="flex flex-wrap justify-center gap-2" role="group" aria-label="Sort the list">
+                  {[["new", "New"], ["standout", "Standout"], ["yours", "Yours"]].map(([k, label]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      aria-pressed={sortBy === k}
+                      onClick={() => { setSortBy(sortBy === k ? "" : k); setOpenId(null); }}
+                      className={`rounded-full border-2 px-4 py-1 text-[14px] font-semibold transition-all duration-200 active:scale-95 ${
+                        sortBy === k ? "border-[#1F7059] bg-[#E3F0EA] text-[#1F7059]" : "border-[#D8CDB8] bg-transparent text-[#5F675F] hover:border-[#1F7059] hover:text-[#1F7059]"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
@@ -1530,7 +1542,7 @@ export default function ArenaPage() {
 
           <div className={`relative flex flex-col gap-3 ${hideList ? "hidden" : ""}`} ref={listRef}>
             <IdeaWalker containerRef={listRef} openId={openId} burst={burst} green={tab === "accelerator"} noSit={tab !== "incubator"} />
-            <div className="contents" key={`${tab}-${selFields.join("|")}-${rate}`}>
+            <div className="contents" key={`${tab}-${selFields.join("|")}-${rate}-${sortBy}`}>
             {items.map((it, i) => (
               <Row
                 key={it.id}

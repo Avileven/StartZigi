@@ -20,7 +20,7 @@
 // Nothing is saved and nothing is checked in the market: every opportunity is general knowledge.
 //
 // The AI is NOT called from here. The page passes one function:
-//     onGenerate(step, selection) -> Promise
+//     onGenerate(step, selection, shown) -> Promise   (shown = titles already on screen, for "More opportunities" and "Regenerate")
 //     onSave(opportunity, selection) -> Promise   (optional) adds one written opportunity to the list in the person's name;
 //                                                 it throws an Error with a short message when it cannot
 //     quota = { used, limit }                      (optional) how many of his places are used, for the "2 of 5 used" line
@@ -317,6 +317,8 @@ export default function GeneratorTab({ onGenerate, onSave, quota }) {
   const [opps, setOpps] = useState([]);
   const [openIdx, setOpenIdx] = useState(null);
   const [error, setError] = useState("");
+  const [moreBusy, setMoreBusy] = useState("");        // "" | "more" | "regen"
+  const [moreError, setMoreError] = useState("");
   const [saves, setSaves] = useState({});             // by opportunity title: { status: "saving" | "saved" | "error", message }
   const req = useRef(0);                             // a newer request makes an older answer ignored
 
@@ -417,7 +419,7 @@ export default function GeneratorTab({ onGenerate, onSave, quota }) {
     req.current++;                                    // drop any answer still on its way
     const next = { ...sel, direction: "" };
     if (i <= 2) next[KEYS[i]] = "";                    // the other choices stay
-    setSel(next); setStarted(i <= 2 ? false : started); setPhase("idle"); setError(""); if (i <= 2) setDirs([]); setOpps([]); setOpenIdx(null);   // changing only the direction keeps the 3 directions already written
+    setSel(next); setStarted(i <= 2 ? false : started); setPhase("idle"); setError(""); if (i <= 2) setDirs([]); setOpps([]); setOpenIdx(null); setMoreBusy(""); setMoreError("");   // changing only the direction keeps the 3 directions already written
     if (i <= 2) setMenu(i);
   }
   function retry() {
@@ -426,6 +428,28 @@ export default function GeneratorTab({ onGenerate, onSave, quota }) {
   }
 
   const loading = phase !== "idle";
+
+  // A second round: "more" adds to the list, "regen" replaces it. Both ask for titles that are not on screen yet.
+  async function another(mode) {
+    if (moreBusy || typeof onGenerate !== "function") return;
+    const id = ++req.current;
+    setMoreBusy(mode);
+    setMoreError("");
+    try {
+      const shown = opps.map((o) => o.title);
+      const out = await onGenerate("opportunities", sel, shown);
+      if (id !== req.current) return;
+      const seen = new Set(shown.map((t) => t.trim().toLowerCase()));
+      const fresh = Array.isArray(out) ? out.filter((o) => o && o.title && !seen.has(String(o.title).trim().toLowerCase())) : [];
+      if (fresh.length === 0) throw new Error("No new opportunities came back. Try again.");
+      if (mode === "more") setOpps((cur) => [...cur, ...fresh]);
+      else { setOpps(fresh); setOpenIdx(null); }
+    } catch (e) {
+      if (id !== req.current) return;
+      setMoreError(e && e.message ? e.message : "Something went wrong. Try again.");
+    }
+    if (id === req.current) setMoreBusy("");
+  }
 
   async function saveOne(o) {
     if (!onSave || (saves[o.title] && (saves[o.title].status === "saving" || saves[o.title].status === "saved"))) return;
@@ -535,6 +559,27 @@ export default function GeneratorTab({ onGenerate, onSave, quota }) {
             {opps.map((o, i) => (
               <OpportunityRow key={`${o.title}-${i}`} item={o} index={i} isOpen={openIdx === i} onToggle={() => setOpenIdx(openIdx === i ? null : i)} save={saves[o.title]} onSave={onSave ? () => saveOne(o) : null} quota={quota} />
             ))}
+            <div className="mt-1 flex flex-wrap items-center gap-3">
+              {opps.length < 15 && (
+                <button
+                  type="button"
+                  onClick={() => another("more")}
+                  disabled={!!moreBusy}
+                  className="min-h-[46px] rounded-full border-2 border-[#1F7059] bg-[#1F7059] px-6 text-[15px] font-bold text-white transition-all duration-200 hover:-translate-y-0.5 active:scale-95 disabled:cursor-wait disabled:opacity-60"
+                >
+                  {moreBusy === "more" ? "Writing…" : "More opportunities"}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => another("regen")}
+                disabled={!!moreBusy}
+                className="min-h-[46px] rounded-full border-2 border-[#1F7059] bg-transparent px-6 text-[15px] font-bold text-[#1F7059] transition-all duration-200 hover:-translate-y-0.5 active:scale-95 disabled:cursor-wait disabled:opacity-60"
+              >
+                {moreBusy === "regen" ? "Writing…" : "Regenerate"}
+              </button>
+              {moreError && <span className="text-[14px] text-red-700" role="alert">{moreError}</span>}
+            </div>
           </div>
         )
       )}
