@@ -70,7 +70,7 @@ export function BrandHeader() {
   return (
     <a href="/" className="flex w-fit flex-col no-underline">
       <span className="text-[18px] font-extrabold tracking-[0.12em] text-[#1F7059]">StartZig</span>
-      <span className="text-[13px] text-[#5F675F]">Build your startup</span>
+      <span className="text-[13px] font-semibold text-[#B3500F]">Build your startup</span>
     </a>
   );
 }

@@ -166,7 +166,7 @@ function GlideTabs({ tabs, value, onChange }) {
     measure();
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
-  }, [target]);
+  }, [target, tabs.map((t) => t.count ?? "").join("|")]);
   return (
     <div
       ref={wrap}
@@ -195,6 +195,7 @@ function GlideTabs({ tabs, value, onChange }) {
           }`}
         >
           {t.label}
+          {t.count != null && <span className="ml-1.5 align-middle text-[12px] font-bold opacity-50">{t.count}</span>}
         </button>
       ))}
     </div>
@@ -580,26 +581,104 @@ function FollowScroll({ children, offset = 24 }) {
 }
 
 // Right column: the standout ideas (names only, no numbers) and how many ideas each tab holds.
-function SidePanel({ standout, incubatorCount, acceleratorCount, ready }) {
+function SideCard({ title, children }) {
   return (
     <div className="flex flex-col gap-4 rounded-2xl border border-[#E3D9C6] bg-[#FDFBF7] p-6 shadow-[0_6px_20px_rgba(15,42,36,0.05)]">
-      <span className="text-[13px] font-semibold uppercase tracking-[0.12em] text-[#8A8F86]">Standout opportunities</span>
-      {ready && standout.length === 0 && (
-        <span className="text-[14px] leading-[1.5] text-[#5F675F]">No standout opportunities yet.</span>
-      )}
-      <div className="flex flex-col gap-3">
-        {standout.map((it, i) => (
-          <div key={it.id} className="flex items-start gap-3 text-[15px] font-semibold leading-snug text-[#0F2A24]">
-            <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-[#E3F0EA] text-[13px] font-bold text-[#1F7059]">{i + 1}</span>
-            <span className="min-w-0">{it.title}</span>
-          </div>
-        ))}
-      </div>
-      <div className="flex flex-col gap-1.5 border-t border-[#E3D9C6] pt-4 text-[14px] text-[#5F675F]">
-        <span className="flex justify-between"><span>In the Incubator</span><b className="text-[#0F2A24]">{ready ? incubatorCount : "—"}</b></span>
-        <span className="flex justify-between"><span>In the Accelerator</span><b className="text-[#0F2A24]">{ready ? acceleratorCount : "—"}</b></span>
-      </div>
+      <span className="text-[13px] font-semibold uppercase tracking-[0.12em] text-[#8A8F86]">{title}</span>
+      {children}
     </div>
+  );
+}
+
+function SidePanel({ standout, recent, moved, ready, signedIn, used, limit, newCount, onProfile }) {
+  return (
+    <div className="flex flex-col gap-4">
+      <SideCard title="Standout opportunities">
+        {ready && standout.length === 0 && (
+          <span className="text-[14px] leading-[1.5] text-[#5F675F]">No standout opportunities yet.</span>
+        )}
+        <div className="flex flex-col gap-3">
+          {standout.map((it, i) => (
+            <div key={it.id} className="flex items-start gap-3 text-[15px] font-semibold leading-snug text-[#0F2A24]">
+              <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-[#E3F0EA] text-[13px] font-bold text-[#1F7059]">{i + 1}</span>
+              <span className="min-w-0">{it.title}</span>
+            </div>
+          ))}
+        </div>
+        {moved && (
+          <div className="flex flex-col gap-0.5 border-t border-[#E3D9C6] pt-4 text-[14px] text-[#5F675F]">
+            <span>Just moved to the Accelerator</span>
+            <b className="text-[15px] text-[#0F2A24]">{moved.title}</b>
+          </div>
+        )}
+      </SideCard>
+
+      {recent.length > 0 && (
+        <SideCard title="New this week">
+          <div className="flex flex-col gap-3">
+            {recent.map((it) => (
+              <div key={it.id} className="flex flex-col gap-0.5">
+                <span className="text-[15px] font-semibold leading-snug text-[#0F2A24]">{it.title}</span>
+                <span className="text-[13px] text-[#5F675F]">{it.authorName ? `Added by ${it.authorName}` : it.tag}</span>
+              </div>
+            ))}
+          </div>
+        </SideCard>
+      )}
+
+      {ready && (
+        <SideCard title="You">
+          {signedIn ? (
+            <>
+              <span className="text-[15px] leading-[1.5] text-[#0F2A24]">
+                <b>{used} of {limit}</b> opportunities added.
+                {newCount > 0 && <> <span className="font-semibold text-[#B3500F]">{newCount} with new reactions.</span></>}
+              </span>
+              <button type="button" onClick={onProfile} className="min-h-[44px] rounded-xl border-2 border-[#1F7059] bg-transparent px-5 text-[15px] font-semibold text-[#1F7059] transition-all duration-150 hover:bg-[#E3F0EA] active:scale-95">My profile</button>
+            </>
+          ) : (
+            <>
+              <span className="text-[15px] leading-[1.5] text-[#0F2A24]">Register to keep your ratings and add your own opportunities.</span>
+              <a href="/register?next=%2Farena" className="flex min-h-[44px] items-center justify-center rounded-xl border-2 border-[#1F7059] bg-[#1F7059] px-5 text-[15px] font-semibold text-white no-underline transition-all duration-150 hover:bg-[#17594A] active:scale-95">Register</a>
+            </>
+          )}
+        </SideCard>
+      )}
+    </div>
+  );
+}
+
+// The "Community" ball: empty = waiting for reactions, fuller = more people said Amazing. Hover (or tap) explains it.
+function CommunityBall({ fill, animate }) {
+  const [tap, setTap] = useState(false);
+  const timer = useRef(null);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const text = fill >= 0.5 ? "The community is excited about this one" : fill > 0 ? "Some of the community like this one" : "Waiting for reactions";
+  return (
+    <span
+      className="group relative flex flex-col items-center gap-0.5"
+      role="img"
+      aria-label={`Community: ${text}`}
+      onClick={(e) => {
+        e.stopPropagation();
+        setTap(true);
+        clearTimeout(timer.current);
+        timer.current = setTimeout(() => setTap(false), 2500);
+      }}
+    >
+      <span className="relative h-7 w-7 overflow-hidden rounded-full border-2 border-[#1F7059] bg-white">
+        <span
+          className="absolute inset-x-0 bottom-0 bg-[#1F7059]"
+          style={{ height: `${Math.round(fill * 100)}%`, transition: animate ? "height 900ms cubic-bezier(0.2, 0.8, 0.2, 1)" : undefined }}
+        />
+      </span>
+      <span className="text-[10px] leading-none text-[#5F675F]">Community</span>
+      <span
+        className={`pointer-events-none absolute right-full top-1/2 z-30 mr-2 w-max -translate-y-1/2 max-w-[220px] rounded-lg bg-[#0F2A24] px-3 py-2 text-left text-[12px] font-medium leading-snug text-white shadow-lg transition-opacity duration-150 group-hover:opacity-100 ${tap ? "opacity-100" : "opacity-0"}`}
+      >
+        {text}
+      </span>
+    </span>
   );
 }
 
@@ -653,17 +732,7 @@ function Row({ item, index, isOpen, onToggle, choice, onChoose, burst, savedNote
           {!chosen && item.rateable && !item.mine && (
             <span className="text-[12px] text-[#8A8F86]">You haven't rated</span>
           )}
-          {chosen && ballFill > 0 && (
-            <span className="flex flex-col items-center gap-0.5" aria-label="Community">
-              <span className="relative h-7 w-7 overflow-hidden rounded-full border-2 border-[#1F7059] bg-white">
-                <span
-                  className="absolute inset-x-0 bottom-0 bg-[#1F7059]"
-                  style={{ height: `${Math.round(ballFill * 100)}%`, transition: "height 900ms cubic-bezier(0.2, 0.8, 0.2, 1)" }}
-                />
-              </span>
-              <span className="text-[10px] leading-none text-[#5F675F]">Community</span>
-            </span>
-          )}
+          {item.rateable && <CommunityBall fill={ballFill} animate />}
           <span className="text-[14px] text-[#5F675F] transition-all duration-300 group-hover:-translate-x-1 group-hover:font-semibold group-hover:text-[#1F7059]">{isOpen ? "Close ▴" : "Open ▾"}</span>
         </span>
       </button>
@@ -720,14 +789,14 @@ function getGuestId() {
   }
 }
 
-// An idea is a "standout" when it has at least STANDOUT_MIN Amazing votes. The ball is full at FULL_AT Amazing votes.
+// An idea is a "standout" when it has at least STANDOUT_MIN Amazing votes. The ball is full at BALL_FULL_AT Amazing votes.
 // Both numbers are only used here and can be changed freely.
 const STANDOUT_MIN = 2;
-const FULL_AT = 10;
+const BALL_FULL_AT = 5; // the ball is full at this many Amazing votes (beta; raise it when there are many people)
 
 // Second level under Incubator: the list of ideas, or the generator.
 function SubTabs({ value, onChange }) {
-  const tabs = [{ key: "ideas", label: "Opportunities" }, { key: "generator", label: "Generator" }];
+  const tabs = [{ key: "ideas", label: "Opportunities" }, { key: "generator", label: "ZigSpark" }];
   return (
     <div className="flex flex-wrap gap-2">
       {tabs.map((t) => (
@@ -841,14 +910,7 @@ function MyOpportunities({ mine, newIds, ballFillOf, onOpen, onDelete }) {
                 </span>
                 <span className="mt-1 flex flex-wrap gap-1.5"><DomainChip field={it.field} /><ModelChip model={it.model} /></span>
               </button>
-              {fill > 0 && (
-                <span className="flex flex-col items-center gap-0.5" aria-label="Community">
-                  <span className="relative h-7 w-7 overflow-hidden rounded-full border-2 border-[#1F7059] bg-white">
-                    <span className="absolute inset-x-0 bottom-0 bg-[#1F7059]" style={{ height: `${Math.round(fill * 100)}%` }} />
-                  </span>
-                  <span className="text-[10px] leading-none text-[#5F675F]">Community</span>
-                </span>
-              )}
+              {!moved && <CommunityBall fill={fill} />}
               <span className={`rounded-full px-2.5 py-1 text-[12px] font-semibold ${moved ? "bg-[#F6E7BF] text-[#5C4A12]" : "bg-white text-[#44514B]"}`}>
                 {moved ? "Moved to Accelerator" : "In the Incubator"}
               </span>
@@ -963,14 +1025,7 @@ function ProfileTab({ ready, userId, userName, banner, interests, rated, picked,
                   <span className="h-2 w-2 rounded-full" style={{ background: lv?.dot }} />
                   {lv?.label}
                 </span>
-                {fill > 0 && (
-                  <span className="flex flex-col items-center gap-0.5" aria-label="Community">
-                    <span className="relative h-7 w-7 overflow-hidden rounded-full border-2 border-[#1F7059] bg-white">
-                      <span className="absolute inset-x-0 bottom-0 bg-[#1F7059]" style={{ height: `${Math.round(fill * 100)}%` }} />
-                    </span>
-                    <span className="text-[10px] leading-none text-[#5F675F]">Community</span>
-                  </span>
-                )}
+                {!r.moved && <CommunityBall fill={fill} />}
                 <span className={`rounded-full px-2.5 py-1 text-[12px] font-semibold ${r.moved ? "bg-[#F6E7BF] text-[#5C4A12]" : "text-[#5F675F]"}`}>
                   {r.moved ? `Moved to Accelerator${r.movedAt ? " · " + daysAgo(r.movedAt) : ""}` : "In the Incubator"}
                 </span>
@@ -1142,6 +1197,7 @@ export default function ArenaPage() {
         title: r.title,
         field: r.field,
         model: r.model,
+        createdAt: r.created_at,
         authorName: r.author_name,
         mine: !!userId && (r.author_id === userId || mineIds.has(r.id)),
         tag: r.source,
@@ -1165,7 +1221,7 @@ export default function ArenaPage() {
     .slice(0, 5);
   const ballFillOf = (it) => {
     const n = it.rateable ? amazingOf(it) : 0;
-    return n >= STANDOUT_MIN ? Math.min(1, Math.max(0.2, n / FULL_AT)) : 0;
+    return n >= 1 ? Math.min(1, Math.max(0.2, n / BALL_FULL_AT)) : 0; // during the beta the ball starts filling at the first Amazing
   };
 
   // Opportunities that already moved up to the Accelerator (their rows stay in opp_ideas so the votes stay linked).
@@ -1176,6 +1232,16 @@ export default function ArenaPage() {
         .map((r) => ({ id: r.id, title: r.title, field: r.field, model: r.model, movedAt: r.status_changed_at })),
     [ideas]
   );
+
+  // ---- Right column ----
+  const recentItems = [...incubatorItems]
+    .filter((it) => it.createdAt && (Date.now() - new Date(it.createdAt).getTime()) / 86400000 <= 7)
+    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+    .slice(0, 4);
+  const lastMoved =
+    [...movedItems]
+      .filter((it) => it.movedAt && (Date.now() - new Date(it.movedAt).getTime()) / 86400000 <= 14)
+      .sort((a, b) => new Date(b.movedAt) - new Date(a.movedAt))[0] || null;
 
   // ---- My profile: everything comes from what this person rated ----
   const ratedAll = [
@@ -1397,13 +1463,19 @@ export default function ArenaPage() {
         {/* Left: the arena */}
         <div className="flex min-w-0 flex-col gap-[22px]">
           <div className="flex flex-col items-center gap-2 text-center">
-            <h1 className="m-0 text-[44px] font-extrabold leading-[1.1] tracking-[-0.02em]">Opportunities</h1>
-            <p className="m-0 text-[18px] text-[#5F675F]">Business opportunities shaped by the entrepreneurial community.</p>
+            <h1 className="m-0 text-[44px] font-extrabold leading-[1.1] tracking-[-0.02em] text-[#1F7059]">Opportunities</h1>
+            <p className="m-0 text-[18px] font-medium text-[#B3500F]">Business opportunities shaped by the entrepreneurial community.</p>
+            <span
+              title="This version is still being tested"
+              className="rounded-full border border-[#B3500F] px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-[0.14em] text-[#B3500F]"
+            >
+              Beta
+            </span>
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-4">
             <GlideTabs
-              tabs={[{ key: "incubator", label: TAB_1 }, { key: "accelerator", label: TAB_2 }, { key: "profile", label: TAB_3 }]}
+              tabs={[{ key: "incubator", label: TAB_1, count: loading ? null : incubatorItems.length }, { key: "accelerator", label: TAB_2, count: loading ? null : accelItems.length }, { key: "profile", label: TAB_3 }]}
               value={tab}
               onChange={(k) => { setTab(k); setSub("ideas"); setSelFields([]); setRate("all"); setJustRated(new Set()); setOpenId(null); }}
             />
@@ -1421,7 +1493,14 @@ export default function ArenaPage() {
           </div>
 
           {tab === "incubator" && (
-            <div className="flex justify-center"><SubTabs value={sub} onChange={(k) => { setSub(k); setOpenId(null); }} /></div>
+            <div className="flex flex-col items-center gap-2">
+              <SubTabs value={sub} onChange={(k) => { setSub(k); setOpenId(null); }} />
+              <p className="m-0 text-center text-[14px] text-[#5F675F]">
+                {sub === "generator"
+                  ? "AI that creates business opportunities. Pick three things, get opportunities."
+                  : "Business opportunities from AI and the community. Rate them, follow them."}
+              </p>
+            </div>
           )}
 
           {gen && <GeneratorTab onGenerate={arenaGenerate} onSave={saveGenerated} quota={userId ? { used: myOpps.length, limit: MAX_OWN } : null} />}
@@ -1476,9 +1555,19 @@ export default function ArenaPage() {
           </div>
         </div>
 
-        {/* Right: standout ideas and the size of each tab */}
+        {/* Right: standout opportunities, what is new, and a small card about you */}
         <aside className="hidden lg:block">
-          <FollowScroll><SidePanel standout={standout} incubatorCount={incubatorItems.length} acceleratorCount={accelItems.length} ready={!loading} /></FollowScroll>
+          <FollowScroll><SidePanel
+            standout={standout}
+            recent={recentItems}
+            moved={lastMoved}
+            ready={!loading}
+            signedIn={!!userId}
+            used={myOpps.length}
+            limit={MAX_OWN}
+            newCount={newIds.size}
+            onProfile={() => { setTab("profile"); setSub("ideas"); setSelFields([]); setRate("all"); setJustRated(new Set()); setOpenId(null); }}
+          /></FollowScroll>
         </aside>
       </div>
     </div>
