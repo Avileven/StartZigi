@@ -25,6 +25,7 @@
 //     onGenerate(step, selection, shown) -> Promise   (shown = titles already on screen, for the one "last try" of each step)
 //     onSave(opportunity, selection) -> Promise   (optional) adds one written opportunity to the list in the person's name;
 //                                                 it throws an Error with a short message when it cannot
+//     presetDomain = "Pets"                        (optional) a domain that is already chosen when the tab opens
 //     quota = { used, limit }                      (optional) how many of his places are used, for the "2 of 5 used" line
 //        step "directions"     -> resolves to a list of 3 direction titles (strings); each is a need: who is stuck and in what situation
 //        step "opportunities"  -> resolves to a list of 5 { title, need, opportunity }
@@ -308,8 +309,9 @@ function OpportunityRow({ item, index, isOpen, onToggle, save, onSave, quota }) 
   );
 }
 
-export default function GeneratorTab({ onGenerate, onSave, quota }) {
-  const [sel, setSel] = useState(EMPTY);
+export default function GeneratorTab({ onGenerate, onSave, quota, presetDomain }) {
+  // presetDomain (optional): a field name from the list, already chosen when the tab opens (the bridge "Generate in <field>").
+  const [sel, setSel] = useState(() => (presetDomain && DOMAINS.some((d) => d.name === presetDomain) ? { ...EMPTY, domain: presetDomain } : EMPTY));
   const [started, setStarted] = useState(false);     // GO was pressed
   const [arriving, setArriving] = useState(-1);       // tile whose name is still hidden while its icon flies in
   const [menu, setMenu] = useState(-1);               // which dropdown is open (0 domain, 1 model, 2 added value)

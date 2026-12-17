@@ -35,6 +35,7 @@ import { Filter as FilterIcon, Check, Trash2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { InvokeLLM } from "@/api/integrations";
 import GeneratorTab from "./GeneratorTab";
+import { DOMAINS } from "./generatorData";
 import { directionsPrompt, opportunitiesPrompt, parseDirections, parseOpportunities } from "./generatorPrompts";
 import {
   AUTH_BTN, AuthBar, BrandHeader, DomainChip, ModelChip, InsightsBlock, ScoreBlock, VentureBody,
@@ -590,26 +591,26 @@ function SideCard({ title, children }) {
   );
 }
 
-function SidePanel({ standout, recent, moved, ready, signedIn, used, limit, newCount, onProfile }) {
+function SidePanel({ standout, recent, moved, ready, signedIn, used, limit, newCount, onProfile, onOpenItem }) {
   return (
     <div className="flex flex-col gap-4">
-      <SideCard title="Standout opportunities">
+      <SideCard title="Top picks">
         {ready && standout.length === 0 && (
-          <span className="text-[14px] leading-[1.5] text-[#5F675F]">No standout opportunities yet.</span>
+          <span className="text-[14px] leading-[1.5] text-[#5F675F]">No top picks yet.</span>
         )}
         <div className="flex flex-col gap-3">
           {standout.map((it, i) => (
-            <div key={it.id} className="flex items-start gap-3 text-[15px] font-semibold leading-snug text-[#0F2A24]">
+            <button key={it.id} type="button" onClick={() => onOpenItem({ item: it, moved: false })} className="group flex items-start gap-3 bg-transparent p-0 text-left text-[15px] font-semibold leading-snug text-[#0F2A24]">
               <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-[#E3F0EA] text-[13px] font-bold text-[#1F7059]">{i + 1}</span>
-              <span className="min-w-0">{it.title}</span>
-            </div>
+              <span className="min-w-0 group-hover:text-[#1F7059] group-hover:underline">{it.title}</span>
+            </button>
           ))}
         </div>
         {moved && (
-          <div className="flex flex-col gap-0.5 border-t border-[#E3D9C6] pt-4 text-[14px] text-[#5F675F]">
+          <button type="button" onClick={() => onOpenItem({ item: moved, moved: true })} className="group flex flex-col items-start gap-0.5 border-t border-[#E3D9C6] bg-transparent p-0 pt-4 text-left text-[14px] text-[#5F675F]">
             <span>Just moved to the Accelerator</span>
-            <b className="text-[15px] text-[#0F2A24]">{moved.title}</b>
-          </div>
+            <b className="text-[15px] text-[#0F2A24] group-hover:text-[#1F7059] group-hover:underline">{moved.title}</b>
+          </button>
         )}
       </SideCard>
 
@@ -617,10 +618,10 @@ function SidePanel({ standout, recent, moved, ready, signedIn, used, limit, newC
         <SideCard title="New this week">
           <div className="flex flex-col gap-3">
             {recent.map((it) => (
-              <div key={it.id} className="flex flex-col gap-0.5">
-                <span className="text-[15px] font-semibold leading-snug text-[#0F2A24]">{it.title}</span>
+              <button key={it.id} type="button" onClick={() => onOpenItem({ item: it, moved: false })} className="group flex flex-col items-start gap-0.5 bg-transparent p-0 text-left">
+                <span className="text-[15px] font-semibold leading-snug text-[#0F2A24] group-hover:text-[#1F7059] group-hover:underline">{it.title}</span>
                 <span className="text-[13px] text-[#5F675F]">{it.authorName ? `Added by ${it.authorName}` : it.tag}</span>
-              </div>
+              </button>
             ))}
           </div>
         </SideCard>
@@ -666,7 +667,7 @@ function CommunityBall({ fill, animate }) {
         timer.current = setTimeout(() => setTap(false), 2500);
       }}
     >
-      <span className="relative h-7 w-7 overflow-hidden rounded-full border-2 border-[#B3500F] bg-white">
+      <span className="relative h-7 w-7 overflow-hidden rounded-full border-2 border-[#1F7059] bg-white">
         <span
           className="absolute inset-x-0 bottom-0 bg-[#B3500F]"
           style={{ height: `${Math.round(fill * 100)}%`, transition: animate ? "height 900ms cubic-bezier(0.2, 0.8, 0.2, 1)" : undefined }}
@@ -682,7 +683,7 @@ function CommunityBall({ fill, animate }) {
   );
 }
 
-function Row({ item, index, isOpen, onToggle, choice, onChoose, burst, savedNote, ballFill, signedIn, myInsight, onSaveInsights }) {
+function Row({ item, index, isOpen, onToggle, choice, onChoose, burst, savedNote, ballFill, signedIn, myInsight, onSaveInsights, similar = [], onGoItem, bridgeField, onGenerateIn }) {
   const Icon = domainIcon(item.field);
   const chosen = LEVELS.find((l) => l.key === choice);
   return (
@@ -764,6 +765,41 @@ function Row({ item, index, isOpen, onToggle, choice, onChoose, burst, savedNote
 
             {item.rateable && (
               <InterestButtons ideaId={item.id} choice={choice} onChoose={onChoose} burst={burst} savedNote={savedNote} />
+            )}
+
+            {item.rateable && choice >= 3 && similar.length > 0 && (
+              <div className="flex flex-col gap-2 rounded-[14px] border border-[#CFE3DA] bg-[#F3F8F5] p-3.5">
+                <span className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#1F7059]">
+                  More like this{similar.every((x) => x.field === item.field) ? ` · ${item.field}` : ""}
+                </span>
+                {similar.map((x) => (
+                  <button
+                    key={x.id}
+                    type="button"
+                    onClick={() => onGoItem({ item: x, moved: false })}
+                    className="flex items-center justify-between gap-3 rounded-[10px] border border-[#E1EAE5] bg-white px-3 py-2.5 text-left text-[15px] font-bold text-[#0F2A24] transition-all duration-150 hover:border-[#1F7059] active:scale-[0.99]"
+                  >
+                    <span className="min-w-0">{x.title}</span>
+                    <span className="flex-shrink-0 text-[#1F7059]" aria-hidden="true">›</span>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {item.rateable && choice && bridgeField && onGenerateIn && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-[#E3D9C6] bg-white p-3.5">
+                <span className="min-w-[200px] flex-1">
+                  <span className="block text-[16px] font-bold text-[#0F2A24]">You've rated everything in {bridgeField}.</span>
+                  <span className="block text-[13px] text-[#5F675F]">Want fresh ones? ZigSpark can write new opportunities for this field.</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onGenerateIn(bridgeField)}
+                  className="min-h-[44px] rounded-full border-2 border-[#1F7059] bg-[#1F7059] px-5 text-[15px] font-bold text-white transition-all duration-150 hover:-translate-y-0.5 active:scale-95"
+                >
+                  Generate in {bridgeField}
+                </button>
+              </div>
             )}
           </div>
         </div>
@@ -930,7 +966,7 @@ function MyOpportunities({ mine, newIds, ballFillOf, onOpen, onDelete }) {
   );
 }
 
-function ProfileTab({ ready, userId, userName, banner, interests, rated, picked, ballFillOf, onOpen, mine, newIds, onDeleteMine, displayName, onRename }) {
+function ProfileTab({ ready, userId, userName, banner, interests, rated, picked, ballFillOf, onOpen, mine, newIds, onDeleteMine, taste, displayName, onRename }) {
   if (!ready) return <p className="text-[16px] text-[#5F675F]">Loading…</p>;
   if (!userId) {
     return (
@@ -981,6 +1017,18 @@ function ProfileTab({ ready, userId, userName, banner, interests, rated, picked,
           <span className="text-[20px] font-bold">Your interests</span>
           <span className="text-[14px] text-[#5F675F]">Built from the opportunities you rated</span>
         </div>
+        {taste && (
+          <div className="flex flex-col gap-2 rounded-[14px] bg-white p-4">
+            <span className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#8A8F86]">Your taste</span>
+            <span className="text-[18px] font-bold leading-snug text-[#0F2A24]">
+              You lean toward {[...taste.fields, ...taste.models].map((x) => x.name).reduce((acc, n, i, a) => acc + (i === 0 ? "" : i === a.length - 1 ? " and " : ", ") + n, "")}
+            </span>
+            <span className="flex flex-wrap gap-1.5">
+              {taste.fields.map((x) => <span key={`f-${x.name}`} className="rounded-full bg-[#E3F0EA] px-2.5 py-1 text-[12px] font-bold text-[#1F7059]">{x.name} · {x.n} liked</span>)}
+              {taste.models.map((x) => <span key={`m-${x.name}`} className="rounded-full bg-[#FCE9D8] px-2.5 py-1 text-[12px] font-bold text-[#9A4309]">{x.name} · {x.n} liked</span>)}
+            </span>
+          </div>
+        )}
         {interests.length === 0 ? (
           <span className="text-[15px] text-[#5F675F]">Rate a few opportunities in the Incubator and your interests will appear here.</span>
         ) : (
@@ -1081,6 +1129,7 @@ export default function ArenaPage() {
   const [rate, setRate] = useState("all"); // Filter > Show: "all" | "unrated"
   const [justRated, setJustRated] = useState(() => new Set()); // stay visible in "Not rated" until the filter changes
   const [saveError, setSaveError] = useState("");
+  const [presetDomain, setPresetDomain] = useState(""); // the field the bridge from the list passes to ZigSpark
   const [openId, setOpenId] = useState(null); // every row is closed on entry
   const [burst, setBurst] = useState(null); // { ideaId, level, nonce } for the animation after a click
   const [savedNote, setSavedNote] = useState("");
@@ -1220,6 +1269,18 @@ export default function ArenaPage() {
     .filter((it) => amazingOf(it) >= STANDOUT_MIN)
     .sort((a, b) => amazingOf(b) - amazingOf(a) || interestingOf(b) - interestingOf(a))
     .slice(0, 5);
+  // More like this: not rated yet, same field first and then same model, at most 3.
+  const similarOf = (it) => {
+    const pool = incubatorItems.filter((x) => x.id !== it.id && x.rateable && !choices[x.id]);
+    const same = pool.filter((x) => x.field === it.field);
+    const other = pool.filter((x) => x.field !== it.field && x.model && x.model === it.model);
+    return [...same, ...other].slice(0, 3);
+  };
+  // All the opportunities of a field (not counting my own) are rated: the bridge to ZigSpark appears.
+  const fieldDoneOf = (field) => {
+    const f = incubatorItems.filter((x) => x.field === field && !x.mine && x.rateable);
+    return f.length >= 2 && f.every((x) => choices[x.id]);
+  };
   const ballFillOf = (it) => {
     const n = it.rateable ? amazingOf(it) : 0;
     return n >= 1 ? Math.min(1, Math.max(0.2, n / BALL_FULL_AT)) : 0; // during the beta the ball starts filling at the first Amazing
@@ -1262,6 +1323,20 @@ export default function ArenaPage() {
     return [...m.values()].map((e) => ({ field: e.field, avg: e.sum / e.n, n: e.n })).sort((a, b) => b.avg - a.avg || b.n - a.n).slice(0, 5);
   })();
   const topFields = interestByField.slice(0, 3).map((x) => x.field);
+  // Your taste: what this person liked (Interesting or Amazing), by field and by model. Shown from 3 liked opportunities.
+  const taste = (() => {
+    const liked = ratedAll.filter((r) => r.level >= 3 && !r.moved);
+    if (liked.length < 3) return null;
+    const count = (key) => {
+      const m = new Map();
+      liked.forEach((r) => { const k = r.item[key]; if (k) m.set(k, (m.get(k) || 0) + 1); });
+      return [...m.entries()].map(([name, n]) => ({ name, n })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
+    };
+    const fields = count("field").slice(0, 2);
+    const models = count("model").slice(0, 1);
+    if (fields.length === 0 && models.length === 0) return null;
+    return { fields, models };
+  })();
   const pickedItems = incubatorItems
     .filter((it) => !choices[it.id] && topFields.includes(it.field))
     .sort((a, b) => topFields.indexOf(a.field) - topFields.indexOf(b.field))
@@ -1371,6 +1446,7 @@ export default function ArenaPage() {
 
   // A click in My profile: go to that opportunity (or to its venture in the Accelerator).
   const openFromProfile = (entry) => {
+    setQuick("");
     setSelFields([]);
     setRate("all");
     setJustRated(new Set());
@@ -1391,6 +1467,15 @@ export default function ArenaPage() {
         if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
       }, 450);
     }
+  };
+
+  // The bridge from the list: open ZigSpark with the field already chosen.
+  const openGeneratorIn = (field) => {
+    setPresetDomain(field);
+    setTab("incubator");
+    setSub("generator");
+    setOpenId(null);
+    if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   // Saves this person's insights on a venture. Returns "" when saved, otherwise a short error text.
@@ -1471,7 +1556,7 @@ export default function ArenaPage() {
             <GlideTabs
               tabs={[{ key: "incubator", label: TAB_1, count: loading ? null : incubatorItems.length }, { key: "accelerator", label: TAB_2, count: loading ? null : accelItems.length }, { key: "profile", label: TAB_3 }]}
               value={tab}
-              onChange={(k) => { setTab(k); setSub("ideas"); setSelFields([]); setRate("all"); setJustRated(new Set()); setOpenId(null); }}
+              onChange={(k) => { setTab(k); setSub("ideas"); setPresetDomain(""); setSelFields([]); setRate("all"); setJustRated(new Set()); setOpenId(null); }}
             />
             {!hideList && (
               <FieldFilter
@@ -1492,7 +1577,7 @@ export default function ArenaPage() {
 
           {tab === "incubator" && (
             <div className="flex flex-col items-center gap-2">
-              <SubTabs value={sub} onChange={(k) => { setSub(k); setOpenId(null); }} />
+              <SubTabs value={sub} onChange={(k) => { setSub(k); setPresetDomain(""); setOpenId(null); }} />
               <p className="m-0 text-center text-[14px] text-[#5F675F]">
                 {sub === "generator"
                   ? "Generate business opportunities that fit you, powered by our AI algorithm."
@@ -1500,7 +1585,7 @@ export default function ArenaPage() {
               </p>
               {sub !== "generator" && (
                 <div className="flex flex-wrap justify-center gap-2" role="group" aria-label="Quick filter">
-                  {[["new", "New"], ["standout", "Standout"], ["yours", "Yours"]].map(([k, label]) => (
+                  {[["new", "New"], ["standout", "Top picks"], ["yours", "Yours"]].map(([k, label]) => (
                     <button
                       key={k}
                       type="button"
@@ -1518,7 +1603,7 @@ export default function ArenaPage() {
             </div>
           )}
 
-          {gen && <GeneratorTab onGenerate={arenaGenerate} onSave={saveGenerated} quota={userId ? { used: myOpps.length, limit: MAX_OWN } : null} />}
+          {gen && <GeneratorTab presetDomain={presetDomain} onGenerate={arenaGenerate} onSave={saveGenerated} quota={userId ? { used: myOpps.length, limit: MAX_OWN } : null} />}
           {prof && (
             <ProfileTab
               ready={!loading}
@@ -1533,6 +1618,7 @@ export default function ArenaPage() {
               mine={myOpps}
               newIds={newIds}
               onDeleteMine={deleteMine}
+              taste={taste}
               displayName={displayName}
               onRename={renameMe}
             />
@@ -1561,13 +1647,17 @@ export default function ArenaPage() {
                 signedIn={!!userId}
                 myInsight={myInsights[it.id]}
                 onSaveInsights={saveInsights}
+                similar={tab === "incubator" && choices[it.id] >= 3 ? similarOf(it) : []}
+                onGoItem={openFromProfile}
+                bridgeField={tab === "incubator" && userId && choices[it.id] && fieldDoneOf(it.field) && DOMAINS.some((d) => d.name === it.field) ? it.field : ""}
+                onGenerateIn={openGeneratorIn}
               />
             ))}
             {!loading && !loadError && !(tab === "accelerator" && accelError) && items.length === 0 && (
               <p className="text-[16px] text-[#5F675F]">
                 {tab === "incubator" && quick === "yours" ? "You haven't added an opportunity yet."
                   : tab === "incubator" && quick === "new" ? "No new opportunities this week."
-                  : tab === "incubator" && quick === "standout" ? "No standout opportunities yet."
+                  : tab === "incubator" && quick === "standout" ? "No top picks yet."
                   : "Nothing here yet."}
               </p>
             )}
@@ -1587,6 +1677,7 @@ export default function ArenaPage() {
             limit={MAX_OWN}
             newCount={newIds.size}
             onProfile={() => { setTab("profile"); setSub("ideas"); setSelFields([]); setRate("all"); setJustRated(new Set()); setOpenId(null); }}
+            onOpenItem={openFromProfile}
           /></FollowScroll>
         </aside>
       </div>
