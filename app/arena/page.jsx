@@ -52,7 +52,7 @@ const GEN_CREDIT = "sys";
 async function arenaGenerate(step, selection, shown = []) {
   const { data } = await supabase.auth.getUser();
   if (!data || !data.user) throw new Error("Register or log in to use the generator.");
-  const prompt = step === "directions" ? directionsPrompt(selection) : opportunitiesPrompt(selection, shown);
+  const prompt = step === "directions" ? directionsPrompt(selection, shown) : opportunitiesPrompt(selection, shown);
   let out;
   try {
     out = await InvokeLLM({ prompt, creditType: GEN_CREDIT });

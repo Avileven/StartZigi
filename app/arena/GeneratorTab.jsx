@@ -16,15 +16,17 @@
 // item flies from its button into its tile (its name fades in during the flight), the link between two chosen tiles fills, and
 // GO lights up when all three are in. Tap a tile to change it, x to clear it. After GO the same tiles stay, with the chosen
 // direction as a fourth tile. One colour per kind: Domain green, Model blue, Value gold, Direction purple (GO stays orange).
+// Each step has ONE "last try" button (since 17.12): under the 3 directions (replaces them with 3 new ones) and under the 5
+// opportunities (adds 5 new ones below). After it is used the button is gone and a line says to change the selection above.
 // Built for phones first.
 // Nothing is saved and nothing is checked in the market: every opportunity is general knowledge.
 //
 // The AI is NOT called from here. The page passes one function:
-//     onGenerate(step, selection, shown) -> Promise   (shown = titles already on screen, for "More opportunities" and "Regenerate")
+//     onGenerate(step, selection, shown) -> Promise   (shown = titles already on screen, for the one "last try" of each step)
 //     onSave(opportunity, selection) -> Promise   (optional) adds one written opportunity to the list in the person's name;
 //                                                 it throws an Error with a short message when it cannot
 //     quota = { used, limit }                      (optional) how many of his places are used, for the "2 of 5 used" line
-//        step "directions"     -> resolves to a list of 3 direction titles (strings)
+//        step "directions"     -> resolves to a list of 3 direction titles (strings); each is a need: who is stuck and in what situation
 //        step "opportunities"  -> resolves to a list of 5 { title, need, opportunity }
 //        selection = { domain, model, value, direction }  (direction is empty for step "directions")
 //     The prompts and the readers of the answers are in generatorPrompts.js; the lists are in generatorData.js.
@@ -317,7 +319,9 @@ export default function GeneratorTab({ onGenerate, onSave, quota }) {
   const [opps, setOpps] = useState([]);
   const [openIdx, setOpenIdx] = useState(null);
   const [error, setError] = useState("");
-  const [moreBusy, setMoreBusy] = useState("");        // "" | "more" | "regen"
+  const [moreBusy, setMoreBusy] = useState("");        // "" | "dirs" | "opps"  (a last try is running)
+  const [dirsLast, setDirsLast] = useState(false);     // the one last try of the directions was used
+  const [oppsLast, setOppsLast] = useState(false);     // the one last try of the opportunities was used
   const [moreError, setMoreError] = useState("");
   const [saves, setSaves] = useState({});             // by opportunity title: { status: "saving" | "saved" | "error", message }
   const req = useRef(0);                             // a newer request makes an older answer ignored
@@ -413,13 +417,15 @@ export default function GeneratorTab({ onGenerate, onSave, quota }) {
   function chooseDirection(d) {
     const next = { ...sel, direction: d };
     setSel(next);
+    setOppsLast(false);
+    setMoreError("");
     call("opportunities", next);
   }
   function goBack(i) {
     req.current++;                                    // drop any answer still on its way
     const next = { ...sel, direction: "" };
     if (i <= 2) next[KEYS[i]] = "";                    // the other choices stay
-    setSel(next); setStarted(i <= 2 ? false : started); setPhase("idle"); setError(""); if (i <= 2) setDirs([]); setOpps([]); setOpenIdx(null); setMoreBusy(""); setMoreError("");   // changing only the direction keeps the 3 directions already written
+    setSel(next); setStarted(i <= 2 ? false : started); setPhase("idle"); setError(""); if (i <= 2) setDirs([]); setOpps([]); setOpenIdx(null); setMoreBusy(""); setMoreError(""); setOppsLast(false); if (i <= 2) setDirsLast(false);   // changing only the direction keeps the 3 directions already written
     if (i <= 2) setMenu(i);
   }
   function retry() {
@@ -429,21 +435,25 @@ export default function GeneratorTab({ onGenerate, onSave, quota }) {
 
   const loading = phase !== "idle";
 
-  // A second round: "more" adds to the list, "regen" replaces it. Both ask for titles that are not on screen yet.
-  async function another(mode) {
+  // The one last try of a step. Directions: the 3 on screen are replaced by 3 new ones. Opportunities: 5 new ones are added below.
+  // Both ask for titles that are not on screen yet. A try that fails does not use up the last chance.
+  async function lastTry(kind) {
     if (moreBusy || typeof onGenerate !== "function") return;
     const id = ++req.current;
-    setMoreBusy(mode);
+    setMoreBusy(kind);
     setMoreError("");
     try {
-      const shown = opps.map((o) => o.title);
-      const out = await onGenerate("opportunities", sel, shown);
+      const isDirs = kind === "dirs";
+      const shown = isDirs ? dirs.slice() : opps.map((o) => o.title);
+      const out = await onGenerate(isDirs ? "directions" : "opportunities", sel, shown);
       if (id !== req.current) return;
       const seen = new Set(shown.map((t) => t.trim().toLowerCase()));
-      const fresh = Array.isArray(out) ? out.filter((o) => o && o.title && !seen.has(String(o.title).trim().toLowerCase())) : [];
-      if (fresh.length === 0) throw new Error("No new opportunities came back. Try again.");
-      if (mode === "more") setOpps((cur) => [...cur, ...fresh]);
-      else { setOpps(fresh); setOpenIdx(null); }
+      const fresh = Array.isArray(out)
+        ? out.filter((o) => { const t = isDirs ? o : o && o.title; return t && !seen.has(String(t).trim().toLowerCase()); })
+        : [];
+      if (fresh.length === 0) throw new Error(isDirs ? "No new directions came back. Try again." : "No new opportunities came back. Try again.");
+      if (isDirs) { setDirs(fresh.slice(0, 3)); setDirsLast(true); }
+      else { setOpps((cur) => [...cur, ...fresh]); setOppsLast(true); }
     } catch (e) {
       if (id !== req.current) return;
       setMoreError(e && e.message ? e.message : "Something went wrong. Try again.");
@@ -546,6 +556,7 @@ export default function GeneratorTab({ onGenerate, onSave, quota }) {
                   <ChevronRight size={20} aria-hidden="true" className="ml-auto flex-none text-[#1F7059] transition-transform duration-300 group-hover:translate-x-1" />
                 </button>
               ))}
+              <LastTry used={dirsLast} busy={moreBusy === "dirs"} disabled={!!moreBusy} error={moreError} onTry={() => lastTry("dirs")} label="None of these fit? Let's try one last time." />
             </div>
           )}
         </Step>
@@ -561,30 +572,28 @@ export default function GeneratorTab({ onGenerate, onSave, quota }) {
             {opps.map((o, i) => (
               <OpportunityRow key={`${o.title}-${i}`} item={o} index={i} isOpen={openIdx === i} onToggle={() => setOpenIdx(openIdx === i ? null : i)} save={saves[o.title]} onSave={onSave ? () => saveOne(o) : null} quota={quota} />
             ))}
-            <div className="mt-1 flex flex-wrap items-center gap-3">
-              {opps.length < 15 && (
-                <button
-                  type="button"
-                  onClick={() => another("more")}
-                  disabled={!!moreBusy}
-                  className="min-h-[46px] rounded-full border-2 border-[#1F7059] bg-[#1F7059] px-6 text-[15px] font-bold text-white transition-all duration-200 hover:-translate-y-0.5 active:scale-95 disabled:cursor-wait disabled:opacity-60"
-                >
-                  {moreBusy === "more" ? "Writing…" : "More opportunities"}
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => another("regen")}
-                disabled={!!moreBusy}
-                className="min-h-[46px] rounded-full border-2 border-[#1F7059] bg-transparent px-6 text-[15px] font-bold text-[#1F7059] transition-all duration-200 hover:-translate-y-0.5 active:scale-95 disabled:cursor-wait disabled:opacity-60"
-              >
-                {moreBusy === "regen" ? "Writing…" : "Regenerate"}
-              </button>
-              {moreError && <span className="text-[14px] text-red-700" role="alert">{moreError}</span>}
-            </div>
+            <LastTry used={oppsLast} busy={moreBusy === "opps"} disabled={!!moreBusy} error={moreError} onTry={() => lastTry("opps")} label="Didn't find a good fit? Let's try one last time." />
           </div>
         )
       )}
+    </div>
+  );
+}
+
+// The one last try of a step: a button; once used, a quiet line that points back to the selection above.
+function LastTry({ used, busy, disabled, error, onTry, label }) {
+  if (used) return <p className="m-0 mt-1 text-[14px] text-[#6B726D]">Want something different? Change your selection above.</p>;
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-3">
+      <button
+        type="button"
+        onClick={onTry}
+        disabled={disabled}
+        className="min-h-[46px] rounded-full border-2 border-[#1F7059] bg-transparent px-6 text-left text-[15px] font-bold text-[#1F7059] transition-all duration-200 hover:-translate-y-0.5 active:scale-95 disabled:cursor-wait disabled:opacity-60"
+      >
+        {busy ? "Writing…" : label}
+      </button>
+      {error && <span className="text-[14px] text-red-700" role="alert">{error}</span>}
     </div>
   );
 }

@@ -5,7 +5,8 @@
 // no React, no model name. Whatever calls the AI (Gemini in the app's own code) sends the prompt text
 // and passes the answer text back to the matching parse function.
 //
-// Same wording as the tested generator page, v6.0, with one change: a direction is a title only.
+// Same wording as the tested generator page, v6.0. A direction is a title only, and since 17.12 it is a NEED:
+// who is stuck and in what situation (not a sub-topic). directionsPrompt takes the titles already shown, for the one last try.
 // Everything the model writes is general knowledge: nothing is checked in the market.
 // ============================================================
 import { MODELS } from "./generatorData";
@@ -23,12 +24,16 @@ function context({ domain, model, value }) {
 }
 
 // Step 4: three directions.  Answer shape: {"directions":[{"title":""}]}
-export function directionsPrompt(sel) {
+// A direction is a need: who is stuck and in what situation. "shown" = directions already shown (the one last try must not repeat them).
+export function directionsPrompt(sel, shown = []) {
   return (
     `A founder is exploring this space. ${context(sel)}\n` +
-    `Task: propose exactly 3 different directions inside it. A direction is a specific part of this space where opportunities may be found, ` +
-    `for example "improving the customer experience in medical centers" or "shortening queues in private clinics": a short title of 3 to 8 words. ` +
-    `Do not describe products or solutions. ${NOCLAIM}\n` +
+    `Task: propose exactly 3 different directions inside it. A direction is a group of people who are stuck in a specific situation in this space: ` +
+    `a short title of 4 to 9 words that says who they are and what is hard for them. ` +
+    `Examples from other spaces, only to show the form: "Parents juggling school pickups and work shifts", "Small restaurants losing money on unsold food". ` +
+    `Rules: each direction is a real problem that costs these people money, time or risk. The three must differ in who the people are or in their situation, not only in wording. ` +
+    `Do not describe products or solutions, and do not start with the domain name. ${NOCLAIM}\n` +
+    (shown.length ? `Already shown, do not repeat: ${shown.join("; ")}\n` : "") +
     `OUTPUT: one JSON object only, no markdown, English: {"directions":[{"title":""}]}.`
   );
 }
