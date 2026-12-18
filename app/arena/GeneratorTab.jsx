@@ -25,6 +25,8 @@
 //     onGenerate(step, selection, shown) -> Promise   (shown = titles already on screen, for the one "last try" of each step)
 //     onSave(opportunity, selection) -> Promise   (optional) adds one written opportunity to the list in the person's name;
 //                                                 it throws an Error with a short message when it cannot
+//     guest = true                                (optional) a person who is not registered: no "last try" buttons. An error with error.guest = true
+//                                                 shows Register and Log in buttons instead of "Try again".
 //     presetDomain = "Pets"                        (optional) a domain that is already chosen when the tab opens
 //     quota = { used, limit }                      (optional) how many of his places are used, for the "2 of 5 used" line
 //        step "directions"     -> resolves to a list of 3 direction titles (strings); each is a need: who is stuck and in what situation
@@ -309,7 +311,7 @@ function OpportunityRow({ item, index, isOpen, onToggle, save, onSave, quota }) 
   );
 }
 
-export default function GeneratorTab({ onGenerate, onSave, quota, presetDomain }) {
+export default function GeneratorTab({ onGenerate, onSave, quota, presetDomain, guest }) {
   // presetDomain (optional): a field name from the list, already chosen when the tab opens (the bridge "Generate in <field>").
   const [sel, setSel] = useState(() => (presetDomain && DOMAINS.some((d) => d.name === presetDomain) ? { ...EMPTY, domain: presetDomain } : EMPTY));
   const [started, setStarted] = useState(false);     // GO was pressed
@@ -321,6 +323,7 @@ export default function GeneratorTab({ onGenerate, onSave, quota, presetDomain }
   const [opps, setOpps] = useState([]);
   const [openIdx, setOpenIdx] = useState(null);
   const [error, setError] = useState("");
+  const [errorGuest, setErrorGuest] = useState(false);
   const [moreBusy, setMoreBusy] = useState("");        // "" | "dirs" | "opps"  (a last try is running)
   const [dirsLast, setDirsLast] = useState(false);     // the one last try of the directions was used
   const [oppsLast, setOppsLast] = useState(false);     // the one last try of the opportunities was used
@@ -344,6 +347,7 @@ export default function GeneratorTab({ onGenerate, onSave, quota, presetDomain }
   async function call(step, selection) {
     const id = ++req.current;
     setError("");
+    setErrorGuest(false);
     setPhase(step === "directions" ? "loadingDirections" : "loadingOpportunities");
     try {
       if (typeof onGenerate !== "function") throw new Error("The generator is not connected yet.");
@@ -356,6 +360,7 @@ export default function GeneratorTab({ onGenerate, onSave, quota, presetDomain }
     } catch (e) {
       if (id !== req.current) return;
       setError(e && e.message ? e.message : "Something went wrong. Try again.");
+      setErrorGuest(!!(e && e.guest));
       setPhase("idle");
     }
   }
@@ -542,7 +547,7 @@ export default function GeneratorTab({ onGenerate, onSave, quota, presetDomain }
           {loading ? (
             <Thinking label="Finding directions" />
           ) : error ? (
-            <ErrorBox message={error} onRetry={retry} />
+            <ErrorBox message={error} onRetry={retry} guest={errorGuest} />
           ) : (
             <div className="flex flex-col gap-3">
               {dirs.map((d, i) => (
@@ -558,7 +563,7 @@ export default function GeneratorTab({ onGenerate, onSave, quota, presetDomain }
                   <ChevronRight size={20} aria-hidden="true" className="ml-auto flex-none text-[#1F7059] transition-transform duration-300 group-hover:translate-x-1" />
                 </button>
               ))}
-              <LastTry used={dirsLast} busy={moreBusy === "dirs"} disabled={!!moreBusy} error={moreError} onTry={() => lastTry("dirs")} label="None of these fit? Let's try one last time." />
+              {!guest && <LastTry used={dirsLast} busy={moreBusy === "dirs"} disabled={!!moreBusy} error={moreError} onTry={() => lastTry("dirs")} label="None of these fit? Let's try one last time." />}
             </div>
           )}
         </Step>
@@ -568,13 +573,13 @@ export default function GeneratorTab({ onGenerate, onSave, quota, presetDomain }
         loading ? (
           <Step title="Opportunities"><Thinking label="Writing opportunities" /></Step>
         ) : error ? (
-          <Step title="Opportunities"><ErrorBox message={error} onRetry={retry} /></Step>
+          <Step title="Opportunities"><ErrorBox message={error} onRetry={retry} guest={errorGuest} /></Step>
         ) : (
           <div className="flex flex-col gap-3">
             {opps.map((o, i) => (
               <OpportunityRow key={`${o.title}-${i}`} item={o} index={i} isOpen={openIdx === i} onToggle={() => setOpenIdx(openIdx === i ? null : i)} save={saves[o.title]} onSave={onSave ? () => saveOne(o) : null} quota={quota} />
             ))}
-            <LastTry used={oppsLast} busy={moreBusy === "opps"} disabled={!!moreBusy} error={moreError} onTry={() => lastTry("opps")} label="Didn't find a good fit? Let's try one last time." />
+            {!guest && <LastTry used={oppsLast} busy={moreBusy === "opps"} disabled={!!moreBusy} error={moreError} onTry={() => lastTry("opps")} label="Didn't find a good fit? Let's try one last time." />}
           </div>
         )
       )}
@@ -600,13 +605,20 @@ function LastTry({ used, busy, disabled, error, onTry, label }) {
   );
 }
 
-function ErrorBox({ message, onRetry }) {
+function ErrorBox({ message, onRetry, guest }) {
   return (
     <div className="flex flex-wrap items-center gap-3" role="alert">
       <p className="m-0 text-[16px] text-red-700">{message}</p>
-      <button type="button" onClick={onRetry} className="min-h-[44px] rounded-xl border-2 border-[#1F7059] px-5 text-[15px] font-semibold text-[#1F7059] transition-all duration-200 hover:-translate-y-0.5 active:scale-95">
-        Try again
-      </button>
+      {guest ? (
+        <>
+          <a href="/register?next=%2Farena" className="flex min-h-[44px] items-center rounded-xl border-2 border-[#1F7059] bg-[#1F7059] px-5 text-[15px] font-semibold text-white no-underline transition-all duration-200 hover:-translate-y-0.5 active:scale-95">Register</a>
+          <a href="/login?next=%2Farena" className="flex min-h-[44px] items-center rounded-xl border-2 border-[#1F7059] bg-transparent px-5 text-[15px] font-semibold text-[#1F7059] no-underline transition-all duration-200 hover:-translate-y-0.5 active:scale-95">Log in</a>
+        </>
+      ) : (
+        <button type="button" onClick={onRetry} className="min-h-[44px] rounded-xl border-2 border-[#1F7059] px-5 text-[15px] font-semibold text-[#1F7059] transition-all duration-200 hover:-translate-y-0.5 active:scale-95">
+          Try again
+        </button>
+      )}
     </div>
   );
 }

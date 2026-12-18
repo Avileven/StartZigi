@@ -47,12 +47,37 @@ import {
 // Do not use "forge": it is the ZigForge lifetime cap (10 texts) and a run would use it up.
 const GEN_CREDIT = "sys";
 
+// People who are not registered may try the generator a few times (the numbers live in the table gen_settings, see arena-guest-limit.sql).
+// A run is pressing GO: only that step asks the database for a ticket. If the database cannot be asked, the guest is stopped (fail closed).
+const GUEST_MESSAGES = {
+  GUEST_LIMIT: "You've used your free tries. Register to keep generating.",
+  DAY_LIMIT: "The free tries for today are used up. Register or log in to keep generating, or come back tomorrow.",
+  OTHER: "Register or log in to use the generator.",
+};
+function guestStop(code) {
+  const e = new Error(GUEST_MESSAGES[code] || GUEST_MESSAGES.OTHER);
+  e.guest = true; // the Generator shows Register and Log in buttons instead of Try again
+  return e;
+}
+let lastGuestTicket = { key: "", at: 0 }; // the same choice asked again within 10 minutes (after an AI error) does not cost another run
+async function takeGuestTicket(selection) {
+  const key = [selection.domain, selection.model, selection.value].join("|");
+  if (lastGuestTicket.key === key && Date.now() - lastGuestTicket.at < 600000) return;
+  const gid = getGuestId();
+  if (!gid) throw guestStop("OTHER");
+  const { data: res, error } = await supabase.rpc("gen_guest_ticket", { p_guest: gid });
+  if (error) { console.error("Guest ticket failed:", error); throw guestStop("OTHER"); }
+  if (res !== "OK") throw guestStop(res);
+  lastGuestTicket = { key, at: Date.now() };
+}
+
 // Connects the Generator to Gemini through the same InvokeLLM that ZigForge uses.
 // step "directions" -> list of 3 titles.  step "opportunities" -> list of 5 { title, need, opportunity }.
-// Only registered people can generate. Any problem becomes a short message that the Generator shows with "Try again".
+// A guest gets a ticket for each new run. Any problem becomes a short message that the Generator shows with "Try again".
 async function arenaGenerate(step, selection, shown = []) {
   const { data } = await supabase.auth.getUser();
-  if (!data || !data.user) throw new Error("Register or log in to use the generator.");
+  const guest = !data || !data.user;
+  if (guest && step === "directions") await takeGuestTicket(selection);
   const prompt = step === "directions" ? directionsPrompt(selection, shown) : opportunitiesPrompt(selection, shown);
   let out;
   try {
@@ -1603,7 +1628,7 @@ export default function ArenaPage() {
             </div>
           )}
 
-          {gen && <GeneratorTab presetDomain={presetDomain} onGenerate={arenaGenerate} onSave={saveGenerated} quota={userId ? { used: myOpps.length, limit: MAX_OWN } : null} />}
+          {gen && <GeneratorTab guest={!loading && !userId} presetDomain={presetDomain} onGenerate={arenaGenerate} onSave={saveGenerated} quota={userId ? { used: myOpps.length, limit: MAX_OWN } : null} />}
           {prof && (
             <ProfileTab
               ready={!loading}
