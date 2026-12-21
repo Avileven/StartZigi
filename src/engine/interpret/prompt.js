@@ -1,0 +1,90 @@
+// @ts-check
+// StartZig Language - Interpreter prompt and response schema v0.1
+// Created: 2026-12-21
+// Target path in the project: src/engine/interpret/prompt.js
+//
+// Built from the dictionary every time, so new words reach the AI with no code change.
+// The response schema lists the dictionary ids as the ONLY allowed values (enums),
+// so the AI cannot answer outside the language.
+
+import { STRUCTURES, JOBS, OBJECTS, TRAITS, MODIFIERS, SURFACES, EXPRESSIONS, idsOf } from '../dictionary/dictionary.js';
+
+/** @param {import('../model/types').DictEntry[]} list @param {number} n */
+const lines = (list, n) => list.map((e) => `- ${e.id}: ${e.name}. Words: ${e.aliases.slice(0, n).join(', ')}`).join('\n');
+
+/** @param {string} idea */
+export function buildInterpreterPrompt(idea) {
+  return `You translate an app idea into the StartZig language. You do not design or build anything.
+You only choose words from the lists below. Each list is closed: use only the ids shown.
+
+STRUCTURE (who is inside the app), choose one:
+${lines(STRUCTURES, 6)}
+
+JOBS (what the product does), choose all that apply:
+${lines(JOBS, 8)}
+
+OBJECTS (what is worked on), choose all that apply:
+${lines(OBJECTS, 6)}
+
+TRAITS (facts stated about the idea), choose all that are stated:
+${lines(TRAITS, 6)}
+
+MODIFIERS:
+${lines(MODIFIERS, 4)}
+
+SURFACES:
+${lines(SURFACES, 4)}
+
+FIXED EXPRESSIONS (a known product comparison fills several words):
+${EXPRESSIONS.filter((x) => x.sets && Object.keys(x.sets).length).map((x) => `- "${x.match[0]}" sets ${JSON.stringify(x.sets)}`).join('\n')}
+
+RULES
+1. Choose a word only if the idea states it in words, or through a fixed expression. Never guess.
+2. If the idea does not say who pays, do not add trait.paid or trait.free. Add "trait.paid" to "missing".
+3. If the structure is unclear, use "unknown" and add "structure" to "missing".
+4. In "evidence", quote the exact words from the idea for structure, jobs, objects and traits.
+5. "roles": short English nouns for the provider and the consumer (e.g. Host, Guest).
+6. "names": app = a short brand-like name; item = the main thing (e.g. Dinner); items = plural; action = the button verb (e.g. Book a seat).
+7. "samples": exactly 3 realistic example items in English. seats and taken are whole numbers. The third item is full (taken = seats).
+8. Answer only with JSON that matches the schema.
+
+IDEA
+"""${idea}"""`;
+}
+
+/** @param {string[]} values */
+const strEnum = (values) => ({ type: 'STRING', enum: values });
+
+/** JSON schema for Gemini's responseSchema (OpenAPI subset). */
+export function responseSchema() {
+  const str = { type: 'STRING' };
+  return {
+    type: 'OBJECT',
+    properties: {
+      structure: strEnum([...idsOf('structure'), 'unknown']),
+      jobs: { type: 'ARRAY', items: strEnum(idsOf('job')) },
+      objects: { type: 'ARRAY', items: strEnum(idsOf('object')) },
+      traits: { type: 'ARRAY', items: strEnum(idsOf('trait')) },
+      modifiers: { type: 'ARRAY', items: strEnum(idsOf('modifier')) },
+      surface: strEnum([...idsOf('surface'), 'unknown']),
+      roles: { type: 'OBJECT', properties: { provider: str, consumer: str } },
+      names: { type: 'OBJECT', properties: { app: str, item: str, items: str, action: str } },
+      missing: { type: 'ARRAY', items: str },
+      evidence: { type: 'OBJECT', properties: { structure: str, jobs: str, objects: str, traits: str, surface: str } },
+      samples: {
+        type: 'ARRAY',
+        items: {
+          type: 'OBJECT',
+          properties: {
+            title: str, provider: str, when: str, place: str, price: str,
+            seats: { type: 'INTEGER' }, taken: { type: 'INTEGER' }, level: str,
+            checklist: { type: 'ARRAY', items: str },
+          },
+        },
+      },
+    },
+    required: ['structure', 'jobs', 'objects', 'traits', 'missing', 'names', 'roles', 'samples'],
+  };
+}
+
+export const SUPPORTED_COUNTS = { structures: STRUCTURES.length, jobs: JOBS.length, objects: OBJECTS.length, traits: TRAITS.length };

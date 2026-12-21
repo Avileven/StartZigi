@@ -61,6 +61,11 @@ export default function LayoutWrapper({ children }) {
     return <>{children}</>;
   }
 
+  // [NEW 2026-12-21] The language lab (/lab) is a full screen of its own, like the arena.
+  if (pathname === "/lab" || pathname?.startsWith("/lab/")) {
+    return <>{children}</>;
+  }
+
   // דפי שיווק - מקבלים Navbar + פוטר
   if (marketingPages.includes(pathname)) {
     return (
