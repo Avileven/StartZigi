@@ -87,4 +87,29 @@ export function responseSchema() {
   };
 }
 
+/**
+ * The same prompt for a plain text call (no response schema, as with InvokeLLM):
+ * the exact JSON shape is written into the prompt.
+ * @param {string} idea
+ */
+export function buildInterpreterPromptText(idea) {
+  return buildInterpreterPrompt(idea) + `
+
+ANSWER FORMAT
+Answer with one JSON object only. No text before or after it, no code fences. Use exactly these keys:
+{
+  "structure": "<one structure id or unknown>",
+  "jobs": ["<job ids>"],
+  "objects": ["<object ids>"],
+  "traits": ["<trait ids>"],
+  "modifiers": ["<modifier ids>"],
+  "surface": "<surface id or unknown>",
+  "roles": { "provider": "<noun>", "consumer": "<noun>" },
+  "names": { "app": "<name>", "item": "<noun>", "items": "<plural>", "action": "<button verb>" },
+  "missing": ["<ids not stated>"],
+  "evidence": { "structure": "<quote>", "jobs": "<quote>", "objects": "<quote>", "traits": "<quote>" },
+  "samples": [ { "title": "", "provider": "", "when": "", "place": "", "price": "", "seats": 8, "taken": 3, "level": "", "checklist": [] } ]
+}`;
+}
+
 export const SUPPORTED_COUNTS = { structures: STRUCTURES.length, jobs: JOBS.length, objects: OBJECTS.length, traits: TRAITS.length };
