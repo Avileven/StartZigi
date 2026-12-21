@@ -1,4 +1,5 @@
 // src\api\integrations.js 170326 UPDATE CREDIT
+// 2026-12-21: Gemini calls go through app/api/gemini/route.js (the key is no longer in the browser).
 import { supabase } from '@/lib/supabase'
 
 
@@ -150,40 +151,43 @@ export async function InvokeLLM({ prompt, creditType = 'sys', enableSearch = fal
     // ============================================
 
 
-    const apiKey = process.env.GEMINI_API_KEY || process.env.NEXT_PUBLIC_GEMINI_API_KEY;
-
-    // [MODEL SELECTION] Studio → Pro (quality), Mentor → Flash (speed/cost)
-    const model = (creditType === 'studio_basic' || creditType === 'studio_boost')
-      ? 'gemini-3.1-pro-preview'
-      : 'gemini-3.5-flash';
-
-    console.log(`📡 Calling Gemini (${model})${enableSearch ? ' with search grounding' : ''}...`);
-    const requestBody = {
-      contents: [{
-        parts: [{ text: prompt }]
-      }],
-    };
-    if (enableSearch) {
-      requestBody.tools = [{ google_search: {} }];
+    // [SERVER KEY 2026-12-21] The Gemini key is no longer in the browser. In the browser the call goes to the
+    // site's own server (app/api/gemini/route.js), which holds GEMINI_API_KEY, picks the model from creditType,
+    // and checks the length and the monthly limits. Code that runs on the server calls Google directly.
+    let data;
+    if (typeof window !== 'undefined') {
+      console.log(`📡 Calling Gemini through the server${enableSearch ? ' with search grounding' : ''}...`);
+      let token = '';
+      try {
+        const { data: s } = await supabase.auth.getSession();
+        token = (s && s.session && s.session.access_token) || '';
+      } catch (e) { /* guest */ }
+      const response = await fetch('/api/gemini', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify({ prompt, creditType, enableSearch }),
+      });
+      console.log('✅ Server responded, status:', response.status);
+      const out = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(out.error === 'AI_LIMIT' ? 'AI_LIMIT' : (out.error || `Gemini API error: ${response.statusText}`));
+      data = out.data || {};
+    } else {
+      const model = (creditType === 'studio_basic' || creditType === 'studio_boost')
+        ? 'gemini-3.1-pro-preview'
+        : 'gemini-3.5-flash';
+      const requestBody = { contents: [{ parts: [{ text: prompt }] }] };
+      if (enableSearch) requestBody.tools = [{ google_search: {} }];
+      const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
+        body: JSON.stringify(requestBody),
+      });
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(`Gemini API error: ${errorData.error?.message || response.statusText}`);
+      }
+      data = await response.json();
     }
-
-    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(requestBody),
-    });
-
-    console.log('✅ Gemini responded, status:', response.status);
-
-    if (!response.ok) {
-      const errorData = await response.json();
-      throw new Error(`Gemini API error: ${errorData.error?.message || response.statusText}`);
-    }
-
-
-    const data = await response.json();
     const aiText = data.candidates?.[0]?.content?.parts?.[0]?.text || "No response from AI";
 
     // [SEARCH GROUNDING] When enableSearch was used, Gemini returns the
