@@ -11,7 +11,7 @@
 /** @typedef {import('../model/types').DictEntry} DictEntry */
 /** @typedef {import('../model/types').Expression} Expression */
 
-export const DICTIONARY_VERSION = '0.1.0';
+export const DICTIONARY_VERSION = '0.2.0';
 
 /* ------------------------------------------------------------------ */
 /* Structures: who is inside the app. Decides roles and screens.       */
@@ -130,6 +130,22 @@ export const CONCEPTS = [
   { id: 'core.notification', kind: 'concept', category: 'entity', name: 'Notification', aliases: ['notification', 'alert', 'email notice'] },
   { id: 'social.save', kind: 'concept', category: 'entity', name: 'Saved item', aliases: ['favorite', 'wishlist', 'saved'] },
   { id: 'process.review', kind: 'concept', category: 'entity', name: 'Approval review', aliases: ['approval', 'approve', 'moderation'] },
+  // v0.2 (21.12): concepts used by the feature library, all from the project document (sections 4.1-4.7)
+  { id: 'commerce.listing', kind: 'concept', category: 'entity', name: 'Listing', aliases: ['listing', 'item', 'offer', 'rental', 'product page'] },
+  { id: 'core.category', kind: 'concept', category: 'entity', name: 'Category', aliases: ['category', 'type', 'kind'] },
+  { id: 'core.file', kind: 'concept', category: 'entity', name: 'File', aliases: ['photo', 'picture', 'image', 'upload'] },
+  { id: 'core.comment', kind: 'concept', category: 'entity', name: 'Comment', aliases: ['question', 'comment', 'q&a'] },
+  { id: 'social.follow', kind: 'concept', category: 'relationship', name: 'Follow', aliases: ['follow', 'subscribe to host'] },
+  { id: 'communication.conversation', kind: 'concept', category: 'entity', name: 'Conversation', aliases: ['chat', 'inbox', 'thread'] },
+  { id: 'scheduling.availability', kind: 'concept', category: 'entity', name: 'Availability', aliases: ['availability', 'open dates', 'calendar'] },
+  { id: 'scheduling.time_slot', kind: 'concept', category: 'entity', name: 'Time slot', aliases: ['date', 'slot', 'time'] },
+  { id: 'scheduling.capacity', kind: 'concept', category: 'attribute', name: 'Capacity', aliases: ['spots', 'seats', 'places', 'limited'] },
+  { id: 'commerce.invoice', kind: 'concept', category: 'entity', name: 'Invoice', aliases: ['receipt', 'invoice'] },
+  { id: 'commerce.cart', kind: 'concept', category: 'entity', name: 'Cart', aliases: ['cart', 'basket'] },
+  { id: 'commerce.order', kind: 'concept', category: 'entity', name: 'Order', aliases: ['order', 'purchase'] },
+  { id: 'commerce.subscription', kind: 'concept', category: 'entity', name: 'Subscription', aliases: ['subscription', 'monthly plan'] },
+  { id: 'process.approval', kind: 'concept', category: 'entity', name: 'Approval', aliases: ['listing approval', 'moderation queue'] },
+  { id: 'analytics.metric', kind: 'concept', category: 'entity', name: 'Metric', aliases: ['stats', 'earnings', 'dashboard'] },
 ];
 
 /* ------------------------------------------------------------------ */

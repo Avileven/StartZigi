@@ -1,15 +1,15 @@
 // @ts-check
-// StartZig Language - Interpreter call v0.2
+// StartZig Language - Interpreter call v0.3
 // Created: 2026-12-21
 // Target path in the project: src/engine/interpret/interpret.js
 //
-// The ONLY place the language uses AI: one call per idea, through the app's existing InvokeLLM
-// (same Gemini connection as the rest of StartZig, creditType 'sys' = 0 credits).
-// The answer is cleaned by validateInterpretation: unknown words are dropped, never guessed.
+// The ONLY place the language uses AI: one call per idea. The caller passes the AI function
+// (on the site: InvokeLLM from src/api/integrations.js, which goes through the server).
+// The answer is cleaned: unknown words are dropped, never guessed.
 
-import { InvokeLLM } from '@/api/integrations';
 import { buildInterpreterPromptText } from './prompt.js';
 import { validateInterpretation } from '../validate/validate.js';
+import { normalizeContent } from '../library/content.js';
 
 /** Pull the first JSON object out of the AI text (it may come wrapped in ``` fences). @param {string} text */
 export function parseJsonAnswer(text) {
@@ -20,10 +20,18 @@ export function parseJsonAnswer(text) {
   try { return JSON.parse(t.slice(a, b + 1)); } catch { return null; }
 }
 
-/** @param {string} idea */
-export async function interpretIdea(idea) {
-  const res = await InvokeLLM({ prompt: buildInterpreterPromptText(idea), creditType: 'sys' });
+/** Turns an AI answer object into { words, content, issues }. */
+export function readAnswer(raw) {
+  const { output, issues } = validateInterpretation(raw);
+  const words = { structure: output.structure, jobs: output.jobs, objects: output.objects, traits: output.traits,
+    modifiers: output.modifiers, missing: output.missing, evidence: output.evidence };
+  return { words, content: normalizeContent(raw), issues };
+}
+
+/** @param {(a: {prompt: string, creditType: string}) => Promise<{response: string}>} invoke @param {string} idea */
+export async function interpretIdea(invoke, idea) {
+  const res = await invoke({ prompt: buildInterpreterPromptText(idea), creditType: 'sys' });
   const raw = parseJsonAnswer(res && res.response);
   if (!raw) throw new Error('The AI answer could not be read. Try again.');
-  return validateInterpretation(raw);
+  return readAnswer(raw);
 }

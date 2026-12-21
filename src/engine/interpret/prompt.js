@@ -43,9 +43,12 @@ RULES
 2. If the idea does not say who pays, do not add trait.paid or trait.free. Add "trait.paid" to "missing".
 3. If the structure is unclear, use "unknown" and add "structure" to "missing".
 4. In "evidence", quote the exact words from the idea for structure, jobs, objects and traits.
-5. "roles": short English nouns for the provider and the consumer (e.g. Host, Guest).
-6. "names": app = a short brand-like name; item = the main thing (e.g. Dinner); items = plural; action = the button verb (e.g. Book a seat).
-7. "samples": exactly 3 realistic example items in English. seats and taken are whole numbers. The third item is full (taken = seats).
+5. "roles": short English nouns for the provider and the customer (e.g. Host, Guest).
+6. "names": app = a short brand-like name; item = the main thing offered (e.g. Dinner); items = plural; action = the booking button verb (e.g. Book a seat).
+7. "categories": 3 to 5 short category names for the items.
+   "samples": exactly 6 realistic example items in English, spread over the categories. Each: title, description (one sentence),
+   price (number), unit (e.g. "per person", "per day"), place (city), category (one of "categories"), provider (a first name; use 3 different providers),
+   spots (whole number), dates (2 short dates like "Thu 19:30"), bring (0 to 3 short things a customer brings).
 8. Answer only with JSON that matches the schema.
 
 IDEA
@@ -69,6 +72,7 @@ export function responseSchema() {
       surface: strEnum([...idsOf('surface'), 'unknown']),
       roles: { type: 'OBJECT', properties: { provider: str, consumer: str } },
       names: { type: 'OBJECT', properties: { app: str, item: str, items: str, action: str } },
+      categories: { type: 'ARRAY', items: str },
       missing: { type: 'ARRAY', items: str },
       evidence: { type: 'OBJECT', properties: { structure: str, jobs: str, objects: str, traits: str, surface: str } },
       samples: {
@@ -76,14 +80,13 @@ export function responseSchema() {
         items: {
           type: 'OBJECT',
           properties: {
-            title: str, provider: str, when: str, place: str, price: str,
-            seats: { type: 'INTEGER' }, taken: { type: 'INTEGER' }, level: str,
-            checklist: { type: 'ARRAY', items: str },
+            title: str, description: str, price: { type: 'NUMBER' }, unit: str, place: str, category: str, provider: str,
+            spots: { type: 'INTEGER' }, dates: { type: 'ARRAY', items: str }, bring: { type: 'ARRAY', items: str },
           },
         },
       },
     },
-    required: ['structure', 'jobs', 'objects', 'traits', 'missing', 'names', 'roles', 'samples'],
+    required: ['structure', 'jobs', 'objects', 'traits', 'missing', 'names', 'roles', 'categories', 'samples'],
   };
 }
 
@@ -108,7 +111,8 @@ Answer with one JSON object only. No text before or after it, no code fences. Us
   "names": { "app": "<name>", "item": "<noun>", "items": "<plural>", "action": "<button verb>" },
   "missing": ["<ids not stated>"],
   "evidence": { "structure": "<quote>", "jobs": "<quote>", "objects": "<quote>", "traits": "<quote>" },
-  "samples": [ { "title": "", "provider": "", "when": "", "place": "", "price": "", "seats": 8, "taken": 3, "level": "", "checklist": [] } ]
+  "categories": ["<category>"],
+  "samples": [ { "title": "", "description": "", "price": 0, "unit": "", "place": "", "category": "", "provider": "", "spots": 8, "dates": ["Thu 19:30"], "bring": [] } ]
 }`;
 }
 
