@@ -117,3 +117,83 @@ Answer with one JSON object only. No text before or after it, no code fences. Us
 }
 
 export const SUPPORTED_COUNTS = { structures: STRUCTURES.length, jobs: JOBS.length, objects: OBJECTS.length, traits: TRAITS.length };
+
+/* ------------------------------------------------------------------ */
+/* v0.3 (22.12): the Blueprint prompt. The AI picks the nearest base    */
+/* and adapts it, using ONLY library ids. compose/blueprint.js checks   */
+/* the answer. The old prompt above stays for the v0.2 Studio and the   */
+/* old route app/api/interpret.                                         */
+/* ------------------------------------------------------------------ */
+import { BASES } from '../library/bases.js';
+import { SECTIONS } from '../library/sections.js';
+import { FIELD_TYPES } from '../library/fields.js';
+import { DESIGNS } from '../library/designs.js';
+import { levelOf, blurbOf, partsOf } from '../library/library.js';
+
+const sectionLine = (s) => {
+  const need = [s.needs.entity ? 'needs "entity"' : '', s.needs.field ? `the entity needs a ${s.needs.field} field` : ''].filter(Boolean).join(', ');
+  const opts = Object.entries(s.options || {}).map(([k, v]) => `${k}: ${v.join('|')}`).join('; ');
+  return `- ${s.id}: ${s.name}.${need ? ` ${need}.` : ''}${opts ? ` Options ${opts}.` : ''}`;
+};
+
+/** @param {string} idea */
+export function buildBlueprintPromptText(idea) {
+  const bases = BASES.map((b) => {
+    const parts = partsOf(b.id).filter((p) => !p.id.startsWith('mod.'));
+    const core = parts.filter((p) => levelOf(p.id, b.id) === 'core').map((p) => p.id).join(', ');
+    const adv = parts.filter((p) => levelOf(p.id, b.id) === 'advanced').map((p) => `${p.id} (${blurbOf(p.id, b.id)})`).join('; ');
+    return `- ${b.id}: ${b.name}. ${b.blurb}. Default roles: ${b.roles.join(', ')}.\n  Always in: ${core}.\n  Can be added: ${adv}.`;
+  }).join('\n');
+  return `You turn an app idea into a Blueprint for a working demo in the StartZig language.
+You do not write code. You choose ONLY from the lists below and fill in names and sample content.
+
+BASES (choose the nearest one; the person never sees it)
+${bases}
+A business with its own clients, a shop, a service, a course seller or a directory is base.marketplace with one provider.
+If the main thing the product does is AI turning an input into a result, use base.ai, with form:
+  one = give an input, get one result; chat = talk with an assistant; agent = it does tasks, showing each step.
+If another base fits but the idea has one AI step, keep that base and add the feature f.generate.
+
+SECTIONS (a page is a list of sections; use only these types)
+${SECTIONS.filter((s) => s.built).map(sectionLine).join('\n')}
+
+FIELD TYPES (use only these)
+${FIELD_TYPES.map((f) => f.id).join(', ')}
+
+DESIGNS (choose one that fits the mood)
+${DESIGNS.map((d) => `${d.id} (${d.mood})`).join('; ')}
+
+RULES
+1. Use only ids from the lists. If the idea needs something the lists do not have, write it in plain words in "gaps". Never invent an id.
+2. entities: the things the app keeps (2 to 4 usually). Each with 3 to 8 fields. A "choice" field needs "options".
+3. pages: either the word "base" (the starting pages of the base) or a list of pages, each { "name", "roles": [], "sections": [...] }.
+   "roles": [] means everyone. Every section that needs an entity names it by the entity name.
+4. Every app has a page "Dashboard": the user's own place with his records, numbers and next actions. It is not for the owner of the venture.
+5. features: ids that the idea needs from "Can be added" of the chosen base. The "Always in" ones are added by the system.
+6. content: for every entity, 4 to 8 realistic sample records in English, keyed by the entity name; keys are the field names.
+7. names: "app" a short brand-like name, "roles" 1 or 2 short English nouns (a marketplace has 2: the customer first, then the provider).
+8. If f.generate is used, fill "ai": "task" = one sentence telling the AI what to do with the person's input,
+   "input" = kinds from text|file|image|link|media, "output" = one of text|list|image|score|report|media,
+   "examples" = exactly 3 realistic examples, each { "input", "result" } where "result" is the full result the product would return.
+9. "words": the dictionary words of the idea: "structure" one of ${idsOf('structure').join(', ')};
+   "jobs" from ${idsOf('job').join(', ')}; "traits" from ${idsOf('trait').join(', ')}. Only what the idea states.
+10. Answer with one JSON object only. No text before or after it, no code fences.
+
+ANSWER FORMAT
+{
+  "base": "<base id>",
+  "form": "<one|chat|agent, only for base.ai>",
+  "design": "<design id>",
+  "names": { "app": "<name>", "roles": ["<role>"] },
+  "words": { "structure": "<id>", "jobs": ["<id>"], "traits": ["<id>"] },
+  "entities": [ { "name": "<Name>", "plural": "<Names>", "fields": [ { "name": "<Field>", "type": "<type>", "options": ["<only for choice>"] } ] } ],
+  "pages": "base",
+  "features": ["<feature id>"],
+  "content": { "<Entity name>": [ { "<Field>": "<value>" } ] },
+  "ai": { "task": "", "input": ["text"], "output": "text", "examples": [ { "input": "", "result": "" } ] },
+  "gaps": ["<what the lists do not have, in words>"]
+}
+
+IDEA
+"""${idea}"""`;
+}

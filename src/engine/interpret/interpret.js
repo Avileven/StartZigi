@@ -35,3 +35,36 @@ export async function interpretIdea(invoke, idea) {
   if (!raw) throw new Error('The AI answer could not be read. Try again.');
   return readAnswer(raw);
 }
+
+/* ------------------------------------------------------------------ */
+/* v0.3 (22.12): idea -> Blueprint -> checked Blueprint + log          */
+/* ------------------------------------------------------------------ */
+import { buildBlueprintPromptText } from './prompt.js';
+import { validateBlueprint } from '../compose/blueprint.js';
+import { isKnownId } from '../dictionary/dictionary.js';
+
+/** Keeps only dictionary words that exist. @param {any} w */
+export function cleanWords(w) {
+  const o = w && typeof w === 'object' ? w : {};
+  const list = (v, kind) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string' && isKnownId(x, kind)) : []);
+  return {
+    structure: typeof o.structure === 'string' && isKnownId(o.structure, 'structure') ? o.structure : '',
+    jobs: list(o.jobs, 'job'),
+    traits: list(o.traits, 'trait'),
+  };
+}
+
+/** Reads an AI answer into { blueprint, log, words }. @param {unknown} raw */
+export function readBlueprint(raw) {
+  const words = cleanWords(raw && /** @type {any} */ (raw).words);
+  const { blueprint, log } = validateBlueprint(raw, words);
+  return { blueprint, log, words };
+}
+
+/** @param {(a: {prompt: string, creditType: string}) => Promise<{response: string}>} invoke @param {string} idea */
+export async function composeIdea(invoke, idea) {
+  const res = await invoke({ prompt: buildBlueprintPromptText(idea), creditType: 'sys' });
+  const raw = parseJsonAnswer(res && res.response);
+  if (!raw) throw new Error('The AI answer could not be read. Try again.');
+  return readBlueprint(raw);
+}

@@ -1,6 +1,6 @@
 // @ts-check
 // StartZig Language - Example ideas v0.2
-// Created: 2026-12-21
+// Created: 2026-12-21. Changed 2026-12-22: one example for each of the other bases
 // Target path in the project: src/engine/interpret/examples.js
 //
 // Three example ideas. On the site they are only shortcuts: the AI still reads them.
@@ -71,5 +71,13 @@ export const EXAMPLE_IDEAS = [
 
 /** For the preview: examples with their ready answers. */
 export const PREVIEW_EXAMPLES = EXAMPLE_IDEAS.map((x) => ({ label: x.label, idea: x.idea, answer: readAnswer(x.raw) }));
-/** For the site: the same examples, read by the AI. */
-export const SITE_EXAMPLES = EXAMPLE_IDEAS.map((x) => ({ label: x.label, idea: x.idea }));
+/** v0.3 (22.12): one example for each of the other bases. Shortcuts only: the AI reads them like any idea. */
+export const MORE_IDEAS = [
+  { label: 'Habit tracker', idea: 'A simple app where I track my daily habits, see my streaks and get reminded in the evening.' },
+  { label: 'Team tasks', idea: 'A small agency plans its projects: tasks on a board, who does what, deadlines and comments.' },
+  { label: 'Book club', idea: 'A community for people who love fantasy series: they post reviews, like and comment, and follow each other.' },
+  { label: 'AI photo fixer', idea: 'Upload a photo and the AI removes unwanted objects or people from it.' },
+];
+
+/** For the site: the examples, read by the AI. */
+export const SITE_EXAMPLES = [...EXAMPLE_IDEAS.map((x) => ({ label: x.label, idea: x.idea })), ...MORE_IDEAS];

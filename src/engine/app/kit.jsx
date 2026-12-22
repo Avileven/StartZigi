@@ -1,6 +1,6 @@
 "use client";
 // StartZig Language - Demo building blocks v0.2
-// Created: 2026-12-21
+// Created: 2026-12-21. Changed 2026-12-22: a feature's label no longer blocks clicks on small buttons under it
 // Target path in the project: src/engine/app/kit.jsx
 //
 // Text, pictures and feature areas that every template uses.
@@ -124,18 +124,22 @@ export async function pickPicture() {
 /** The area of a feature. In Edit mode: outlined on hover, with its name and an X that removes the feature. */
 export function Zone({ f, children, inline = false, className = "" }) {
   const ctx = useDemo();
+  const ref = useRef(null);
+  const lit = ctx.flash === f && ctx.has(f);
+  useEffect(() => { if (lit && ref.current && ref.current.scrollIntoView) ref.current.scrollIntoView({ block: "center", behavior: "smooth" }); }, [lit]);
   if (!ctx.has(f)) return null;
-  if (ctx.mode !== "edit") return inline ? <span className={className}>{children}</span> : <div className={className}>{children}</div>;
+  const glow = lit ? " ring-4 ring-amber-400 ring-offset-2 rounded-lg" : "";
+  if (ctx.mode !== "edit") return inline ? <span ref={ref} className={className + glow}>{children}</span> : <div ref={ref} className={className + glow}>{children}</div>;
   const part = getPart(f);
   const Tag = inline ? "span" : "div";
   const core = ctx.levelOf(f) === "core";
   return (
-    <Tag className={(className.includes("absolute") ? "" : "relative ") + "group/zone rounded-lg outline-offset-2 hover:outline hover:outline-2 hover:outline-sky-400 " + (inline ? "inline-block " : "block ") + className}>
+    <Tag ref={ref} data-zone={f} className={(className.includes("absolute") ? "" : "relative ") + "group/zone rounded-lg outline-offset-2 hover:outline hover:outline-2 hover:outline-sky-400 " + (inline ? "inline-block " : "block ") + className + glow}>
       {children}
-      <span className="absolute -top-3 left-1 z-20 hidden group-hover/zone:flex items-center gap-1 rounded-md bg-sky-600 text-white text-[10px] font-semibold px-1.5 py-0.5 whitespace-nowrap">
+      <span className="absolute -top-3 left-1 z-20 hidden group-hover/zone:flex items-center gap-1 rounded-md bg-sky-600 text-white text-[10px] font-semibold px-1.5 py-0.5 whitespace-nowrap pointer-events-none">
         {part ? part.name : f}
         {!core && (
-          <button type="button" aria-label={`Remove ${part ? part.name : f}`} className="ml-1 rounded bg-white/20 hover:bg-white/40 px-0.5"
+          <button type="button" aria-label={`Remove ${part ? part.name : f}`} className="ml-1 rounded bg-white/20 hover:bg-white/40 px-0.5 pointer-events-auto"
             onClick={(e) => { e.stopPropagation(); ctx.removePart(f); }}><X size={11} /></button>
         )}
       </span>

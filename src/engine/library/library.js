@@ -1,6 +1,6 @@
 // @ts-check
-// StartZig Language - Feature library v0.2
-// Created: 2026-12-21
+// StartZig Language - Feature library v0.3
+// Created: 2026-12-21. v0.3 changed 2026-12-22: levels for the five bases, new features from the 774-idea test
 // Target path in the project: src/engine/library/library.js
 //
 // ONE library of features and modules for all templates (many-to-many).
@@ -12,6 +12,10 @@
 // A feature that is advanced in a template is put in from the start when the idea states it (promoteWhen).
 // Source: "doc" = in the project definition document (sections 4, 7, 8, 15), "proposal" = added by Claude, marked.
 // Modules are services behind features (doc 3.2 "Runtime Service"). A feature that needs a module brings it in.
+//
+// v0.3: levels are also set per base (base.personal, base.team, base.marketplace, base.community, base.ai),
+// in the LEVELS table at the end of the lists. "tpl.marketplace" is kept as it was, for the v0.2 Studio.
+// The base levels are a proposal by Claude (22.12), except base.ai which the founder approved.
 
 /** @typedef {'core'|'advanced'|'later'|'none'} Level */
 
@@ -35,6 +39,7 @@ export const MODULES = [
   { id: 'mod.search', name: 'Search engine', blurb: 'Finds items by words and filters', level: { 'tpl.marketplace': 'advanced' } },
   { id: 'mod.maps', name: 'Maps', blurb: 'Shows places on a map', level: { 'tpl.marketplace': 'later' } },
   { id: 'mod.calsync', name: 'Calendar sync', blurb: 'Google Calendar and iCal', level: { 'tpl.marketplace': 'later' } },
+  { id: 'mod.ai', name: 'AI', blurb: 'Answers the person\'s own input through Gemini on the server, within the monthly limit', level: {} },
 ];
 
 export const FEATURES = [
@@ -85,13 +90,121 @@ export const FEATURES = [
     blurb: 'Copy a link to a listing', level: { 'tpl.marketplace': 'advanced' } },
 
   // ---- set aside in the marketplace (approved 21.12) ----
-  { id: 'f.cart', name: 'Cart & orders', source: 'doc', concepts: ['commerce.cart', 'commerce.order'], needs: [],
-    blurb: 'Buying instead of booking', level: { 'tpl.marketplace': 'later' } },
+  { id: 'f.cart', name: 'Cart', source: 'doc', concepts: ['commerce.cart', 'commerce.order'], needs: [], requires: ['f.order'],
+    blurb: 'Put several things in a cart and order them together', level: { 'tpl.marketplace': 'later' } },
   { id: 'f.approval', name: 'Listing approval', source: 'doc', concepts: ['process.approval'], needs: [],
     blurb: 'A site admin approves listings before they go live', level: { 'tpl.marketplace': 'later' } },
   { id: 'f.subscriptions', name: 'Subscriptions', source: 'doc', concepts: ['commerce.subscription'], needs: [],
     blurb: 'Monthly plans', level: { 'tpl.marketplace': 'none' } },
+  // ---- v0.3 (22.12): new features from the 774-idea test ----
+  { id: 'f.order', name: 'Orders', source: 'test774', concepts: ['commerce.order'], needs: [],
+    blurb: 'Order a product or a service package, the provider handles the order', level: {} },
+  { id: 'f.assign', name: 'Assign to people', source: 'test774', concepts: ['core.task'], needs: [],
+    blurb: 'Give a record to a person, see what is yours', level: {} },
+  { id: 'f.reminders', name: 'Reminders', source: 'test774', concepts: ['core.reminder'], needs: [],
+    blurb: 'Set a reminder on a record and get it on time', level: {} },
+  { id: 'f.posts', name: 'Posts', source: 'test774', concepts: ['social.post'], needs: [],
+    blurb: 'Members write posts with text and a picture', level: {} },
+  { id: 'f.reactions', name: 'Reactions', source: 'test774', concepts: ['social.reaction'], needs: [],
+    blurb: 'Like and react to posts and records', level: {} },
+  { id: 'f.course', name: 'Lessons & progress', source: 'test774', concepts: ['learning.course'], needs: [],
+    blurb: 'Lessons in order, mark as done, see progress', level: {} },
+  { id: 'f.ledger', name: 'Money in & out', source: 'test774', concepts: ['finance.entry'], needs: [],
+    blurb: 'Income and expenses with totals', level: {} },
+  { id: 'f.match', name: 'Matching', source: 'test774', concepts: ['social.match'], needs: [],
+    blurb: 'Suggests people or offers that fit, accept or pass', level: {} },
+  { id: 'f.apply', name: 'Apply', source: 'test774', concepts: ['work.application'], needs: [],
+    blurb: 'Apply to an offer, the provider reviews applications', level: {} },
+  { id: 'f.split', name: 'Split costs', source: 'test774', concepts: ['finance.split'], needs: [],
+    blurb: 'Split an expense between people and see who owes whom', level: {} },
+  { id: 'f.generate', name: 'AI tool', source: 'test774', concepts: ['ai.run'], needs: ['mod.ai'],
+    blurb: 'Give an input (text, file, picture or link) and get a result', level: {} },
+  { id: 'f.history', name: 'History', source: 'test774', concepts: ['ai.run'], needs: [], requires: ['f.generate'],
+    blurb: 'Every run is saved and can be opened again', level: {} },
+  { id: 'f.export', name: 'Export', source: 'test774', concepts: ['core.export'], needs: [],
+    blurb: 'Download records or results as a file', level: {} },
+  { id: 'f.presets', name: 'Saved inputs', source: 'test774', concepts: ['ai.preset'], needs: [], requires: ['f.generate'],
+    blurb: 'Ready inputs you click instead of typing', level: {} },
+  { id: 'f.confirm', name: 'Approve before action', source: 'test774', concepts: ['process.confirm'], needs: [], requires: ['f.generate'],
+    blurb: 'The AI shows each step and waits for your OK', level: {} },
 ];
+
+/**
+ * Levels per base (v0.3). c = core, a = advanced, l = later, n = none.
+ * Columns:          personal team market community ai
+ */
+const LEVELS = {
+  'f.profiles':      'a c c c c',
+  'f.items':         'c c c n n',
+  'f.catalog':       'n n c n n',
+  'f.categories':    'a a c a n',
+  'f.images':        'a a c a n',
+  'f.booking':       'n n c a n',
+  'f.search':        'a a a a n',
+  'f.favorites':     'a a a a a',
+  'f.reviews':       'n n a n n',
+  'f.comments':      'n c a c n',
+  'f.follow':        'n n a a n',
+  'f.messages':      'n a a a n',
+  'f.notifications': 'a a a a a',
+  'f.calendar':      'a a a a n',
+  'f.capacity':      'n n a a n',
+  'f.payment':       'a n a a a',
+  'f.receipts':      'n n a n n',
+  'f.stats':         'a a a a n',
+  'f.checklist':     'a a a n n',
+  'f.note':          'n n a n n',
+  'f.share':         'a a a a a',
+  'f.cart':          'n n a n n',
+  'f.approval':      'n a l n n',
+  'f.subscriptions': 'a n a a a',
+  'f.order':         'n n a n n',
+  'f.assign':        'n c n n a',
+  'f.reminders':     'a a a n n',
+  'f.posts':         'n a n c n',
+  'f.reactions':     'n a n c n',
+  'f.course':        'a n a a n',
+  'f.ledger':        'a a n n n',
+  'f.match':         'n n a a n',
+  'f.apply':         'n n a n n',
+  'f.split':         'n a n a n',
+  'f.generate':      'a a a a c',
+  'f.history':       'n n n n c',
+  'f.export':        'a a n n a',
+  'f.presets':       'n n n n a',
+  'f.confirm':       'n n n n a',
+  'mod.auth':        'a c c c c',
+  'mod.storage':     'a c c c a',
+  'mod.email':       'a a a a a',
+  'mod.sms':         'a a a a a',
+  'mod.payments':    'a n a a a',
+  'mod.search':      'a a a a n',
+  'mod.maps':        'l l l l l',
+  'mod.calsync':     'l l l l l',
+  'mod.ai':          'a a a a c',
+};
+const BASE_COLS = ['base.personal', 'base.team', 'base.marketplace', 'base.community', 'base.ai'];
+const LETTER = { c: 'core', a: 'advanced', l: 'later', n: 'none' };
+
+/** Blurbs outside the marketplace (the marketplace keeps the blurbs above). */
+const GENERIC_BLURBS = {
+  'f.categories': 'Records grouped by category', 'f.images': 'Upload pictures', 'f.search': 'Search box and filters',
+  'f.favorites': 'Mark records as favorites and see them together', 'f.messages': 'Chats between people',
+  'f.notifications': 'A bell and a notifications page, email or SMS when those modules are on',
+  'f.calendar': 'Dates on records and a calendar', 'f.payment': 'Pay inside the app (test card)',
+  'f.checklist': 'A checklist on each record', 'f.share': 'Copy a link to a record',
+  'f.approval': 'An admin approves records before they count', 'f.capacity': 'Limited spots and a waitlist',
+  'f.follow': 'Follow people and hear what they post', 'f.subscriptions': 'Monthly plans for using the app',
+};
+
+/** Names that read better per base (the feature itself is the same). */
+const BASE_BLURBS = {
+  'f.items': { 'base.personal': 'Add, edit and delete your own records', 'base.team': 'Shared records the team adds and edits' },
+  'f.profiles': { 'base.personal': 'Your account', 'base.ai': 'Your account', 'base.team': 'Members and an admin', 'base.community': 'Member profiles' },
+  'f.stats': { 'base.personal': 'Your numbers on your Dashboard', 'base.team': 'Your numbers on your Dashboard', 'base.community': 'Your numbers on your Dashboard' },
+  'f.booking': { 'base.community': 'Sign up to events' },
+  'f.comments': { 'base.team': 'Comments on records', 'base.community': 'Comments on posts' },
+};
 
 /** Words of the idea that put an advanced feature in from the start. */
 export const PROMOTE = {
@@ -100,7 +213,15 @@ export const PROMOTE = {
   'f.calendar': { traits: ['trait.time_bound'], jobs: ['job.book'], why: 'your idea is about booking times' },
   'f.checklist': { traits: ['trait.active_participation'], why: 'customers take part, so they need to know what to bring' },
   'f.reviews': { traits: ['trait.group'], why: 'strangers meet, so trust matters' },
+  'f.order': { jobs: ['job.sell'], why: 'your idea sells things' },
+  'f.course': { jobs: ['job.learn'], why: 'your idea teaches' },
 };
+
+for (const p of [...FEATURES, ...MODULES]) {
+  const row = LEVELS[p.id];
+  if (!row) continue;
+  row.trim().split(/\s+/).forEach((l, i) => { p.level[BASE_COLS[i]] = LETTER[l]; });
+}
 
 const BY_ID = new Map([...FEATURES, ...MODULES].map((x) => [x.id, x]));
 export const getPart = (/** @type {string} */ id) => BY_ID.get(id) || null;
@@ -171,4 +292,17 @@ export function validateParts(list, tpl) {
   }
   for (const p of [...FEATURES, ...MODULES]) if (levelOf(p.id, tpl) === 'core' && !list.includes(p.id)) issues.push({ rule: 'L003', path: p.id, message: `core ${p.id} is missing` });
   return issues;
+}
+
+/** The blurb of a part in a base. @param {string} id @param {string} base */
+export function blurbOf(id, base) {
+  const p = getPart(id);
+  if (BASE_BLURBS[id] && BASE_BLURBS[id][base]) return BASE_BLURBS[id][base];
+  if (base !== 'base.marketplace' && base !== 'tpl.marketplace' && GENERIC_BLURBS[id]) return GENERIC_BLURBS[id];
+  return p ? p.blurb : '';
+}
+
+/** All parts offered in a base (core or advanced), for the prompt and the panel. @param {string} base */
+export function partsOf(base) {
+  return [...FEATURES, ...MODULES].filter((p) => ['core', 'advanced'].includes(levelOf(p.id, base)));
 }

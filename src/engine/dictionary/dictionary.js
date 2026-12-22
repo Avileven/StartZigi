@@ -1,6 +1,6 @@
 // @ts-check
 // StartZig Language - Dictionary v0.1
-// Created: 2026-12-20
+// Created: 2026-12-20. v0.3 added 2026-12-22 (concepts for the five bases, from the 774-idea test)
 // Target path in the project: src/engine/dictionary/dictionary.js
 //
 // Source: 843 real products (Indie Hackers, BetaList, Product Hunt, TAAFT),
@@ -11,7 +11,7 @@
 /** @typedef {import('../model/types').DictEntry} DictEntry */
 /** @typedef {import('../model/types').Expression} Expression */
 
-export const DICTIONARY_VERSION = '0.2.0';
+export const DICTIONARY_VERSION = '0.3.0';
 
 /* ------------------------------------------------------------------ */
 /* Structures: who is inside the app. Decides roles and screens.       */
@@ -146,6 +146,20 @@ export const CONCEPTS = [
   { id: 'commerce.subscription', kind: 'concept', category: 'entity', name: 'Subscription', aliases: ['subscription', 'monthly plan'] },
   { id: 'process.approval', kind: 'concept', category: 'entity', name: 'Approval', aliases: ['listing approval', 'moderation queue'] },
   { id: 'analytics.metric', kind: 'concept', category: 'entity', name: 'Metric', aliases: ['stats', 'earnings', 'dashboard'] },
+  // v0.3 (22.12): concepts for the new features, from the 774-idea paper test
+  { id: 'core.task', kind: 'concept', category: 'entity', name: 'Task', aliases: ['task', 'to-do', 'assignment', 'assignee'] },
+  { id: 'core.reminder', kind: 'concept', category: 'entity', name: 'Reminder', aliases: ['reminder', 'remind', 'follow-up', 'nudge'] },
+  { id: 'social.post', kind: 'concept', category: 'entity', name: 'Post', aliases: ['post', 'update', 'thread post', 'share a post'] },
+  { id: 'social.reaction', kind: 'concept', category: 'entity', name: 'Reaction', aliases: ['like', 'reaction', 'upvote', 'clap'] },
+  { id: 'social.match', kind: 'concept', category: 'relationship', name: 'Match', aliases: ['match', 'matching', 'pair up', 'connect people'] },
+  { id: 'learning.course', kind: 'concept', category: 'entity', name: 'Course', aliases: ['course', 'lesson', 'module', 'curriculum', 'progress'] },
+  { id: 'finance.entry', kind: 'concept', category: 'entity', name: 'Money entry', aliases: ['expense', 'income', 'budget', 'transaction', 'ledger'] },
+  { id: 'finance.split', kind: 'concept', category: 'entity', name: 'Split', aliases: ['split', 'split the bill', 'who owes', 'settle up'] },
+  { id: 'work.application', kind: 'concept', category: 'entity', name: 'Application', aliases: ['apply', 'application', 'candidate', 'job post'] },
+  { id: 'ai.run', kind: 'concept', category: 'entity', name: 'AI run', aliases: ['generate', 'analyze', 'transcribe', 'summarize', 'ai result'] },
+  { id: 'ai.preset', kind: 'concept', category: 'entity', name: 'Saved input', aliases: ['preset', 'prompt template', 'saved prompt'] },
+  { id: 'process.confirm', kind: 'concept', category: 'entity', name: 'Confirm before action', aliases: ['confirm before', 'approve each step', 'human in the loop'] },
+  { id: 'core.export', kind: 'concept', category: 'entity', name: 'Export', aliases: ['export', 'download as', 'csv'] },
 ];
 
 /* ------------------------------------------------------------------ */
