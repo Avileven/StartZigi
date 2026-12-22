@@ -3,7 +3,7 @@
 // Target path in the project: src/engine/app/sections/index.js
 //
 // One screen per section type of library/sections.js (the 13 core sections, phase 2).
-// The sections of phase 5 (canvas, desktop, live, game, code, voice, model3d, map, device) are added here when built.
+// Phase 5 added the 9 sections for the ideas the test could not build.
 
 import Hero from "./Hero";
 import Collection from "./Collection";
@@ -19,10 +19,21 @@ import Profile from "./Profile";
 import ActionSection from "./Action";
 import Generate from "./Generate";
 import FeatureSection from "./Features";
+import Canvas from "./Canvas";
+import Desktop from "./Desktop";
+import Live from "./Live";
+import Game from "./Game";
+import CodeBox from "./CodeBox";
+import Voice from "./Voice";
+import Model3D from "./Model3D";
+import MapSection from "./MapSection";
+import Device from "./Device";
 
 export const SECTION_VIEWS = {
   hero: Hero, collection: Collection, board: Board, calendar: CalendarSection, detail: DetailSection, form: FormSection,
   stats: Stats, feed: Feed, conversation: Conversation, notifications: Notifications, profile: Profile, action: ActionSection, generate: Generate,
+  // phase 5 (22.12): for the ideas the 774-idea test could not build
+  canvas: Canvas, desktop: Desktop, live: Live, game: Game, code: CodeBox, voice: Voice, model3d: Model3D, map: MapSection, device: Device,
   // not a Blueprint section: the pages that features bring (Cart, Orders, Applications, Matches, Plans, Approvals)
   feature: FeatureSection,
 };

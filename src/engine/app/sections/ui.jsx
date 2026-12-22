@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Heart, Star, ExternalLink, FileText, Play } from "lucide-react";
 import { Img, Zone, money, useDemo } from "../kit";
+import { MediaPlayer, MediaInput } from "./Media";
 import { roles, val, titleOf, spotsLeft, ratingOf } from "../runtime.js";
 
 export function Btn({ children, onClick, kind = "primary", className = "", disabled, type = "button", label }) {
@@ -28,15 +29,15 @@ export const statusChip = (s) => ({
 export const nameOfUser = (d, id) => (d.users.find((u) => u.id === id) || {}).name || "Someone";
 
 /** Shows one value by its field type. */
-export function FieldValue({ field, value }) {
-  if (value === undefined || value === null || value === "") return <span className="text-zinc-400">—</span>;
+export function FieldValue({ field, value, compact = false }) {
+  if ((value === undefined || value === null || value === "") && field.type !== "media") return <span className="text-zinc-400">—</span>;
   switch (field.type) {
     case "money": return <span>{money(value)}</span>;
     case "bool": return <span>{value === true || value === "true" || value === "Yes" ? "Yes" : "No"}</span>;
     case "rating": return <Stars value={Number(value) || 0} />;
     case "link": return <a href={String(value).startsWith("http") ? value : `https://${value}`} target="_blank" rel="noreferrer" className="text-rose-600 inline-flex items-center gap-1" onClick={(e) => e.stopPropagation()}>{String(value)}<ExternalLink size={12} /></a>;
     case "file": return <span className="inline-flex items-center gap-1"><FileText size={14} />{String(value)}</span>;
-    case "media": return <span className="inline-flex items-center gap-1"><Play size={14} />{String(value)}</span>;
+    case "media": return <MediaPlayer field={field} value={value} compact={compact} />;
     case "image": return null;
     case "choice": return <span className="rounded-full bg-zinc-100 px-2.5 py-0.5 text-xs font-semibold">{String(value)}</span>;
     default: return <span>{Array.isArray(value) ? value.join(", ") : String(value)}</span>;
@@ -56,6 +57,7 @@ export function FieldInput({ field, value, onChange, people = [] }) {
     case "choice": return <select value={value || ""} onChange={(e) => onChange(e.target.value)} className={cls}>{(field.options || []).map((o) => <option key={o}>{o}</option>)}</select>;
     case "person": return <select value={value || ""} onChange={(e) => onChange(e.target.value)} className={cls}><option value="">Nobody</option>{people.map((p) => <option key={p}>{p}</option>)}</select>;
     case "image": return null;
+    case "media": return <MediaInput value={value} onChange={onChange} />;
     default: return <input value={value || ""} placeholder={field.type === "link" ? "https://" : field.type === "media" || field.type === "file" ? "File name" : ""} onChange={(e) => onChange(e.target.value)} className={cls} />;
   }
 }
@@ -89,7 +91,7 @@ export function Card({ entity, rec }) {
         {sub && <div className="text-xs text-zinc-500 mb-1">{sub}</div>}
         <div className="font-bold leading-snug">{titleOf(entity, rec)}</div>
         {market && <div className="text-sm text-zinc-500 mt-0.5">{owner?.name}</div>}
-        {!market && others.map((f) => <div key={f.id} className="text-sm text-zinc-500 mt-0.5"><FieldValue field={f} value={val(rec, f)} /></div>)}
+        {!market && others.map((f) => <div key={f.id} className="text-sm text-zinc-500 mt-0.5"><FieldValue field={f} value={val(rec, f)} compact /></div>)}
         {(R.price || market) && (
           <div className="flex items-center justify-between mt-3">
             {R.price ? <span className="font-extrabold">{money(val(rec, R.price))} <span className="text-xs font-normal text-zinc-500">{rec.unit}</span></span> : <span />}
@@ -116,6 +118,14 @@ export function EditableValue({ entityId, rec, field, className = "", children }
   const value = rec.v[field.id];
   useEffect(() => { if (on && box.current) { const el = box.current.querySelector("input,textarea,select"); if (el) { el.focus(); if (el.select) el.select(); } } }, [on]);
   if (c.mode !== "edit" || field.type === "image") return <span className={className}>{children ?? <FieldValue field={field} value={value} />}</span>;
+  if (!on && (field.type === "media" || field.type === "link")) {
+    return (
+      <span className={className + " inline-flex items-center gap-2"}>
+        {children ?? <FieldValue field={field} value={value} />}
+        <button type="button" data-edit={field.name} onClick={(e) => { e.stopPropagation(); setV(value ?? ""); setOn(true); }} className="text-xs text-rose-600 font-semibold">Change</button>
+      </span>
+    );
+  }
   if (!on) {
     return (
       <span role="button" tabIndex={0} title="Click to edit" data-edit={field.name} className={className + " rounded cursor-text hover:outline hover:outline-2 hover:outline-dashed hover:outline-rose-400"}

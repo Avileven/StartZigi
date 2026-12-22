@@ -31,15 +31,15 @@ export const SECTIONS = [
   { id: 'generate', name: 'AI tool: input and result', phase: 2, built: true, needs: {},
     options: { form: ['one', 'chat', 'agent'] } },
   // ---- for the ideas the test could not build (approved 22.12, built in phase 5) ----
-  { id: 'canvas', name: 'Drag board for text, pictures, shapes and blocks', phase: 5, built: false, needs: {} },
-  { id: 'desktop', name: 'Computer window that shows what the tool does', phase: 5, built: false, needs: {} },
-  { id: 'live', name: 'Live room: camera, people and messages', phase: 5, built: false, needs: {} },
-  { id: 'game', name: 'Simple game', phase: 5, built: false, needs: {}, options: { kind: ['quiz', 'guess', 'wheel', 'cards'] } },
-  { id: 'code', name: 'Code box with run and result', phase: 5, built: false, needs: {} },
-  { id: 'voice', name: 'Talk and listen', phase: 5, built: false, needs: {} },
-  { id: 'model3d', name: '3D model you can turn', phase: 5, built: false, needs: {} },
-  { id: 'map', name: 'Map', phase: 5, built: false, needs: { entity: true, field: 'place' } },
-  { id: 'device', name: 'Readings from a device', phase: 5, built: false, needs: {} },
+  { id: 'canvas', name: 'Drag board for text, pictures, shapes and blocks', phase: 5, built: true, needs: {} },
+  { id: 'desktop', name: 'Computer window that shows what the tool does', phase: 5, built: true, needs: {} },
+  { id: 'live', name: 'Live room: camera, people and messages', phase: 5, built: true, needs: {} },
+  { id: 'game', name: 'Simple game', phase: 5, built: true, needs: {}, options: { kind: ['quiz', 'guess', 'wheel', 'cards'] } },
+  { id: 'code', name: 'Code box with run and result', phase: 5, built: true, needs: {} },
+  { id: 'voice', name: 'Talk and listen', phase: 5, built: true, needs: {} },
+  { id: 'model3d', name: '3D model you can turn', phase: 5, built: true, needs: {} },
+  { id: 'map', name: 'Map', phase: 5, built: true, needs: { entity: true, field: 'place' } },
+  { id: 'device', name: 'Readings from a device', phase: 5, built: true, needs: {} },
 ];
 
 const BY_ID = new Map(SECTIONS.map((s) => [s.id, s]));

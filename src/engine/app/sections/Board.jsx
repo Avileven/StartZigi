@@ -44,7 +44,7 @@ export default function Board({ section }) {
               <div key={r.id} draggable onDragStart={(e) => { e.stopPropagation(); e.dataTransfer.setData("text/record", r.id); setDrag(r.id); }} onDragEnd={() => setDrag(null)}
                 className="rounded-xl bg-white border border-zinc-200 p-3 mb-2 cursor-grab">
                 <button type="button" onClick={() => c.go({ screen: "record", id: r.id })} className="font-semibold text-sm text-left w-full">{titleOf(entity, r)}</button>
-                {extra.map((f) => <div key={f.id} className="text-xs text-zinc-500 mt-1"><FieldValue field={f} value={val(r, f)} /></div>)}
+                {extra.map((f) => <div key={f.id} className="text-xs text-zinc-500 mt-1"><FieldValue field={f} value={val(r, f)} compact /></div>)}
                 <div className="flex justify-end gap-1 mt-1">
                   <button type="button" aria-label={`Move ${titleOf(entity, r)} back`} disabled={opts.indexOf(o) === 0} onClick={() => move(r, -1)} className="p-1 rounded hover:bg-zinc-100 disabled:opacity-20"><ChevronLeft size={14} /></button>
                   <button type="button" aria-label={`Move ${titleOf(entity, r)} forward`} disabled={opts.indexOf(o) === opts.length - 1} onClick={() => move(r, 1)} className="p-1 rounded hover:bg-zinc-100 disabled:opacity-20"><ChevronRight size={14} /></button>

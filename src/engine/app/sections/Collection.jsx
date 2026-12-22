@@ -89,7 +89,7 @@ function Row({ entity, rec }) {
       className="flex items-center gap-4 rounded-2xl border border-zinc-200 bg-white p-3 cursor-pointer hover:bg-zinc-50">
       {(R.image || c.has("f.images")) && <Img k={`rec.${rec.id}`} word={entity.name} n={rec.n} className="w-16 h-12 rounded-lg" editable={false} />}
       <div className="flex-1 font-semibold">{titleOf(entity, rec)}</div>
-      {extra.map((f) => <div key={f.id} className="text-sm text-zinc-600 w-40 truncate"><span className="text-xs text-zinc-400 block">{f.name}</span><FieldValue field={f} value={val(rec, f)} /></div>)}
+      {extra.map((f) => <div key={f.id} className="text-sm text-zinc-600 w-40 truncate"><span className="text-xs text-zinc-400 block">{f.name}</span><FieldValue field={f} value={val(rec, f)} compact /></div>)}
     </div>
   );
 }
@@ -103,7 +103,7 @@ function Table({ entity, list }) {
         <thead className="bg-zinc-50 text-zinc-500"><tr>{cols.map((f) => <th key={f.id} className="text-left font-semibold px-4 py-2">{f.name}</th>)}</tr></thead>
         <tbody>{list.map((r) => (
           <tr key={r.id} data-rec={r.id} onClick={() => c.go({ screen: "record", id: r.id })} className="border-t border-zinc-100 hover:bg-zinc-50 cursor-pointer">
-            {cols.map((f) => <td key={f.id} className="px-4 py-2"><FieldValue field={f} value={val(r, f)} /></td>)}
+            {cols.map((f) => <td key={f.id} className="px-4 py-2"><FieldValue field={f} value={val(r, f)} compact /></td>)}
           </tr>))}</tbody>
       </table>
     </div>
