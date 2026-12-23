@@ -19,11 +19,11 @@ import {
   User, List, LayoutGrid, Tags, Image, CalendarCheck, Search, Heart, Star, MessageSquareText, UserPlus, MessageCircle, Bell, CalendarDays,
   Users, CreditCard, Receipt, BarChart3, ListChecks, StickyNote, Share2, ShoppingCart, BadgeCheck, Repeat, Package, UserCheck, AlarmClock,
   Newspaper, ThumbsUp, GraduationCap, Wallet, HeartHandshake, FileSignature, Split, Sparkles, History, Download, Bookmark, ShieldCheck,
-  KeyRound, HardDrive, Map, RefreshCw, Bot, Palette,
+  KeyRound, HardDrive, Map, RefreshCw, Bot, Palette, Lock,
 } from "lucide-react";
 import { FEATURES, MODULES, getPart, levelOf, addPart, removePart, blurbOf } from "../library/library.js";
 import { getEntry } from "../dictionary/dictionary.js";
-import { blueprintFromContent, newDemo, migrateDemo, tools, sidesOf, IMPLEMENTED, focusTarget, offered as fits } from "./runtime.js";
+import { blueprintFromContent, newDemo, migrateDemo, tools, sidesOf, pagesFor, IMPLEMENTED, focusTarget, offered as fits } from "./runtime.js";
 import DemoApp from "./DemoApp";
 import { DESIGNS, getDesign } from "../library/designs.js";
 import { loadFonts } from "./skin.js";
@@ -76,7 +76,7 @@ export default function Studio({ interpret, ask = null, examples = [] }) {
 
   useEffect(() => { loadFonts(); (async () => { const list = await loadDemos(); setDemos(list); setScreen(list.length ? "demos" : "idea"); })(); }, []);
 
-  const say = (m) => { setToast(m); clearTimeout(timers.current.toast); timers.current.toast = setTimeout(() => setToast(""), 3000); };
+  const say = (m) => { setToast(m); clearTimeout(timers.current.toast); timers.current.toast = setTimeout(() => setToast(""), 2000); };
   const setDemo = (next) => {
     demoRef.current = next; setDemoState(next);
     clearTimeout(saveTimer.current);
@@ -148,16 +148,18 @@ export default function Studio({ interpret, ask = null, examples = [] }) {
     const d = demo.data;
     return {
       demo, data: d, mode, side, meId: d.me[side], has: (id) => demo.parts.includes(id), levelOf: (id) => levelOf(id, demo.base),
+      // every edit of words, values or pictures says "Saved", so the person knows it was kept
       act: (fn) => mutate((x) => fn(x.data, tools(x, side))), ask, focus, flash: flashF,
-      setText: (p, v) => mutate((x) => { x.texts[p] = v; x.changes = (x.changes || 0) + 1; }),
-      setImage: (k, v) => mutate((x) => { x.images[k] = v; x.changes = (x.changes || 0) + 1; }),
-      setOptions: (entityId, fieldId, options, from, to) => mutate((x) => {
+      saved: () => say("Saved"),
+      setText: (p, v) => { mutate((x) => { x.texts[p] = v; x.changes = (x.changes || 0) + 1; }); say("Saved"); },
+      setImage: (k, v) => { mutate((x) => { x.images[k] = v; x.changes = (x.changes || 0) + 1; }); say("Saved"); },
+      setOptions: (entityId, fieldId, options, from, to) => { say("Saved"); return mutate((x) => {
         const f = x.blueprint.entities.find((e) => e.id === entityId)?.fields.find((y) => y.id === fieldId);
         if (!f) return;
         f.options = options;
         if (from) for (const r of x.data.records[entityId] || []) if (r.v[fieldId] === from) r.v[fieldId] = to || options[0];
         x.changes = (x.changes || 0) + 1;
-      }),
+      }); },
       removePart: remove,
       setSide,
     };
@@ -243,13 +245,31 @@ export default function Studio({ interpret, ask = null, examples = [] }) {
       </div>
     );
   };
-  const panel = (all) => {
+  // the fixed parts of the template (its pages and Admin): shown too, so the list matches what is on the screen
+  const userPages = pagesFor(demo, "customer");
+  const userIds = new Set(userPages.map((p) => p.id));
+  const adminFirst = sidesOf(demo.blueprint).length > 1 ? pagesFor(demo, "provider").find((p) => !userIds.has(p.id) && !p.sections.some((x) => x.type === "profile")) : null;
+  const core = [
+    ...userPages.filter((p) => !p.feature).map((p) => ({ id: `page.${p.id}`, name: demo.texts[`nav.customer.${p.id}`] || p.name, side: "customer", page: p.id })),
+    ...(adminFirst ? [{ id: "page.admin", name: demo.texts["nav.admin"] || "Admin", side: "provider", page: adminFirst.id }] : []),
+  ];
+  const openPage = (x) => { setMode("edit"); if (x.side !== sideRef.current) setSide(x.side); setFocus((f) => ({ link: { page: x.page }, n: (f ? f.n : 0) + 1 })); };
+  const coreTile = (x) => (
+    <div key={x.id} data-tile={x.id} title="Part of the template. It stays in the demo." className="relative rounded-xl border border-zinc-200 bg-zinc-50 p-3 flex flex-col items-center text-center gap-1.5">
+      <button type="button" aria-label={`Show ${x.name}`} onClick={() => openPage(x)} className="flex flex-col items-center gap-1.5 w-full">
+        <span className="w-10 h-10 rounded-xl flex items-center justify-center bg-zinc-200 text-zinc-700">{x.id === "page.admin" ? <ShieldCheck size={20} /> : <LayoutGrid size={20} />}</span>
+        <span className="text-xs font-semibold leading-tight">{x.name}</span>
+      </button>
+      <Lock size={10} className="absolute top-1.5 right-1.5 text-zinc-400" />
+    </div>
+  );
+  const panel = (all, withCore = false) => {
     const list = offered(all);
     const on = list.filter((p) => demo.parts.includes(p.id));
     const off = list.filter((p) => !demo.parts.includes(p.id));
     return (
       <>
-        {on.length > 0 && <><div className="text-xs font-bold text-zinc-500 uppercase tracking-wide mb-2">In your demo</div><div className="grid grid-cols-3 gap-2 mb-5">{on.map((p) => tile(p, true))}</div></>}
+        {(on.length > 0 || withCore) && <><div className="text-xs font-bold text-zinc-500 uppercase tracking-wide mb-2">In your demo</div><div className="grid grid-cols-3 gap-2 mb-5">{withCore && core.map(coreTile)}{on.map((p) => tile(p, true))}</div></>}
         <div className="text-xs font-bold text-zinc-500 uppercase tracking-wide mb-2">Add · drag or click</div>
         {off.length ? <div className="grid grid-cols-3 gap-2">{off.map((p) => tile(p, false))}</div> : <div className="text-sm text-zinc-500">Everything is in your demo.</div>}
       </>
@@ -263,7 +283,7 @@ export default function Studio({ interpret, ask = null, examples = [] }) {
         <span className="font-extrabold">Start<span className="text-rose-600">Zig</span></span>
         <button type="button" onClick={() => setDrawer("understood")} className="text-xs text-zinc-500 hover:text-zinc-900 flex items-center gap-1 ml-2"><Info size={14} />What we understood</button>
         <div className="flex-1" />
-        <Seg value={mode} onChange={setMode} options={[["edit", "Edit"], ["try", "Try it"]]} />
+        <Seg value={mode} onChange={setMode} options={[["edit", "Edit"], ["try", "Preview"]]} />
         <div className="flex-1" />
         <button type="button" onClick={() => say("Sharing is coming soon")} className="h-10 px-4 rounded-xl border border-zinc-300 bg-white font-semibold text-sm flex items-center gap-2">Share <Soon /></button>
         <button type="button" onClick={() => setDrawer("design")} className="h-10 px-4 rounded-xl bg-zinc-900 text-white font-semibold text-sm flex items-center gap-2"><Palette size={16} />Design · {getDesign(demo.blueprint.design).name}</button>
@@ -277,7 +297,7 @@ export default function Studio({ interpret, ask = null, examples = [] }) {
                 <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)} className={"flex-1 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1 " + (tab === k ? "bg-white shadow-sm" : "text-zinc-500")}><Icon size={14} />{l}</button>
               ))}
             </div>
-            {tab === "features" && panel(FEATURES)}
+            {tab === "features" && panel(FEATURES, true)}
             {tab === "modules" && <><div className="text-xs text-zinc-500 mb-3">How the app reaches people outside it.</div>{panel(MODULES.filter((m) => m.id === "mod.email" || m.id === "mod.sms"))}</>}
           </aside>
         )}
@@ -298,7 +318,7 @@ export default function Studio({ interpret, ask = null, examples = [] }) {
             {drawer === "design" ? (
               <>
                 <div className="text-xs text-zinc-500 mb-4">A starting look for the whole demo. Switch any time; your content stays.</div>
-                {DESIGNS.map((x) => <DesignCard key={x.id} d={x} on={getDesign(demo.blueprint.design).id === x.id} pick={() => mutate((y) => { y.blueprint.design = x.id; y.changes = (y.changes || 0) + 1; })} />)}
+                {DESIGNS.map((x) => <DesignCard key={x.id} d={x} on={getDesign(demo.blueprint.design).id === x.id} pick={() => { mutate((y) => { y.blueprint.design = x.id; y.changes = (y.changes || 0) + 1; }); say(`Design changed to ${x.name}`); }} />)}
               </>
             ) : drawer === "outbox" ? (
               <>

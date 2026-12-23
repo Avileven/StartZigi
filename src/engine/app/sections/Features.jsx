@@ -7,9 +7,9 @@
 // Blocks: Reminders and Money in & out and Split costs (on the Dashboard), Lessons and Remind me and
 // Apply and Order and Send for approval (on a record page), Export (on lists).
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Bell, Check, X, Download, ShoppingCart, Heart, Plus, Trash2, GraduationCap } from "lucide-react";
-import { Img, Zone, money, ago, useDemo } from "../kit";
+import { Img, Zone, money, ago, useDemo, glow } from "../kit";
 import { Btn, Empty, FieldValue, nameOfUser, statusChip } from "./ui";
 import { roles, val, titleOf, mainEntity, findRecord, entityOf, L } from "../runtime.js";
 
@@ -161,14 +161,17 @@ export function pricingOf(c) {
 function Inline({ value, onSave, className = "", number = false, label }) {
   const c = useDemo();
   const [on, setOn] = useState(false);
+  const shown = useRef(null);
+  const [saved, setSaved] = useState(0);
+  useEffect(() => { if (saved) glow(shown.current); }, [saved]);
   if (c.mode !== "edit") return <span className={className}>{value}</span>;
   if (on) {
     return <input autoFocus aria-label={label} defaultValue={value} inputMode={number ? "decimal" : undefined}
-      onBlur={(e) => { setOn(false); const v = number ? Math.max(0, Number(e.target.value.replace(/[^\d.]/g, "")) || 0) : e.target.value.trim(); if (v !== "" && v !== value) onSave(v); }}
+      onBlur={(e) => { setOn(false); const v = number ? Math.max(0, Number(e.target.value.replace(/[^\d.]/g, "")) || 0) : e.target.value.trim(); if (v !== "" && v !== value) { onSave(v); setSaved((n) => n + 1); } }}
       onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") setOn(false); }}
       className={"bg-transparent outline outline-2 outline-rose-400 rounded px-1 " + className} style={{ width: number ? "5ch" : "100%" }} />;
   }
-  return <span role="button" tabIndex={0} title="Click to edit" data-edit={label} onClick={() => setOn(true)} onKeyDown={(e) => { if (e.key === "Enter") setOn(true); }} className={className + " cursor-text rounded hover:outline hover:outline-2 hover:outline-dashed hover:outline-rose-400"}>{value}</span>;
+  return <span ref={shown} role="button" tabIndex={0} title="Click to edit" data-edit={label} onClick={() => setOn(true)} onKeyDown={(e) => { if (e.key === "Enter") setOn(true); }} className={className + " cursor-text rounded hover:outline hover:outline-2 hover:outline-dashed hover:outline-rose-400"}>{value}</span>;
 }
 
 function PricingPage() {
@@ -179,12 +182,13 @@ function PricingPage() {
   const [yearly, setYearly] = useState(false);
   const [pay, setPay] = useState(null);
   const [newLine, setNewLine] = useState({});
-  const save = (fn) => c.act((dd) => { const x = JSON.parse(JSON.stringify(dd.pricing || P)); fn(x); dd.pricing = x; });
+  const save = (fn) => { c.act((dd) => { const x = JSON.parse(JSON.stringify(dd.pricing || P)); fn(x); dd.pricing = x; }); if (c.saved) c.saved(); };
   const setPlan = (id, patch) => save((x) => { x.plans = x.plans.map((p) => (p.id === id ? { ...p, ...patch } : p)); });
   const sub = L(d, "subs").find((s) => s.userId === c.meId);
   const current = sub ? sub.plan : (P.plans.find((p) => !p.price) || {}).name;
-  const yearPrice = (p) => (p.yearPrice != null ? p.yearPrice : Math.round(p.price * 12 * (1 - P.yearlyOff / 100)));
-  const price = (p) => (yearly ? yearPrice(p) : p.price);
+  // yearly: the price per month goes down; what you pay is that times 12, once a year
+  const perMonth = (p) => (yearly ? (p.yearMonth != null ? p.yearMonth : Math.round(p.price * (1 - P.yearlyOff / 100))) : p.price);
+  const price = (p) => (yearly ? perMonth(p) * 12 : p.price);
   const subscribe = (p) => {
     c.act((dd, t) => {
       dd.subs = L(dd, "subs").filter((s) => s.userId !== t.me);
@@ -199,7 +203,7 @@ function PricingPage() {
         <div className="inline-flex rounded-full border border-zinc-200 bg-white p-1">
           {[["Monthly", false], ["Yearly", true]].map(([l, v]) => <button key={l} type="button" onClick={() => setYearly(v)} className={"rounded-full px-5 h-9 text-sm font-semibold " + (yearly === v ? "bg-zinc-900 text-white" : "")}>{l}</button>)}
         </div>
-        <span className="text-sm font-semibold text-emerald-700">Save <Inline label="Yearly discount" number value={P.yearlyOff} onSave={(v) => save((x) => { x.yearlyOff = Math.min(90, v); x.plans = x.plans.map((q) => { const { yearPrice, ...rest } = q; return rest; }); })} />% yearly</span>
+        <span className="text-sm font-semibold text-emerald-700">Save <Inline label="Yearly discount" number value={P.yearlyOff} onSave={(v) => save((x) => { x.yearlyOff = Math.min(90, v); x.plans = x.plans.map((q) => { const { yearMonth, ...rest } = q; return rest; }); })} />% yearly</span>
       </div>
       <div className="grid gap-5" style={{ gridTemplateColumns: `repeat(${Math.min(4, P.plans.length + (edit ? 1 : 0))}, minmax(0, 1fr))` }}>
         {P.plans.map((p) => (
@@ -212,9 +216,10 @@ function PricingPage() {
             <div className="text-lg font-bold"><Inline label="Plan name" value={p.name} onSave={(v) => setPlan(p.id, { name: v })} /></div>
             <div className="text-sm text-zinc-500 mt-1 min-h-[20px]"><Inline label="Plan line" value={p.blurb || (edit ? "Add a short line" : "")} onSave={(v) => setPlan(p.id, { blurb: v })} /></div>
             <div className="mt-4 flex items-end gap-1">
-              <span className="text-4xl font-extrabold">$<Inline key={yearly ? "y" : "m"} label="Price" number value={price(p)} onSave={(v) => setPlan(p.id, yearly ? { yearPrice: v } : { price: v })} /></span>
-              <span className="text-sm text-zinc-500 mb-1">/{yearly ? "year" : "month"}</span>
+              <span className="text-4xl font-extrabold">$<Inline key={yearly ? "y" : "m"} label="Price" number value={perMonth(p)} onSave={(v) => setPlan(p.id, yearly ? { yearMonth: v } : { price: v })} /></span>
+              <span className="text-sm text-zinc-500 mb-1">/month</span>
             </div>
+            <div className="text-xs text-zinc-500 h-4 mt-1">{yearly && p.price > 0 ? "Billed yearly" : ""}</div>
             <ul className="mt-5 space-y-2 text-sm flex-1">
               {p.features.map((f, i) => (
                 <li key={i} className="flex items-start gap-2 group/line"><Check size={16} className="text-emerald-600 mt-0.5 shrink-0" />
@@ -234,12 +239,12 @@ function PricingPage() {
             className="rounded-2xl border-2 border-dashed border-zinc-300 text-zinc-500 font-semibold flex items-center justify-center gap-2 min-h-[300px]"><Plus size={18} />Add plan</button>
         )}
       </div>
-      {edit && <div className="text-xs text-zinc-500 text-center mt-4">Click any word or price to change it. Switch to Try it to subscribe.</div>}
+      {edit && <div className="text-xs text-zinc-500 text-center mt-4">Click any word or price to change it. Switch to Preview to subscribe.</div>}
       {pay && (
         <div className="fixed inset-0 z-40 bg-black/40 flex items-center justify-center" onClick={() => setPay(null)}>
           <div className="w-[420px] rounded-2xl bg-white p-6" onClick={(e) => e.stopPropagation()}>
             <div className="text-xl font-extrabold">Subscribe to {pay.name}</div>
-            <div className="mt-3 flex justify-between text-sm"><span>{pay.name} · {yearly ? "yearly" : "monthly"}</span><b>{money(price(pay))}/{yearly ? "year" : "month"}</b></div>
+            <div className="mt-3 flex justify-between text-sm"><span>{pay.name} · {yearly ? "yearly" : "monthly"}</span><b>{yearly ? `${money(price(pay))} billed yearly` : `${money(price(pay))}/month`}</b></div>
             <div className="mt-4 rounded-xl bg-zinc-50 border border-zinc-200 p-3 text-sm">Card ending 4242</div>
             <Btn className="w-full h-11 mt-4" onClick={() => subscribe(pay)}>Pay {money(price(pay))}</Btn>
             <button type="button" className="w-full text-sm text-zinc-500 mt-2" onClick={() => setPay(null)}>Cancel</button>

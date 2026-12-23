@@ -176,7 +176,9 @@ RULES
 7. names: "app" a short brand-like name, "roles" 1 or 2 short English nouns (a marketplace has 2: the customer first, then the provider).
 8. If f.generate is used, fill "ai": "task" = one sentence telling the AI what to do with the person's input,
    "input" = kinds from text|file|image|link|media, "output" = one of text|list|image|score|report|media,
-   "examples" = exactly 3 realistic examples, each { "input", "result" } where "result" is the full result the product would return.
+   "resultName" = a short name for what the product returns, like "Manuscript report" or "Trip plan" (not "Result"),
+   "examples" = exactly 3 realistic examples, each { "input", "label", "result" } where "label" says in a few words what the input is
+   (like "Chapter 1 of Neon Rust, 2,400 words") and "result" is the full result the product would return.
 9. "words": the dictionary words of the idea: "structure" one of ${idsOf('structure').join(', ')};
    "jobs" from ${idsOf('job').join(', ')}; "traits" from ${idsOf('trait').join(', ')}. Only what the idea states.
 10. "brand": short, lively English words for the top of the app, like a good landing page:
@@ -201,7 +203,7 @@ ANSWER FORMAT
   "offer": ["<feature id>"],
   "pricing": { "plans": [ { "name": "", "price": 0, "blurb": "", "features": [""], "cta": "", "highlight": false } ] },
   "content": { "<Entity name>": [ { "<Field>": "<value>" } ] },
-  "ai": { "task": "", "input": ["text"], "output": "text", "examples": [ { "input": "", "result": "" } ] },
+  "ai": { "task": "", "input": ["text"], "output": "text", "resultName": "", "examples": [ { "input": "", "label": "", "result": "" } ] },
   "gaps": ["<what the lists do not have, in words>"]
 }
 

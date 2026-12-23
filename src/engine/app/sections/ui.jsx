@@ -5,7 +5,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Heart, Star, ExternalLink, FileText, Play } from "lucide-react";
-import { Img, Zone, money, useDemo } from "../kit";
+import { Img, Zone, money, useDemo, glow } from "../kit";
 import { MediaPlayer, MediaInput } from "./Media";
 import { roles, val, titleOf, spotsLeft, ratingOf } from "../runtime.js";
 
@@ -88,14 +88,15 @@ export function Card({ entity, rec }) {
           </Zone>
         </div>
       )}
-      <div className="p-4">
-        {sub && <div className="text-xs text-zinc-500 mb-1">{sub}</div>}
-        <div className="sz-display text-lg font-bold leading-snug">{titleOf(entity, rec)}</div>
+      <div className="p-4 relative group/card">
+        {c.mode === "edit" && <button type="button" data-open="" onClick={(e) => { e.stopPropagation(); go({ screen: "record", id: rec.id }); }} className="absolute bottom-3 right-3 z-10 rounded-full bg-zinc-900 text-white text-xs font-semibold px-3 py-1 opacity-0 group-hover/card:opacity-100 focus:opacity-100">Open →</button>}
+        {sub && <div className="text-xs text-zinc-500 mb-1">{[R.cat, R.place].filter((f) => f && val(rec, f)).map((f, i) => <span key={f.id}>{i ? " · " : ""}<EditableValue entityId={entity.id} rec={rec} field={f}>{val(rec, f)}</EditableValue></span>)}</div>}
+        <div className="sz-display text-lg font-bold leading-snug">{R.title ? <EditableValue entityId={entity.id} rec={rec} field={R.title}>{titleOf(entity, rec)}</EditableValue> : titleOf(entity, rec)}</div>
         {market && <div className="text-sm text-zinc-500 mt-0.5">{owner?.name}</div>}
-        {!market && others.map((f) => <div key={f.id} className="text-sm text-zinc-500 mt-0.5"><FieldValue field={f} value={val(rec, f)} compact /></div>)}
+        {!market && others.map((f) => <div key={f.id} className="text-sm text-zinc-500 mt-0.5"><EditableValue entityId={entity.id} rec={rec} field={f}><FieldValue field={f} value={val(rec, f)} compact /></EditableValue></div>)}
         {(R.price || market) && (
           <div className="flex items-center justify-between mt-3">
-            {R.price ? <span className="font-extrabold">{money(val(rec, R.price))} <span className="text-xs font-normal text-zinc-500">{rec.unit}</span></span> : <span />}
+            {R.price ? <span className="font-extrabold"><EditableValue entityId={entity.id} rec={rec} field={R.price}>{money(val(rec, R.price))}</EditableValue> <span className="text-xs font-normal text-zinc-500">{rec.unit}</span></span> : <span />}
             <span className="flex items-center gap-2 text-xs">
               <Zone f="f.reviews" inline>{r ? <span className="flex items-center gap-1"><Star size={12} className="text-amber-500" fill="currentColor" />{r.avg.toFixed(1)} ({r.n})</span> : <span className="text-zinc-400">New</span>}</Zone>
               {market && <Zone f="f.capacity" inline><span className={"rounded-md px-1.5 py-0.5 " + (left ? "bg-zinc-100" : "bg-rose-50 text-rose-700")}>{left ? `${left} ${left === 1 ? "spot" : "spots"}` : "Full"}</span></Zone>}
@@ -116,7 +117,10 @@ export function EditableValue({ entityId, rec, field, className = "", children }
   const [on, setOn] = useState(false);
   const [v, setV] = useState("");
   const box = useRef(null);
+  const shown = useRef(null);
+  const [saved, setSaved] = useState(0);
   const value = rec.v[field.id];
+  useEffect(() => { if (saved) glow(shown.current); }, [saved]);
   useEffect(() => { if (on && box.current) { const el = box.current.querySelector("input,textarea,select"); if (el) { el.focus(); if (el.select) el.select(); } } }, [on]);
   if (c.mode !== "edit" || field.type === "image") return <span className={className}>{children ?? <FieldValue field={field} value={value} />}</span>;
   if (!on && (field.type === "media" || field.type === "link")) {
@@ -129,8 +133,8 @@ export function EditableValue({ entityId, rec, field, className = "", children }
   }
   if (!on) {
     return (
-      <span role="button" tabIndex={0} title="Click to edit" data-edit={field.name} className={className + " rounded cursor-text hover:outline hover:outline-2 hover:outline-dashed hover:outline-rose-400"}
-        onClick={(e) => { e.stopPropagation(); setV(value ?? ""); setOn(true); }} onKeyDown={(e) => { if (e.key === "Enter") { setV(value ?? ""); setOn(true); } }}>
+      <span ref={shown} role="button" tabIndex={0} title="Click to edit" data-edit={field.name} className={className + " rounded cursor-text hover:outline hover:outline-2 hover:outline-dashed hover:outline-rose-400"}
+        onClick={(e) => { e.stopPropagation(); setV(value ?? ""); setOn(true); }} onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); setV(value ?? ""); setOn(true); } }}>
         {children ?? <FieldValue field={field} value={value} />}
       </span>
     );
@@ -139,11 +143,11 @@ export function EditableValue({ entityId, rec, field, className = "", children }
     setOn(false);
     let out = x;
     if (["money", "number", "rating"].includes(field.type)) out = x === "" ? "" : Number(x) || 0;
-    if (out !== value) c.A.setValue(entityId, rec.id, field.id, out);
+    if (out !== value) { c.A.setValue(entityId, rec.id, field.id, out); setSaved((n) => n + 1); if (c.saved) c.saved(); }
   };
   return (
     <span ref={box} className="inline-block min-w-[200px]" onClick={(e) => e.stopPropagation()}
-      onKeyDown={(e) => { if (e.key === "Enter" && field.type !== "longtext") { e.preventDefault(); save(v); } if (e.key === "Escape") setOn(false); }}
+      onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter" && field.type !== "longtext") { e.preventDefault(); save(v); } if (e.key === "Escape") setOn(false); }}
       onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) save(v); }}>
       <FieldInput field={field} value={v} onChange={setV} people={c.data.users.map((u) => u.name)} />
     </span>

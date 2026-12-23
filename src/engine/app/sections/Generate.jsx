@@ -11,7 +11,7 @@
 
 import { useState } from "react";
 import { Sparkles, Send, Link2, FileUp, ImagePlus, Check, X, Bookmark, Copy, Download } from "lucide-react";
-import { Zone, pickPicture, useDemo } from "../kit";
+import { Text, Zone, pickPicture, useDemo } from "../kit";
 import { Btn } from "./ui";
 
 const prompt = (bp, idea, input, history) => `You are the AI inside the app "${bp.names.app}". ${bp.ai?.task || `The app: ${idea}`}
@@ -45,7 +45,7 @@ export default function Generate({ section }) {
     if (!t) { setErr("Write something first"); return; }
     setErr("");
     const ready = ai.examples.find((x) => x.input === t);
-    if (ready) { finish(t, ready.result); setInput(""); return; }
+    if (ready) { finish(ready.label || t, ready.result); setInput(""); return; }
     if (!c.ask) { setErr("The AI is not connected here. Try one of the examples."); return; }
     setBusy(true);
     try {
@@ -108,11 +108,14 @@ export default function Generate({ section }) {
       {result && (
         <div className="mt-5 rounded-2xl border-2 border-zinc-900 bg-white p-5" data-result>
           <div className="flex items-center justify-between mb-3">
-            <div className="text-xs font-bold uppercase tracking-wide text-zinc-500">Result</div>
+            <div className="min-w-0">
+              <div className="text-xs font-bold uppercase tracking-wide text-zinc-500"><Text p="ai.resultName" d={ai.resultName || "Your result"} /></div>
+              {result.input && <div className="text-sm text-zinc-600 mt-1 truncate" data-input>From: {result.input.length > 90 ? result.input.slice(0, 90) + "…" : result.input}</div>}
+            </div>
             <div className="flex gap-2">
               <Btn kind="ghost" onClick={() => { try { navigator.clipboard.writeText(result.text); } catch {} setCopied(true); setTimeout(() => setCopied(false), 1500); }}><Copy size={14} />{copied ? "Copied" : "Copy"}</Btn>
               <Zone f="f.share" inline><Btn kind="ghost" onClick={() => { try { navigator.clipboard.writeText(`https://demo.startzig.com/r/${Date.now().toString(36)}`); } catch {} setCopied(true); setTimeout(() => setCopied(false), 1500); }}>Share</Btn></Zone>
-              <Zone f="f.export" inline><Btn kind="ghost" onClick={() => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([result.text], { type: "text/plain" })); a.download = "result.txt"; a.click(); }}><Download size={14} />Export</Btn></Zone>
+              <Zone f="f.export" inline><Btn kind="ghost" onClick={() => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([result.text], { type: "text/plain" })); a.download = `${(ai.resultName || "result").toLowerCase().replace(/[^a-z0-9]+/g, "-")}.txt`; a.click(); }}><Download size={14} />Export</Btn></Zone>
             </div>
           </div>
           {file && file.src && ai.output === "image" && <img src={file.src} alt="" className="h-40 rounded-lg mb-3" />}

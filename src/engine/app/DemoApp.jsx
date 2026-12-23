@@ -91,7 +91,7 @@ function Shell() {
     <div data-skin={design.id} className="sz bg-white rounded-2xl border border-zinc-200 overflow-hidden min-h-[640px] flex flex-col" dir="ltr">
       <style>{skinCss(design.id)}</style>
       <header className="sz-head flex items-center gap-6 px-6 h-16 border-b border-zinc-100">
-        <button type="button" onClick={() => switchTo("customer", { page: userPages[0]?.id })} className="flex items-center gap-2 whitespace-nowrap">
+        <button type="button" onClick={() => switchTo("customer", { page: userPages[0]?.id })} className="group flex items-center gap-2 whitespace-nowrap">
           <span className="sz-logo w-8 h-8 rounded-full flex items-center justify-center"><Logo size={16} /></span>
           <span className="sz-name text-xl font-extrabold"><Text p="app.name" d={bp.names.app} dbl /></span>
         </button>
@@ -100,7 +100,7 @@ function Shell() {
             const badge = !admin && p.sections.some((s) => s.type === "conversation") ? unreadMsgs : 0;
             return (
               <button key={p.id} type="button" data-feature={p.feature || undefined} onClick={() => switchTo("customer", { page: p.id })}
-                className={"flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap " + (!admin && current === p.id && !nav.screen ? "bg-zinc-100 text-zinc-900" : "text-zinc-500 hover:text-zinc-900") + (p.feature && c.flash === p.feature ? " ring-4 ring-amber-400" : "")}>
+                className={"group flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap " + (!admin && current === p.id && !nav.screen ? "bg-zinc-100 text-zinc-900" : "text-zinc-500 hover:text-zinc-900") + (p.feature && c.flash === p.feature ? " ring-4 ring-amber-400" : "")}>
                 <Text p={`nav.customer.${p.id}`} d={p.name} dbl />
                 {badge ? <span className="ml-0.5 rounded-full bg-rose-600 text-white text-[10px] px-1.5">{badge}</span> : null}
               </button>
@@ -108,7 +108,7 @@ function Shell() {
           })}
           {adminPages.length > 0 && (
             <button type="button" onClick={() => switchTo("provider", { page: adminPages[0].id })}
-              className={"flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap " + (admin ? "bg-zinc-100 text-zinc-900" : "text-zinc-500 hover:text-zinc-900")}>
+              className={"group flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap " + (admin ? "bg-zinc-100 text-zinc-900" : "text-zinc-500 hover:text-zinc-900")}>
               <Shield size={14} /><Text p="nav.admin" d="Admin" dbl />
             </button>
           )}
@@ -137,7 +137,7 @@ function Shell() {
           <div className="flex items-center gap-1 mb-5 pb-3 border-b border-zinc-200" data-admin-tabs>
             {adminPages.map((p) => (
               <button key={p.id} type="button" data-feature={p.feature || undefined} onClick={() => go({ page: p.id })}
-                className={"px-3 py-1.5 rounded-lg text-sm font-semibold whitespace-nowrap " + (current === p.id && !nav.screen ? "bg-zinc-900 text-white" : "text-zinc-500 hover:text-zinc-900") + (p.feature && c.flash === p.feature ? " ring-4 ring-amber-400" : "")}>
+                className={"group px-3 py-1.5 rounded-lg text-sm font-semibold whitespace-nowrap " + (current === p.id && !nav.screen ? "bg-zinc-900 text-white" : "text-zinc-500 hover:text-zinc-900") + (p.feature && c.flash === p.feature ? " ring-4 ring-amber-400" : "")}>
                 <Text p={`nav.provider.${p.id}`} d={p.name} dbl />
               </button>
             ))}

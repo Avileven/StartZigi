@@ -309,10 +309,10 @@ export function validateBlueprint(input, hint = {}) {
     const output = ['text', 'list', 'image', 'score', 'report', 'media'].includes(str(aiRaw.output)) ? str(aiRaw.output) : 'text';
     if (!input.length) note('B004', 'added', 'ai.input', 'No input kind for the AI tool, used text');
     if (aiRaw.output !== undefined && output !== str(aiRaw.output)) note('B004', 'changed', 'ai.output', `Output "${str(aiRaw.output)}" is not known, used text`);
-    const examples = arr(aiRaw.examples).map((x) => obj(x)).map((x) => ({ input: str(x.input), result: typeof x.result === 'string' ? x.result.trim().slice(0, 2000) : str(x.result) }))
+    const examples = arr(aiRaw.examples).map((x) => obj(x)).map((x) => ({ input: str(x.input), label: str(x.label).slice(0, 90), result: typeof x.result === 'string' ? x.result.trim().slice(0, 2000) : str(x.result) }))
       .filter((x) => x.input && x.result).slice(0, LIMITS.examples);
     if (examples.length < LIMITS.examples) note('B004', 'added', 'ai.examples', `Only ${examples.length} ready examples; the person's own input is answered live by the AI`);
-    ai = { form: form || 'one', input: input.length ? input : ['text'], output, task: str(aiRaw.task) || str(aiRaw.instruction), examples };
+    ai = { form: form || 'one', input: input.length ? input : ['text'], output, task: str(aiRaw.task) || str(aiRaw.instruction), resultName: str(aiRaw.resultName).slice(0, 40), examples };
     if (!ai.task) note('B004', 'added', 'ai.task', 'No instruction for the AI tool, it will use the idea text');
   }
 
