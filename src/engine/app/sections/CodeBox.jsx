@@ -61,7 +61,7 @@ export default function CodeBox({ page }) {
         </div>
         <textarea aria-label="Code" value={code} onChange={(e) => setCode(e.target.value)} spellCheck={false}
           onKeyDown={(e) => { if (e.key === "Tab") { e.preventDefault(); const el = e.currentTarget; const s = el.selectionStart; setCode(code.slice(0, s) + "  " + code.slice(el.selectionEnd)); setTimeout(() => { el.selectionStart = el.selectionEnd = s + 2; }, 0); } if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) setRes(run(code)); }}
-          className="w-full h-64 bg-zinc-900 text-emerald-200 font-mono text-sm p-4 outline-none resize-y" />
+          className="w-full h-64 bg-[#16181d] text-emerald-200 font-mono text-sm p-4 outline-none resize-y" />
       </div>
       {res && <div className={"mt-3 rounded-2xl border p-4 font-mono text-sm whitespace-pre-wrap " + (res.ok ? "border-zinc-200 bg-white" : "border-rose-300 bg-rose-50 text-rose-800")} data-output>{res.lines.join("\n")}{res.ms !== undefined && <div className="text-xs text-zinc-400 mt-2 font-sans">{res.ms} ms</div>}</div>}
       <form className="flex gap-2 mt-3" onSubmit={(e) => { e.preventDefault(); const t = title.trim() || `Snippet ${saved.length + 1}`; c.act((d, tt) => { L(d, "snippets").unshift({ id: uid("sn"), page: page.id, userId: tt.me, title: t, code }); }); setTitle(""); }}>

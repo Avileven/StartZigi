@@ -16,6 +16,7 @@
 // v0.3: levels are also set per base (base.personal, base.team, base.marketplace, base.community, base.ai),
 // in the LEVELS table at the end of the lists. "tpl.marketplace" is kept as it was, for the v0.2 Studio.
 // The base levels are a proposal by Claude (22.12), except base.ai which the founder approved.
+// 23.12: a feature is offered in a base only where it has a place on the screen (founder: every feature shown must change the demo).
 
 /** @typedef {'core'|'advanced'|'later'|'none'} Level */
 
@@ -94,8 +95,8 @@ export const FEATURES = [
     blurb: 'Put several things in a cart and order them together', level: { 'tpl.marketplace': 'later' } },
   { id: 'f.approval', name: 'Listing approval', source: 'doc', concepts: ['process.approval'], needs: [],
     blurb: 'A site admin approves listings before they go live', level: { 'tpl.marketplace': 'later' } },
-  { id: 'f.subscriptions', name: 'Subscriptions', source: 'doc', concepts: ['commerce.subscription'], needs: [],
-    blurb: 'Monthly plans', level: { 'tpl.marketplace': 'none' } },
+  { id: 'f.subscriptions', name: 'Pricing', source: 'doc', concepts: ['commerce.subscription'], needs: [],
+    blurb: 'A pricing page: plans, prices and what each includes, all editable', level: { 'tpl.marketplace': 'none' } },
   // ---- v0.3 (22.12): new features from the 774-idea test ----
   { id: 'f.order', name: 'Orders', source: 'test774', concepts: ['commerce.order'], needs: [],
     blurb: 'Order a product or a service package, the provider handles the order', level: {} },
@@ -134,12 +135,12 @@ export const FEATURES = [
  * Columns:          personal team market community ai
  */
 const LEVELS = {
-  'f.profiles':      'a c c c c',
+  'f.profiles':      'n c c c c',
   'f.items':         'c c c n n',
   'f.catalog':       'n n c n n',
   'f.categories':    'a a c a n',
   'f.images':        'a a c a n',
-  'f.booking':       'n n c a n',
+  'f.booking':       'n n c n n',
   'f.search':        'a a a a n',
   'f.favorites':     'a a a a a',
   'f.reviews':       'n n a n n',
@@ -148,21 +149,21 @@ const LEVELS = {
   'f.messages':      'n a a a n',
   'f.notifications': 'a a a a a',
   'f.calendar':      'a a a a n',
-  'f.capacity':      'n n a a n',
-  'f.payment':       'a n a a a',
+  'f.capacity':      'n n a n n',
+  'f.payment':       'n n a n n',
   'f.receipts':      'n n a n n',
   'f.stats':         'a a a a n',
-  'f.checklist':     'a a a n n',
+  'f.checklist':     'n n a n n',
   'f.note':          'n n a n n',
   'f.share':         'a a a a a',
   'f.cart':          'n n a n n',
   'f.approval':      'n a l n n',
-  'f.subscriptions': 'a n a a a',
+  'f.subscriptions': 'a a a a a',
   'f.order':         'n n a n n',
-  'f.assign':        'n c n n a',
+  'f.assign':        'n c n n n',
   'f.reminders':     'a a a n n',
-  'f.posts':         'n a n c n',
-  'f.reactions':     'n a n c n',
+  'f.posts':         'n n n c n',
+  'f.reactions':     'n n n c n',
   'f.course':        'a n a a n',
   'f.ledger':        'a a n n n',
   'f.match':         'n n a a n',
@@ -194,7 +195,7 @@ const GENERIC_BLURBS = {
   'f.calendar': 'Dates on records and a calendar', 'f.payment': 'Pay inside the app (test card)',
   'f.checklist': 'A checklist on each record', 'f.share': 'Copy a link to a record',
   'f.approval': 'An admin approves records before they count', 'f.capacity': 'Limited spots and a waitlist',
-  'f.follow': 'Follow people and hear what they post', 'f.subscriptions': 'Monthly plans for using the app',
+  'f.follow': 'Follow people and hear what they post', 'f.subscriptions': 'A pricing page: plans, prices and what each includes, all editable',
 };
 
 /** Names that read better per base (the feature itself is the same). */

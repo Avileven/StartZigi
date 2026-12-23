@@ -53,7 +53,7 @@ export default function Live({ page }) {
 
   if (!inRoom) {
     return (
-      <div className="mb-6 rounded-2xl bg-zinc-900 text-white p-10 text-center" data-live>
+      <div className="mb-6 rounded-2xl bg-[#16181d] text-white p-10 text-center" data-live>
         <div className="text-2xl font-extrabold">Live room</div>
         <div className="text-zinc-400 mt-1">{others.length} people are here: {others.map((u) => u.name).join(", ")}</div>
         <Btn className="mt-5" onClick={() => setIn(true)}><Video size={16} />Join</Btn>
@@ -62,7 +62,7 @@ export default function Live({ page }) {
   }
   return (
     <div className="mb-6 grid grid-cols-[1fr_300px] gap-4" data-live>
-      <div className="rounded-2xl bg-zinc-900 p-3">
+      <div className="rounded-2xl bg-[#16181d] p-3">
         <div className="grid grid-cols-3 gap-3">
           <div className="relative aspect-video rounded-xl bg-zinc-800 overflow-hidden">
             {cam && !camErr ? <video ref={video} autoPlay muted playsInline className="w-full h-full object-cover -scale-x-100" /> : <div className="w-full h-full flex items-center justify-center text-zinc-400 text-xs text-center p-2">{camErr || "Camera off"}</div>}

@@ -53,7 +53,7 @@ export default function Feed({ section }) {
           <article key={r.id} data-rec={r.id} className="rounded-2xl border border-zinc-200 bg-white p-4 mb-3">
             <div className="flex items-center gap-2 mb-2">
               <Img k={`user.${r.ownerId}`} word="portrait" n={2} round className="w-8 h-8" editable={false} />
-              <b className="text-sm">{nameOfUser(d, r.ownerId)}</b><span className="text-xs text-zinc-400">{ago(r.createdAt)}</span>
+              <button type="button" onClick={() => c.go({ screen: "person", id: r.ownerId })} className="text-sm font-bold hover:underline">{nameOfUser(d, r.ownerId)}</button><span className="text-xs text-zinc-400">{ago(r.createdAt)}</span>
             </div>
             <button type="button" onClick={() => c.go({ screen: "record", id: r.id })} className="text-left w-full whitespace-pre-line">{String(val(r, body) || titleOf(entity, r))}</button>
             {extra.map((f) => <div key={f.id} className="text-sm text-zinc-500 mt-1">{f.name}: <FieldValue field={f} value={val(r, f)} /></div>)}

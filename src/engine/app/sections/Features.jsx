@@ -3,7 +3,7 @@
 // Created: 2026-12-22
 // Target path in the project: src/engine/app/sections/Features.jsx
 //
-// Pages: Cart, Orders, Applications, Matches, Plans, Approvals.
+// Pages: Cart, Orders, Applications, Matches, Pricing, Approvals.
 // Blocks: Reminders and Money in & out and Split costs (on the Dashboard), Lessons and Remind me and
 // Apply and Order and Send for approval (on a record page), Export (on lists).
 
@@ -20,7 +20,7 @@ const box = "rounded-2xl border border-zinc-200 bg-white p-5";
 /* ===================================================================== */
 
 export default function FeatureSection({ section }) {
-  const V = { "f.cart": CartPage, "f.order": OrdersPage, "f.apply": ApplicationsPage, "f.match": MatchesPage, "f.subscriptions": PlansPage, "f.approval": ApprovalsPage }[section.feature];
+  const V = { "f.cart": CartPage, "f.order": OrdersPage, "f.apply": ApplicationsPage, "f.match": MatchesPage, "f.subscriptions": PricingPage, "f.approval": ApprovalsPage }[section.feature];
   return V ? <V /> : null;
 }
 
@@ -137,23 +137,115 @@ function MatchesPage() {
   );
 }
 
-const PLANS = [["Free", 0, "The basics"], ["Pro", 9, "Everything, for one person"], ["Team", 29, "Everything, for up to 10 people"]];
-function PlansPage() {
+/* ---------------- Pricing (23.12: the business model, all editable) ---------------- */
+
+const DEFAULT_PLANS = {
+  'base.marketplace': [["Starter", 0, "List and get booked", ["Up to 3 listings", "Booking requests", "10% fee per booking"], "Start free", false], ["Pro", 19, "For busy providers", ["Unlimited listings", "Featured in search", "5% fee per booking", "Payouts every week"], "Go Pro", true], ["Business", 49, "For teams and shops", ["Everything in Pro", "Team accounts", "2% fee per booking", "Priority support"], "Talk to us", false]],
+  'base.team': [["Free", 0, "For small teams", ["Up to 3 members", "Board and calendar", "1 project"], "Start free", false], ["Team", 12, "Per member", ["Unlimited projects", "Approvals", "Reminders", "Export"], "Start trial", true], ["Business", 25, "Per member", ["Everything in Team", "Admin controls", "Priority support"], "Talk to us", false]],
+  'base.community': [["Member", 0, "Join and post", ["Read and post", "Like and comment", "Follow people"], "Join free", false], ["Supporter", 5, "Back the community", ["Supporter badge", "Early access", "Monthly meetup"], "Support us", true], ["Patron", 15, "For our biggest fans", ["Everything in Supporter", "Private events", "Say on what's next"], "Become a patron", false]],
+  default: [["Free", 0, "Try it out", ["The basics", "Limited use", "Community help"], "Start free", false], ["Pro", 9, "For one person", ["Everything unlimited", "History and export", "Priority speed"], "Go Pro", true], ["Team", 29, "For up to 10 people", ["Everything in Pro", "Shared space", "Admin controls"], "Talk to us", false]],
+};
+const planId = () => "pl" + Math.random().toString(36).slice(2, 8);
+
+/** The pricing of this demo: kept in the data, started from the AI's plans or from the base. */
+export function pricingOf(c) {
+  if (c.data.pricing) return c.data.pricing;
+  const ai = c.bp.pricing && c.bp.pricing.plans;
+  const src = ai && ai.length >= 2 ? ai.map((p) => [p.name, p.price, p.blurb, p.features, p.cta, p.highlight]) : DEFAULT_PLANS[c.bp.base] || DEFAULT_PLANS.default;
+  const plans = src.map(([name, price, blurb, features, cta, highlight], i) => ({ id: `p${i}`, name, price, blurb, features: [...features], cta: cta || (price ? "Choose plan" : "Start free"), highlight: !!highlight }));
+  if (!plans.some((p) => p.highlight) && plans[1]) plans[1].highlight = true;
+  return { plans, yearlyOff: 20, badge: "Most popular" };
+}
+
+/** A word you can change in place (Edit mode). */
+function Inline({ value, onSave, className = "", number = false, label }) {
   const c = useDemo();
-  const { data: d, A, has } = c;
+  const [on, setOn] = useState(false);
+  if (c.mode !== "edit") return <span className={className}>{value}</span>;
+  if (on) {
+    return <input autoFocus aria-label={label} defaultValue={value} inputMode={number ? "decimal" : undefined}
+      onBlur={(e) => { setOn(false); const v = number ? Math.max(0, Number(e.target.value.replace(/[^\d.]/g, "")) || 0) : e.target.value.trim(); if (v !== "" && v !== value) onSave(v); }}
+      onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") setOn(false); }}
+      className={"bg-transparent outline outline-2 outline-rose-400 rounded px-1 " + className} style={{ width: number ? "5ch" : "100%" }} />;
+  }
+  return <span role="button" tabIndex={0} title="Click to edit" data-edit={label} onClick={() => setOn(true)} onKeyDown={(e) => { if (e.key === "Enter") setOn(true); }} className={className + " cursor-text rounded hover:outline hover:outline-2 hover:outline-dashed hover:outline-rose-400"}>{value}</span>;
+}
+
+function PricingPage() {
+  const c = useDemo();
+  const { data: d } = c;
+  const P = pricingOf(c);
+  const edit = c.mode === "edit";
+  const [yearly, setYearly] = useState(false);
+  const [pay, setPay] = useState(null);
+  const [newLine, setNewLine] = useState({});
+  const save = (fn) => c.act((dd) => { const x = JSON.parse(JSON.stringify(dd.pricing || P)); fn(x); dd.pricing = x; });
+  const setPlan = (id, patch) => save((x) => { x.plans = x.plans.map((p) => (p.id === id ? { ...p, ...patch } : p)); });
   const sub = L(d, "subs").find((s) => s.userId === c.meId);
-  const current = sub ? sub.plan : "Free";
+  const current = sub ? sub.plan : (P.plans.find((p) => !p.price) || {}).name;
+  const price = (p) => (yearly ? Math.round(p.price * 12 * (1 - P.yearlyOff / 100)) : p.price);
+  const subscribe = (p) => {
+    c.act((dd, t) => {
+      dd.subs = L(dd, "subs").filter((s) => s.userId !== t.me);
+      dd.subs.push({ userId: t.me, plan: p.name, price: price(p), yearly, since: Date.now() });
+      t.notify(t.me, "task", `You are on the ${p.name} plan`, { page: "pricing" }, `Welcome to ${p.name}`, `Your ${p.name} plan is active${p.price ? ` · ${money(price(p))} per ${yearly ? "year" : "month"}` : ""}.`, true);
+    });
+    setPay(null);
+  };
   return (
-    <div className="grid grid-cols-3 gap-5">
-      {PLANS.map(([name, price, blurb]) => (
-        <div key={name} className={"rounded-2xl border bg-white p-6 " + (current === name ? "border-zinc-900 border-2" : "border-zinc-200")}>
-          <div className="font-bold">{name}</div>
-          <div className="text-3xl font-extrabold mt-2">{price ? `$${price}` : "$0"}<span className="text-sm font-normal text-zinc-500">/month</span></div>
-          <div className="text-sm text-zinc-500 mt-2 h-10">{blurb}</div>
-          {current === name ? <div className="mt-4 text-sm font-semibold text-emerald-700 flex items-center gap-1"><Check size={16} />Your plan</div>
-            : <Btn className="w-full mt-4" onClick={() => A.subscribe(name === "Free" ? null : name, has("f.payment") && price > 0)}>{price ? (has("f.payment") ? `Subscribe · test card` : "Subscribe") : "Switch to Free"}</Btn>}
+    <div>
+      <div className="flex items-center justify-center gap-3 mb-8">
+        <div className="inline-flex rounded-full border border-zinc-200 bg-white p-1">
+          {[["Monthly", false], ["Yearly", true]].map(([l, v]) => <button key={l} type="button" onClick={() => setYearly(v)} className={"rounded-full px-5 h-9 text-sm font-semibold " + (yearly === v ? "bg-zinc-900 text-white" : "")}>{l}</button>)}
         </div>
-      ))}
+        <span className="text-sm font-semibold text-emerald-700">Save <Inline label="Yearly discount" number value={P.yearlyOff} onSave={(v) => save((x) => { x.yearlyOff = Math.min(90, v); })} />% yearly</span>
+      </div>
+      <div className="grid gap-5" style={{ gridTemplateColumns: `repeat(${Math.min(4, P.plans.length + (edit ? 1 : 0))}, minmax(0, 1fr))` }}>
+        {P.plans.map((p) => (
+          <div key={p.id} data-plan={p.name} className={"relative rounded-2xl bg-white p-6 flex flex-col " + (p.highlight ? "border-2 border-zinc-900 shadow-md" : "border border-zinc-200")}>
+            {p.highlight && <span className="absolute -top-3 left-6 rounded-full bg-rose-600 text-white text-xs font-bold px-3 py-1"><Inline label="Badge" value={P.badge} onSave={(v) => save((x) => { x.badge = v; })} /></span>}
+            {edit && <div className="absolute top-3 right-3 flex gap-2 text-xs">
+              {!p.highlight && <button type="button" onClick={() => save((x) => { x.plans = x.plans.map((q) => ({ ...q, highlight: q.id === p.id })); })} className="text-zinc-500 hover:text-zinc-900">Highlight</button>}
+              {P.plans.length > 1 && <button type="button" aria-label={`Remove plan ${p.name}`} onClick={() => save((x) => { x.plans = x.plans.filter((q) => q.id !== p.id); })} className="text-zinc-400 hover:text-rose-600"><Trash2 size={14} /></button>}
+            </div>}
+            <div className="text-lg font-bold"><Inline label="Plan name" value={p.name} onSave={(v) => setPlan(p.id, { name: v })} /></div>
+            <div className="text-sm text-zinc-500 mt-1 min-h-[20px]"><Inline label="Plan line" value={p.blurb || (edit ? "Add a short line" : "")} onSave={(v) => setPlan(p.id, { blurb: v })} /></div>
+            <div className="mt-4 flex items-end gap-1">
+              <span className="text-4xl font-extrabold">$<Inline label="Price" number value={p.price} onSave={(v) => setPlan(p.id, { price: v })} /></span>
+              <span className="text-sm text-zinc-500 mb-1">/{yearly ? "year" : "month"}</span>
+            </div>
+            {yearly && p.price > 0 && <div className="text-xs text-zinc-500">{money(price(p))} a year, instead of {money(p.price * 12)}</div>}
+            <ul className="mt-5 space-y-2 text-sm flex-1">
+              {p.features.map((f, i) => (
+                <li key={i} className="flex items-start gap-2 group/line"><Check size={16} className="text-emerald-600 mt-0.5 shrink-0" />
+                  <Inline label="Plan feature" value={f} onSave={(v) => setPlan(p.id, { features: p.features.map((x, j) => (j === i ? v : x)) })} />
+                  {edit && <button type="button" aria-label={`Remove ${f}`} onClick={() => setPlan(p.id, { features: p.features.filter((_, j) => j !== i) })} className="ml-auto text-zinc-300 hover:text-rose-600 opacity-0 group-hover/line:opacity-100"><X size={13} /></button>}
+                </li>
+              ))}
+              {edit && <li><form onSubmit={(e) => { e.preventDefault(); const v = (newLine[p.id] || "").trim(); if (v) { setPlan(p.id, { features: [...p.features, v] }); setNewLine({ ...newLine, [p.id]: "" }); } }}>
+                <input value={newLine[p.id] || ""} onChange={(e) => setNewLine({ ...newLine, [p.id]: e.target.value })} placeholder="+ Add a line" aria-label={`Add a line to ${p.name}`} className="w-full h-8 rounded-lg border border-dashed border-zinc-300 px-2 text-sm" /></form></li>}
+            </ul>
+            {current === p.name ? <div className="mt-5 h-11 flex items-center justify-center text-sm font-semibold text-emerald-700 gap-1"><Check size={16} />Your plan</div>
+              : <Btn kind={p.highlight ? "primary" : "dark"} className="mt-5 h-11 w-full" onClick={() => (edit ? null : p.price ? setPay(p) : subscribe(p))}><Inline label="Button text" value={p.cta} onSave={(v) => setPlan(p.id, { cta: v })} /></Btn>}
+          </div>
+        ))}
+        {edit && P.plans.length < 4 && (
+          <button type="button" onClick={() => save((x) => { x.plans.push({ id: planId(), name: "New plan", price: 29, blurb: "", features: ["What is included"], cta: "Choose plan", highlight: false }); })}
+            className="rounded-2xl border-2 border-dashed border-zinc-300 text-zinc-500 font-semibold flex items-center justify-center gap-2 min-h-[300px]"><Plus size={18} />Add plan</button>
+        )}
+      </div>
+      {edit && <div className="text-xs text-zinc-500 text-center mt-4">Click any word or price to change it. Switch to Try it to subscribe.</div>}
+      {pay && (
+        <div className="fixed inset-0 z-40 bg-black/40 flex items-center justify-center" onClick={() => setPay(null)}>
+          <div className="w-[420px] rounded-2xl bg-white p-6" onClick={(e) => e.stopPropagation()}>
+            <div className="text-xl font-extrabold">Subscribe to {pay.name}</div>
+            <div className="mt-3 flex justify-between text-sm"><span>{pay.name} · {yearly ? "yearly" : "monthly"}</span><b>{money(price(pay))}/{yearly ? "year" : "month"}</b></div>
+            <div className="mt-4 rounded-xl bg-zinc-50 border border-zinc-200 p-3 text-sm">Card ending 4242</div>
+            <Btn className="w-full h-11 mt-4" onClick={() => subscribe(pay)}>Pay {money(price(pay))}</Btn>
+            <button type="button" className="w-full text-sm text-zinc-500 mt-2" onClick={() => setPay(null)}>Cancel</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

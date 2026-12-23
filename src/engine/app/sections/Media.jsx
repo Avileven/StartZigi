@@ -51,7 +51,7 @@ function Sample({ video, label, compact }) {
   const btn = <button type="button" aria-label={on ? "Pause sample" : "Play sample"} onClick={(e) => { e.stopPropagation(); setT(0); setOn(!on); }} className="w-9 h-9 rounded-full bg-white text-zinc-900 flex items-center justify-center shrink-0">{on ? <Pause size={16} /> : <Play size={16} />}</button>;
   if (video && !compact) {
     return (
-      <div className="relative w-full max-w-md aspect-video rounded-xl overflow-hidden bg-zinc-900" onClick={(e) => e.stopPropagation()} data-media="video">
+      <div className="relative w-full max-w-md aspect-video rounded-xl overflow-hidden bg-[#16181d]" onClick={(e) => e.stopPropagation()} data-media="video">
         <canvas ref={cv} width={448} height={252} className="w-full h-full" />
         {!on && t === 0 && <div className="absolute inset-0 flex items-center justify-center text-white/80 text-sm">{label}</div>}
         <div className="absolute bottom-0 inset-x-0 p-2 flex items-center gap-2 bg-gradient-to-t from-black/60">{btn}{bar}<span className="text-white text-xs">0:0{Math.floor(t)} / 0:0{LEN}</span></div>
@@ -59,7 +59,7 @@ function Sample({ video, label, compact }) {
     );
   }
   return (
-    <div className="inline-flex items-center gap-2 rounded-full bg-zinc-900 text-white pl-1 pr-3 py-1 w-64 max-w-full" onClick={(e) => e.stopPropagation()} data-media="audio">
+    <div className="inline-flex items-center gap-2 rounded-full bg-[#16181d] text-white pl-1 pr-3 py-1 w-64 max-w-full" onClick={(e) => e.stopPropagation()} data-media="audio">
       {btn}<span className="text-xs truncate w-20">{label}</span>{bar}
     </div>
   );

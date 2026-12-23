@@ -19,12 +19,14 @@ import {
   User, List, LayoutGrid, Tags, Image, CalendarCheck, Search, Heart, Star, MessageSquareText, UserPlus, MessageCircle, Bell, CalendarDays,
   Users, CreditCard, Receipt, BarChart3, ListChecks, StickyNote, Share2, ShoppingCart, BadgeCheck, Repeat, Package, UserCheck, AlarmClock,
   Newspaper, ThumbsUp, GraduationCap, Wallet, HeartHandshake, FileSignature, Split, Sparkles, History, Download, Bookmark, ShieldCheck,
-  KeyRound, HardDrive, Map, RefreshCw, Bot,
+  KeyRound, HardDrive, Map, RefreshCw, Bot, Palette,
 } from "lucide-react";
 import { FEATURES, MODULES, getPart, levelOf, addPart, removePart, blurbOf } from "../library/library.js";
 import { getEntry } from "../dictionary/dictionary.js";
-import { blueprintFromContent, newDemo, migrateDemo, tools, sidesOf, IMPLEMENTED, focusTarget } from "./runtime.js";
+import { blueprintFromContent, newDemo, migrateDemo, tools, sidesOf, IMPLEMENTED, focusTarget, offered as fits } from "./runtime.js";
 import DemoApp from "./DemoApp";
+import { DESIGNS, getDesign } from "../library/designs.js";
+import { loadFonts } from "./skin.js";
 
 /* ---------------- storage (this browser) ---------------- */
 let dbp = null;
@@ -69,11 +71,12 @@ export default function Studio({ interpret, ask = null, examples = [] }) {
   const [focus, setFocus] = useState(null); // { link, n }
   const [flashF, setFlashF] = useState(null);
   const sideRef = useRef("customer");
+  const timers = useRef({});
   sideRef.current = side;
 
-  useEffect(() => { (async () => { const list = await loadDemos(); setDemos(list); setScreen(list.length ? "demos" : "idea"); })(); }, []);
+  useEffect(() => { loadFonts(); (async () => { const list = await loadDemos(); setDemos(list); setScreen(list.length ? "demos" : "idea"); })(); }, []);
 
-  const say = (m) => { setToast(m); clearTimeout(say.t); say.t = setTimeout(() => setToast(""), 3000); };
+  const say = (m) => { setToast(m); clearTimeout(timers.current.toast); timers.current.toast = setTimeout(() => setToast(""), 3000); };
   const setDemo = (next) => {
     demoRef.current = next; setDemoState(next);
     clearTimeout(saveTimer.current);
@@ -107,7 +110,7 @@ export default function Studio({ interpret, ask = null, examples = [] }) {
   /* ---------------- parts ---------------- */
   function show(id) {
     const t = focusTarget(demoRef.current, id, sideRef.current);
-    setFlashF(id); clearTimeout(show.t); show.t = setTimeout(() => setFlashF(null), 4000);
+    setFlashF(id); clearTimeout(timers.current.flash); timers.current.flash = setTimeout(() => setFlashF(null), 4000);
     if (!t) return;
     if (t.side !== sideRef.current) setSide(t.side);
     setMode("edit");
@@ -118,7 +121,18 @@ export default function Studio({ interpret, ask = null, examples = [] }) {
     const r = addPart(d.parts, id, d.base);
     if (r.error) { say(r.error); return; }
     if (!r.added.length) { show(id); return; }
-    mutate((x) => { x.parts = r.list.filter((p) => IMPLEMENTED.has(p)); x.changes = (x.changes || 0) + 1; });
+    mutate((x) => {
+      x.parts = r.list.filter((p) => IMPLEMENTED.has(p)); x.changes = (x.changes || 0) + 1;
+      // Email / SMS: everyone in the demo gets a first message at once, so the inbox has something real in it
+      if (id === "mod.email" || id === "mod.sms") {
+        const app = x.texts["app.name"] || x.blueprint.names.app;
+        x.data.outbox = x.data.outbox || [];
+        for (const u of x.data.users) {
+          if (id === "mod.email") x.data.outbox.unshift({ id: `o${Math.random().toString(36).slice(2, 9)}`, channel: "email", userId: u.id, to: `${u.name.toLowerCase().replace(/\W/g, "")}@example.com`, subject: `Welcome to ${app}, ${u.name}`, body: `Hi ${u.name},\n\nYour ${app} account is ready. We will email you here when something needs you.`, link: { page: "" }, read: false, createdAt: Date.now() });
+          else x.data.outbox.unshift({ id: `o${Math.random().toString(36).slice(2, 9)}`, channel: "sms", userId: u.id, to: u.name, subject: "", body: `${app}: welcome, ${u.name}! We will text you here when something needs you.`, link: { page: "" }, read: false, createdAt: Date.now() });
+        }
+      }
+    });
     show(id);
   }
   function remove(id) {
@@ -212,7 +226,7 @@ export default function Studio({ interpret, ask = null, examples = [] }) {
   if (!demo || !ctx) return <Frame />;
   const base = demo.base;
   const outCount = demo.data.outbox.length;
-  const offered = (all) => all.filter((p) => IMPLEMENTED.has(p.id) && levelOf(p.id, base) === "advanced");
+  const offered = (all) => all.filter((p) => levelOf(p.id, base) === "advanced" && fits(demo, p.id));
   const tile = (p, on) => {
     const Icon = ICONS[p.id] || Puzzle;
     return (
@@ -253,11 +267,8 @@ export default function Studio({ interpret, ask = null, examples = [] }) {
         <Seg value={mode} onChange={setMode} options={[["edit", "Edit"], ["try", "Try it"]]} />
         {sides.length > 1 && <Seg value={side} onChange={setSide} options={sides.map((s, i) => [s, `As ${roles[i]}`])} />}
         <div className="flex-1" />
-        {(demo.parts.includes("mod.email") || demo.parts.includes("mod.sms")) && (
-          <button type="button" onClick={() => setDrawer("outbox")} className={"h-10 px-3 rounded-xl border border-zinc-300 bg-white text-sm font-semibold flex items-center gap-1.5 " + (["mod.email", "mod.sms"].includes(flashF) ? "ring-4 ring-amber-400" : "")}><Inbox size={16} />Outbox{outCount ? <span className="rounded-full bg-zinc-900 text-white text-[10px] px-1.5">{outCount}</span> : null}</button>
-        )}
         <button type="button" onClick={() => say("Sharing is coming soon")} className="h-10 px-4 rounded-xl border border-zinc-300 bg-white font-semibold text-sm flex items-center gap-2">Share <Soon /></button>
-        <button type="button" onClick={() => say("Adding design is coming soon")} className="h-10 px-4 rounded-xl bg-zinc-900 text-white font-semibold text-sm flex items-center gap-2">Add design <Soon dark /></button>
+        <button type="button" onClick={() => setDrawer("design")} className="h-10 px-4 rounded-xl bg-zinc-900 text-white font-semibold text-sm flex items-center gap-2"><Palette size={16} />Design · {getDesign(demo.blueprint.design).name}</button>
       </header>
 
       <div className="flex-1 flex min-h-0">
@@ -269,7 +280,7 @@ export default function Studio({ interpret, ask = null, examples = [] }) {
               ))}
             </div>
             {tab === "features" && panel(FEATURES)}
-            {tab === "modules" && <><div className="text-xs text-zinc-500 mb-3">Services that work behind the features. A feature that needs one adds it by itself.</div>{panel(MODULES)}</>}
+            {tab === "modules" && <><div className="text-xs text-zinc-500 mb-3">How the app reaches people outside it.</div>{panel(MODULES.filter((m) => m.id === "mod.email" || m.id === "mod.sms"))}</>}
           </aside>
         )}
         <main className={"flex-1 overflow-y-auto p-5 " + (mode === "try" ? "px-16" : "")}
@@ -285,8 +296,13 @@ export default function Studio({ interpret, ask = null, examples = [] }) {
       {drawer && (
         <div className="fixed inset-0 z-50 bg-black/40 flex justify-end" onClick={() => setDrawer(null)}>
           <div className="w-[480px] h-full bg-white p-5 overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between mb-1"><h2 className="text-xl font-extrabold">{drawer === "outbox" ? "Outbox" : "What we understood"}</h2><button type="button" aria-label="Close" onClick={() => setDrawer(null)}><X size={20} /></button></div>
-            {drawer === "outbox" ? (
+            <div className="flex items-center justify-between mb-1"><h2 className="text-xl font-extrabold">{drawer === "outbox" ? "Outbox" : drawer === "design" ? "Design" : "What we understood"}</h2><button type="button" aria-label="Close" onClick={() => setDrawer(null)}><X size={20} /></button></div>
+            {drawer === "design" ? (
+              <>
+                <div className="text-xs text-zinc-500 mb-4">A starting look for the whole demo. Switch any time; your content stays.</div>
+                {DESIGNS.map((x) => <DesignCard key={x.id} d={x} on={getDesign(demo.blueprint.design).id === x.id} pick={() => mutate((y) => { y.blueprint.design = x.id; y.changes = (y.changes || 0) + 1; })} />)}
+              </>
+            ) : drawer === "outbox" ? (
               <>
                 <div className="text-xs text-zinc-500 mb-4">What the demo would have sent. Nothing is sent for real.</div>
                 {demo.data.outbox.length ? demo.data.outbox.map((o) => (
@@ -326,6 +342,25 @@ function Understood({ demo }) {
       <div className="font-bold mt-5 mb-2">Not in the library yet</div>
       {bp.gaps && bp.gaps.length ? bp.gaps.map((g, i) => <div key={i} className="py-1">• {g}</div>) : <div className="text-zinc-500">Nothing.</div>}
     </div>
+  );
+}
+
+/** A card in the Design gallery: a small picture of the design. */
+function DesignCard({ d, on, pick }) {
+  const c = d.c;
+  return (
+    <button type="button" aria-label={`Use design ${d.name}`} aria-pressed={on} onClick={pick} className={"w-full text-left rounded-2xl border-2 mb-3 overflow-hidden " + (on ? "border-zinc-900" : "border-transparent hover:border-zinc-300")}>
+      <div style={{ background: c.bg, fontFamily: d.fonts.body }}>
+        <div className="flex items-center gap-2 px-3 h-9" style={{ background: c.head, color: c.headInk }}><span className="w-5 h-5 rounded-full" style={{ background: c.primary }} /><span className="text-sm" style={{ fontFamily: d.fonts.display, fontWeight: 700 }}>{d.name}</span></div>
+        <div className="px-4 py-4" style={{ background: c.hero, color: c.heroInk }}>
+          <div className="text-[10px] font-semibold tracking-widest" style={{ color: c.heroAccent, fontFamily: d.fonts.eyebrow, textTransform: d.upper ? "uppercase" : "none" }}>A starting look</div>
+          <div className="text-2xl leading-tight mt-1" style={{ fontFamily: d.fonts.display, fontWeight: d.id === "design.editorial" ? 400 : 800 }}>Make it yours. <span style={{ color: c.heroAccent, fontStyle: d.italic ? "italic" : "normal" }}>Try it now.</span></div>
+          <span className="inline-block mt-3 px-3 py-1 text-xs font-semibold" style={{ background: c.primary, color: c.primaryInk, borderRadius: d.r.btn }}>Get started</span>
+        </div>
+        <div className="flex gap-2 p-3">{[0, 1].map((i) => <div key={i} className="flex-1 h-12" style={{ background: c.surface, border: `1px solid ${c.line}`, borderRadius: d.r.card }} />)}</div>
+      </div>
+      <div className="px-3 py-2 bg-white flex items-center justify-between"><span className="font-bold text-sm">{d.name}</span><span className="text-xs text-zinc-500">{on ? "In use" : d.mood.split(":")[0]}</span></div>
+    </button>
   );
 }
 

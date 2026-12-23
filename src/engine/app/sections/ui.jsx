@@ -11,7 +11,7 @@ import { roles, val, titleOf, spotsLeft, ratingOf } from "../runtime.js";
 
 export function Btn({ children, onClick, kind = "primary", className = "", disabled, type = "button", label }) {
   const k = kind === "primary" ? "bg-rose-600 text-white hover:bg-rose-700" : kind === "dark" ? "bg-zinc-900 text-white" : kind === "danger" ? "border border-rose-300 text-rose-700 bg-white" : "border border-zinc-300 bg-white hover:bg-zinc-50";
-  return <button type={type} aria-label={label} disabled={disabled} onClick={onClick} className={"inline-flex items-center justify-center gap-1.5 rounded-xl px-4 h-10 text-sm font-semibold disabled:opacity-40 " + k + " " + className}>{children}</button>;
+  return <button type={type} aria-label={label} disabled={disabled} onClick={onClick} className={"sz-btn inline-flex items-center justify-center gap-1.5 rounded-xl px-4 h-10 text-sm font-semibold disabled:opacity-40 " + k + " " + className}>{children}</button>;
 }
 export function Empty({ children }) { return <div className="rounded-2xl border border-dashed border-zinc-300 p-10 text-center text-zinc-500">{children}</div>; }
 export function H1({ children }) { return <h1 className="text-2xl font-extrabold tracking-tight mb-4">{children}</h1>; }
@@ -80,7 +80,8 @@ export function Card({ entity, rec }) {
       className="text-left rounded-2xl bg-white border border-zinc-200 overflow-hidden hover:shadow-md transition cursor-pointer" data-rec={rec.id}>
       {showImg && (
         <div className="relative">
-          <Img k={`rec.${rec.id}`} word={entity.name} n={rec.n} className="h-40" />
+          <Img k={`rec.${rec.id}`} word={entity.name} n={rec.n} className="h-44" />
+          {R.cat && val(rec, R.cat) && <span className="sz-tag absolute top-3 left-3 px-2.5 py-1 text-[11px] font-bold pointer-events-none">{val(rec, R.cat)}</span>}
           <Zone f="f.favorites" inline className="absolute top-2 right-2">
             <button type="button" aria-label={fav ? "Remove from saved" : "Save"} onClick={(e) => { e.stopPropagation(); c.A.toggleFav(rec.id); }}
               className="w-8 h-8 rounded-full bg-white/90 flex items-center justify-center text-rose-600"><Heart size={16} fill={fav ? "currentColor" : "none"} /></button>
@@ -89,7 +90,7 @@ export function Card({ entity, rec }) {
       )}
       <div className="p-4">
         {sub && <div className="text-xs text-zinc-500 mb-1">{sub}</div>}
-        <div className="font-bold leading-snug">{titleOf(entity, rec)}</div>
+        <div className="sz-display text-lg font-bold leading-snug">{titleOf(entity, rec)}</div>
         {market && <div className="text-sm text-zinc-500 mt-0.5">{owner?.name}</div>}
         {!market && others.map((f) => <div key={f.id} className="text-sm text-zinc-500 mt-0.5"><FieldValue field={f} value={val(rec, f)} compact /></div>)}
         {(R.price || market) && (

@@ -80,4 +80,5 @@ export const MORE_IDEAS = [
 ];
 
 /** For the site: the examples, read by the AI. */
-export const SITE_EXAMPLES = [...EXAMPLE_IDEAS.map((x) => ({ label: x.label, idea: x.idea })), ...MORE_IDEAS];
+// 23.12: the founder decided the idea screen has no examples. The list stays empty.
+export const SITE_EXAMPLES = [];

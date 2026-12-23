@@ -78,14 +78,15 @@ export default function Generate({ section }) {
         <Btn onClick={() => run()} disabled={busy}>{busy ? "Working…" : form === "chat" ? <><Send size={16} />Send</> : <><Sparkles size={16} />Run</>}</Btn>
       </div>
       {err && <div className="text-sm text-rose-700 mt-2">{err}</div>}
+      <Zone f="f.confirm"><div className="text-xs text-zinc-500 mt-2 flex items-center gap-1"><Check size={12} />Each step waits for your OK before it runs</div></Zone>
     </div>
   );
 
-  const examples = presets.length > 0 && (
-    <div className="mt-3">
+  const examples = (presets.length > 0 || has("f.presets")) && (
+    <Zone f={has("f.presets") ? "f.presets" : "f.generate"}><div className="mt-3">
       <div className="text-xs text-zinc-500 mb-2">{has("f.presets") ? "Saved inputs" : "Try an example"}</div>
-      <div className="flex flex-wrap gap-2">{presets.map((p, i) => <button key={i} type="button" onClick={() => run(p)} className="rounded-full border border-zinc-300 bg-white px-3 py-1.5 text-sm hover:border-zinc-900 max-w-full truncate">{p.length > 70 ? p.slice(0, 70) + "…" : p}</button>)}</div>
-    </div>
+      <div className="flex flex-wrap gap-2">{presets.map((p, i) => <button key={i} type="button" onClick={() => run(p)} className="rounded-full border border-zinc-300 bg-white px-3 py-1.5 text-sm hover:border-zinc-900 max-w-full truncate">{p.length > 70 ? p.slice(0, 70) + "…" : p}</button>)}{!presets.length && <span className="text-sm text-zinc-500">Type an input and press "Save input" to keep it here.</span>}</div>
+    </div></Zone>
   );
 
   if (form === "chat") {
@@ -110,6 +111,7 @@ export default function Generate({ section }) {
             <div className="text-xs font-bold uppercase tracking-wide text-zinc-500">Result</div>
             <div className="flex gap-2">
               <Btn kind="ghost" onClick={() => { try { navigator.clipboard.writeText(result.text); } catch {} setCopied(true); setTimeout(() => setCopied(false), 1500); }}><Copy size={14} />{copied ? "Copied" : "Copy"}</Btn>
+              <Zone f="f.share" inline><Btn kind="ghost" onClick={() => { try { navigator.clipboard.writeText(`https://demo.startzig.com/r/${Date.now().toString(36)}`); } catch {} setCopied(true); setTimeout(() => setCopied(false), 1500); }}>Share</Btn></Zone>
               <Zone f="f.export" inline><Btn kind="ghost" onClick={() => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([result.text], { type: "text/plain" })); a.download = "result.txt"; a.click(); }}><Download size={14} />Export</Btn></Zone>
             </div>
           </div>

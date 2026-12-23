@@ -160,8 +160,8 @@ ${SECTIONS.filter((s) => s.built).map(sectionLine).join('\n')}
 FIELD TYPES (use only these)
 ${FIELD_TYPES.map((f) => f.id).join(', ')}
 
-DESIGNS (choose one that fits the mood)
-${DESIGNS.map((d) => `${d.id} (${d.mood})`).join('; ')}
+DESIGNS (the starting look; choose the one that fits the idea's mood)
+${DESIGNS.map((d) => `${d.id}: ${d.mood}`).join('\n')}
 
 RULES
 1. Use only ids from the lists. If the idea needs something the lists do not have, write it in plain words in "gaps". Never invent an id.
@@ -169,7 +169,9 @@ RULES
 3. pages: either the word "base" (the starting pages of the base) or a list of pages, each { "name", "roles": [], "sections": [...] }.
    "roles": [] means everyone. Every section that needs an entity names it by the entity name.
 4. Every app has a page "Dashboard": the user's own place with his records, numbers and next actions. It is not for the owner of the venture.
-5. features: ids that the idea needs from "Can be added" of the chosen base. The "Always in" ones are added by the system.
+5. features: ids from "Can be added" that the demo should START with. The "Always in" ones are added by the system.
+   offer: ids from "Can be added" that make sense for THIS idea (usually 5 to 10), so the person can add them later.
+   Leave out anything that does not fit this idea, even if the base allows it.
 6. content: for every entity, 4 to 8 realistic sample records in English, keyed by the entity name; keys are the field names.
 7. names: "app" a short brand-like name, "roles" 1 or 2 short English nouns (a marketplace has 2: the customer first, then the provider).
 8. If f.generate is used, fill "ai": "task" = one sentence telling the AI what to do with the person's input,
@@ -177,18 +179,27 @@ RULES
    "examples" = exactly 3 realistic examples, each { "input", "result" } where "result" is the full result the product would return.
 9. "words": the dictionary words of the idea: "structure" one of ${idsOf('structure').join(', ')};
    "jobs" from ${idsOf('job').join(', ')}; "traits" from ${idsOf('trait').join(', ')}. Only what the idea states.
-10. Answer with one JSON object only. No text before or after it, no code fences.
+10. "brand": short, lively English words for the top of the app, like a good landing page:
+   "eyebrow" (2 to 5 words, e.g. "The hands-on dinner club"), "headline" (2 to 4 words, ends with a period, e.g. "Cook together."),
+   "accent" (2 to 4 words that finish the headline, e.g. "Eat together."), "subline" (one sentence, up to 20 words),
+   "cta" (the main button, 2 to 3 words), "highlights" (4 very short facts, 2 to 3 words each, e.g. "Small groups").
+11. "pricing": 2 to 4 plans that fit this idea's business model: "name", "price" (a number per month, 0 for free),
+   "blurb" (one short line), "features" (3 to 5 short lines of what is included), "cta" (button text), "highlight" (true for one plan).
+12. Answer with one JSON object only. No text before or after it, no code fences.
 
 ANSWER FORMAT
 {
   "base": "<base id>",
   "form": "<one|chat|agent, only for base.ai>",
   "design": "<design id>",
+  "brand": { "eyebrow": "", "headline": "", "accent": "", "subline": "", "cta": "", "highlights": ["", "", "", ""] },
   "names": { "app": "<name>", "roles": ["<role>"] },
   "words": { "structure": "<id>", "jobs": ["<id>"], "traits": ["<id>"] },
   "entities": [ { "name": "<Name>", "plural": "<Names>", "fields": [ { "name": "<Field>", "type": "<type>", "options": ["<only for choice>"] } ] } ],
   "pages": "base",
   "features": ["<feature id>"],
+  "offer": ["<feature id>"],
+  "pricing": { "plans": [ { "name": "", "price": 0, "blurb": "", "features": [""], "cta": "", "highlight": false } ] },
   "content": { "<Entity name>": [ { "<Field>": "<value>" } ] },
   "ai": { "task": "", "input": ["text"], "output": "text", "examples": [ { "input": "", "result": "" } ] },
   "gaps": ["<what the lists do not have, in words>"]

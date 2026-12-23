@@ -46,11 +46,12 @@ function Plain({ entity, rec, embedded }) {
   return (
     <div className="max-w-3xl">
       {!embedded && <Back />}
-      {(R.image || has("f.images")) && <Img k={`rec.${rec.id}`} word={entity.name} n={rec.n} className="h-56 rounded-2xl mb-5" />}
+      {R.image ? <Img k={`rec.${rec.id}`} word={entity.name} n={rec.n} className="h-56 rounded-2xl mb-5" />
+        : <Zone f="f.images"><Img k={`rec.${rec.id}`} word={entity.name} n={rec.n} className="h-56 rounded-2xl mb-5" /></Zone>}
       <div className="flex items-start justify-between gap-4">
         <div>
           <div className="text-sm text-zinc-500">{entity.name} · {nameOfUser(d, rec.ownerId)} · {ago(rec.createdAt)}</div>
-          <h1 className="text-3xl font-extrabold tracking-tight">{R.title ? <EditableValue entityId={entity.id} rec={rec} field={R.title}>{titleOf(entity, rec)}</EditableValue> : titleOf(entity, rec)}</h1>
+          <h1 className="text-4xl font-extrabold tracking-tight">{R.title ? <EditableValue entityId={entity.id} rec={rec} field={R.title}>{titleOf(entity, rec)}</EditableValue> : titleOf(entity, rec)}</h1>
         </div>
         <div className="flex gap-2 flex-wrap justify-end">
           <Zone f="f.reactions" inline><Btn kind="ghost" onClick={() => A.react(rec.id)}><ThumbsUp size={16} fill={liked ? "currentColor" : "none"} />{likes || ""} Like</Btn></Zone>
@@ -67,8 +68,8 @@ function Plain({ entity, rec, embedded }) {
             <span className="w-40 text-sm text-zinc-500">{f.name}</span>
             <span className={"flex-1 " + (f.type === "longtext" ? "whitespace-pre-line" : "")}>
               {f.type === "person" && has("f.assign") ? (
-                <select aria-label={f.name} value={val(rec, f) || ""} onChange={(e) => A.setValue(entity.id, rec.id, f.id, e.target.value)} className="h-9 rounded-lg border border-zinc-200 px-2 text-sm">
-                  <option value="">Nobody</option>{d.users.map((u) => <option key={u.id}>{u.name}</option>)}</select>
+                <Zone f="f.assign" inline><select aria-label={f.name} value={val(rec, f) || ""} onChange={(e) => A.setValue(entity.id, rec.id, f.id, e.target.value)} className="h-9 rounded-lg border border-zinc-200 px-2 text-sm">
+                  <option value="">Nobody</option>{d.users.map((u) => <option key={u.id}>{u.name}</option>)}</select></Zone>
               ) : f.type === "choice" ? (
                 <select aria-label={f.name} value={val(rec, f) || ""} onChange={(e) => A.setValue(entity.id, rec.id, f.id, e.target.value)} className="h-9 rounded-lg border border-zinc-200 px-2 text-sm">
                   {(f.options || []).map((o) => <option key={o}>{o}</option>)}</select>
@@ -144,7 +145,7 @@ function MarketItem({ entity, item, embedded }) {
           <div className="flex items-start justify-between mt-5 gap-4">
             <div>
               {R.cat && <div className="text-sm text-zinc-500"><EditableValue entityId={entity.id} rec={item} field={R.cat}>{val(item, R.cat)}</EditableValue></div>}
-              <h1 className="text-3xl font-extrabold tracking-tight">{R.title ? <EditableValue entityId={entity.id} rec={item} field={R.title}>{title}</EditableValue> : title}</h1>
+              <h1 className="text-4xl font-extrabold tracking-tight">{R.title ? <EditableValue entityId={entity.id} rec={item} field={R.title}>{title}</EditableValue> : title}</h1>
               <div className="flex items-center gap-3 mt-1 text-sm text-zinc-600">
                 {R.place && <span className="flex items-center gap-1"><MapPin size={14} /><EditableValue entityId={entity.id} rec={item} field={R.place}>{val(item, R.place) || "Add a place"}</EditableValue></span>}
                 <Zone f="f.reviews" inline>{r ? <span className="flex items-center gap-1"><Stars value={r.avg} /> {r.avg.toFixed(1)} · {r.n} reviews</span> : <span>No reviews yet</span>}</Zone>
@@ -243,7 +244,9 @@ function MarketItem({ entity, item, embedded }) {
                   <Zone f="f.note"><textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder={`Note for ${prov.name} (optional)`} className="w-full h-20 rounded-xl border border-zinc-200 p-3 text-sm" /></Zone>
                   {R.price && <div className="flex justify-between text-sm"><span>Total</span><b>{money(price * qty)}</b></div>}
                   <Btn className="w-full h-12" onClick={proceed}><Text p="label.action" d={actionLabel} dbl /></Btn>
-                  <div className="text-xs text-zinc-500 text-center">{prov.name} confirms the booking{has("f.payment") ? " · you pay now, refunded if declined" : ""}</div>
+                  <div className="text-xs text-zinc-500 text-center">{prov.name} confirms the booking</div>
+                  <Zone f="f.payment"><div className="text-xs text-zinc-500 text-center">You pay now by card · refunded if declined</div></Zone>
+                  <Zone f="f.receipts"><div className="text-xs text-zinc-500 text-center">You get a receipt for every booking, in My bookings</div></Zone>
                 </>
               ) : (
                 <Zone f="f.capacity">

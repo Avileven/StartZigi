@@ -19,7 +19,7 @@
 // Log entry: { rule, act: 'dropped'|'changed'|'added', path, message }
 
 import { BASES, getBase, baseForStructure } from '../library/bases.js';
-import { isDesign } from '../library/designs.js';
+import { designId } from '../library/designs.js';
 import { toFieldType } from '../library/fields.js';
 import { getSection } from '../library/sections.js';
 import { getPart, levelOf, needsOf, startSet } from '../library/library.js';
@@ -72,10 +72,19 @@ export function validateBlueprint(input, hint = {}) {
   // ---------- design (B001) ----------
   let design = str(raw.design);
   if (design && !design.startsWith('design.')) design = `design.${design.toLowerCase()}`;
-  if (!isDesign(design)) {
+  if (!designId(design)) {
     if (raw.design) note('B001', 'changed', 'design', `Design "${str(raw.design)}" is not in the library, used ${B.design}`);
     design = B.design;
-  }
+  } else design = designId(design);
+
+  // ---------- brand words for the design (eyebrow, two-part headline, one line, button, highlights) ----------
+  const br = obj(raw.brand);
+  const cut = (v, n) => str(v).slice(0, n);
+  let brand = null;
+  if (cut(br.headline, 60)) {
+    brand = { eyebrow: cut(br.eyebrow, 40), headline: cut(br.headline, 60), accent: cut(br.accent, 40), subline: cut(br.subline, 160), cta: cut(br.cta, 24),
+      highlights: arr(br.highlights).map((x) => cut(x, 28)).filter(Boolean).slice(0, 4) };
+  } else note('B007', 'added', 'brand', 'No headline for the design, made one from the names');
 
   // ---------- names and roles ----------
   const names = obj(raw.names);
@@ -125,6 +134,12 @@ export function validateBlueprint(input, hint = {}) {
     }
     entities.push({ id, name, plural: str(E.plural) || `${name}s`, fields });
   });
+
+  // Team: records belong to people, so the main entity needs a person field (for "Assign to people")
+  if (base === 'base.team' && entities[0] && !entities[0].fields.some((f) => f.type === 'person')) {
+    entities[0].fields.push({ id: 'owner', name: 'Owner', type: 'person' });
+    note('B004', 'added', `${entities[0].id}.owner`, `A team works on shared ${entities[0].plural.toLowerCase()}, added "Owner" so they can be given to people`);
+  }
 
   // AI base: the Run entity for the history
   if (base === 'base.ai' && !entities.some((e) => e.id === 'run')) {
@@ -303,9 +318,26 @@ export function validateBlueprint(input, hint = {}) {
 
   const gaps = arr(raw.gaps).map(str).filter(Boolean).slice(0, LIMITS.gaps);
 
+  // ---------- offer: the features that fit THIS idea (23.12); the panel offers only these ----------
+  let offer = null;
+  if (Array.isArray(raw.offer)) {
+    offer = [...new Set(arr(raw.offer).map(str))].filter((id) => getPart(id) && levelOf(id, base) === 'advanced');
+    const bad = arr(raw.offer).map(str).filter((id) => !offer.includes(id));
+    if (bad.length) note('B001', 'dropped', 'offer', `Not offered in ${B.name}: ${bad.join(', ')}`);
+  } else note('B007', 'added', 'offer', 'No list of fitting features, chose them by rules');
+
+  // ---------- pricing (23.12): the plans of the pricing page ----------
+  let pricing = null;
+  const pr = obj(raw.pricing);
+  const plans = arr(pr.plans).map(obj).filter((p) => str(p.name)).slice(0, 4).map((p) => ({
+    name: str(p.name).slice(0, 24), price: Math.max(0, Math.min(100000, Number(p.price) || 0)), blurb: str(p.blurb).slice(0, 90),
+    features: arr(p.features).map((f) => str(f).slice(0, 60)).filter(Boolean).slice(0, 6), cta: str(p.cta).slice(0, 24), highlight: p.highlight === true,
+  }));
+  if (plans.length >= 2) pricing = { plans, unit: str(pr.unit).slice(0, 20) || 'month' };
+
   const extraNames = {};
   if (str(names.action)) extraNames.action = str(names.action);
-  const blueprint = { version: BLUEPRINT_VERSION, base, design, names: { app, roles, ...extraNames }, entities, pages, features: [...features], content, ai, gaps };
+  const blueprint = { version: BLUEPRINT_VERSION, base, design, brand, names: { app, roles, ...extraNames }, entities, pages, features: [...features], offer, pricing, content, ai, gaps };
   if (base === 'base.ai') blueprint.form = form;
   return { blueprint, log, ok: !log.some((l) => l.act === 'dropped') };
 }

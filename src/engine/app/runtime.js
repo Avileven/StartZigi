@@ -82,7 +82,8 @@ export function pagesFor(demo, side) {
   fp('orders', 'Orders', 'f.order');
   fp('applications', 'Applications', 'f.apply');
   fp('matches', 'Matches', 'f.match');
-  fp('plans', 'Plans', 'f.subscriptions');
+  fp('pricing', 'Pricing', 'f.subscriptions');
+  if (has('f.generate') && !types.has('generate')) extra.push({ id: 'ai', name: 'AI', roles: [], feature: 'f.generate', sections: [{ type: 'generate' }] });
   fp('approvals', 'Approvals', 'f.approval', sidesOf(bp).length > 1 ? 'provider' : null);
   const at = mine.findIndex((p) => p.id === 'profile' || p.id === 'account');
   const list = at < 0 ? [...mine, ...extra] : [...mine.slice(0, at), ...extra, ...mine.slice(at)];
@@ -544,8 +545,8 @@ export function tools(x, side) {
       if (hasX('f.notifications')) D.notes.push({ id: uid('n'), userId, type, text, link: link || { page: 'home' }, read: false, createdAt: Date.now() });
       const who = name(userId);
       const app = x.texts['app.name'] || x.blueprint.names.app;
-      if (hasX('mod.email')) D.outbox.unshift({ id: uid('o'), channel: 'email', to: `${who.toLowerCase().replace(/\W/g, '')}@example.com`, subject: `${app}: ${subject || text}`, body: `Hi ${who},\n\n${body || text}\n\n— ${app}`, createdAt: Date.now() });
-      if (hasX('mod.sms')) D.outbox.unshift({ id: uid('o'), channel: 'sms', to: who, subject: '', body: `${app}: ${text}`, createdAt: Date.now() });
+      if (hasX('mod.email')) D.outbox.unshift({ id: uid('o'), channel: 'email', userId, to: `${who.toLowerCase().replace(/\W/g, '')}@example.com`, subject: subject || text, body: `Hi ${who},\n\n${body || text}`, link: link || null, read: false, createdAt: Date.now() });
+      if (hasX('mod.sms')) D.outbox.unshift({ id: uid('o'), channel: 'sms', userId, to: who, subject: '', body: `${app}: ${text}`, link: link || null, read: false, createdAt: Date.now() });
     },
     freeSpot(b) {
       if (!hasX('f.capacity')) return;
@@ -562,7 +563,7 @@ export function tools(x, side) {
 /* ===================================================================== */
 
 const FEATURE_PAGE = { 'f.favorites': 'saved', 'f.calendar': 'calendar', 'f.messages': 'messages', 'f.cart': 'cart', 'f.order': 'orders',
-  'f.apply': 'applications', 'f.match': 'matches', 'f.subscriptions': 'plans', 'f.approval': 'approvals' };
+  'f.apply': 'applications', 'f.match': 'matches', 'f.subscriptions': 'pricing', 'f.approval': 'approvals' };
 const ON_DASHBOARD = ['f.reminders', 'f.ledger', 'f.split', 'f.stats'];
 const ON_LIST = ['f.search', 'f.categories', 'f.follow', 'f.export'];
 const ON_FEED = ['f.posts', 'f.reactions'];
@@ -572,12 +573,14 @@ const ON_FEED = ['f.posts', 'f.reactions'];
  * @param {any} demo @param {string} f @param {string} side
  */
 export function focusTarget(demo, f, side) {
+  if (f === 'mod.email' || f === 'mod.sms') return { side, link: { screen: 'inbox', tab: f === 'mod.sms' ? 'sms' : 'email' } };
   if (f.startsWith('mod.')) return null;
   const sides = [side, ...sidesOf(demo.blueprint).filter((s) => s !== side)];
   const find = (test) => { for (const s of sides) { const p = pagesFor(demo, s).find(test); if (p) return { side: s, link: { page: p.id } }; } return null; };
   if (f === 'f.notifications') return { side, link: { screen: 'notifications' } };
   if (FEATURE_PAGE[f]) { const t = find((p) => p.id === FEATURE_PAGE[f]) || find((p) => p.sections.some((x) => x.type === (f === 'f.messages' ? 'conversation' : f === 'f.calendar' ? 'calendar' : '-'))); if (t) return t; }
   if (ON_DASHBOARD.includes(f)) { const t = find((p) => p.id === 'dashboard'); if (t) return t; }
+  if (f === 'f.follow' && demo.blueprint.base === 'base.community') { const u = demo.data.users.find((x) => x.id !== demo.data.me[side]); if (u) return { side, link: { screen: 'person', id: u.id } }; }
   if (['f.generate', 'f.presets', 'f.confirm'].includes(f)) { const t = find((p) => p.sections.some((x) => x.type === 'generate')); if (t) return t; }
   if (f === 'f.history') { const t = find((p) => p.id === 'dashboard'); if (t) return t; }
   if (ON_FEED.includes(f)) { const t = find((p) => p.sections.some((x) => x.type === 'feed')); if (t) return t; }
@@ -586,4 +589,67 @@ export function focusTarget(demo, f, side) {
   const first = (demo.data.records[main.id] || []).find((r) => demo.blueprint.base !== 'base.marketplace' || r.ownerId !== demo.data.me.customer);
   if (first) return { side: demo.blueprint.base === 'base.marketplace' && side === 'provider' && !['f.course', 'f.checklist'].includes(f) ? 'customer' : side, link: { screen: 'record', id: first.id } };
   return null;
+}
+
+/* ===================================================================== */
+/* Which features the panel offers (23.12)                                */
+/* A feature is offered only if it fits THIS idea and has a place on the  */
+/* screen in this demo. Founder: "every feature shown must change the     */
+/* demo; a feature that does not fit the idea must not be offered".       */
+/* ===================================================================== */
+
+/** Can this feature show something in this demo? @param {any} demo @param {string} id */
+export function canShow(demo, id) {
+  const bp = demo.blueprint;
+  const market = bp.base === 'base.marketplace';
+  const R = roles(mainEntity(bp));
+  const lists = bp.pages.some((p) => p.sections.some((s) => s.type === 'collection' && s.entity !== '@booking' && (s.scope === 'all' || !market)));
+  switch (id) {
+    case 'f.categories': return !!R.cat && lists;
+    case 'f.calendar': return market || !!R.date;
+    case 'f.stats': return market || !!(R.status || R.cat);
+    case 'f.search': return lists;
+    case 'f.export': return bp.base === 'base.ai' || (!market && lists);
+    case 'f.follow': return market || bp.base === 'base.community';
+    case 'f.confirm': return bp.base === 'base.ai' && (bp.form === 'agent' || (bp.ai && bp.ai.form === 'agent'));
+    case 'f.assign': return !!R.person;
+    case 'f.images': return !R.image;
+    default: return true;
+  }
+}
+
+const has = (bp, re) => re.test(bp.entities.map((e) => `${e.name} ${e.plural}`).join(' ') + ' ' + (bp.names.app || ''));
+/** Rules used when the AI gave no "offer" list. @param {any} demo @param {string} id */
+export function fitsByRules(demo, id) {
+  const bp = demo.blueprint;
+  const w = demo.words || {};
+  const jobs = w.jobs || [], traits = w.traits || [];
+  const R = roles(mainEntity(bp));
+  const market = bp.base === 'base.marketplace';
+  switch (id) {
+    case 'f.payment': case 'f.receipts': return !!R.price || traits.includes('trait.paid');
+    case 'f.capacity': return traits.includes('trait.limited') || bp.entities.some((e) => e.fields.some((f) => /spot|seat|capacity|guest/i.test(f.name)));
+    case 'f.checklist': return traits.includes('trait.active_participation');
+    case 'f.course': return jobs.includes('job.learn') || has(bp, /course|lesson|class|workshop|lecture|tutor/i);
+    case 'f.apply': return has(bp, /job|role|position|gig|volunteer|intern|candidate|hire/i);
+    case 'f.match': return bp.base === 'base.community' || jobs.includes('job.find') || has(bp, /match|partner|mentor|date|buddy/i);
+    case 'f.order': case 'f.cart': return market && (jobs.includes('job.sell') || has(bp, /product|shop|store|item|food|meal|design|print|gift/i));
+    case 'f.ledger': return !!R.price || jobs.includes('job.track') && has(bp, /money|budget|expense|income|finance/i);
+    case 'f.split': return !!R.price;
+    case 'f.reminders': return !!R.date || jobs.includes('job.book') || bp.base === 'base.personal';
+    case 'f.generate': return jobs.includes('job.create') || jobs.includes('job.automate');
+    case 'f.approval': return bp.base === 'base.team';
+    case 'f.calendar': return market ? jobs.includes('job.book') || traits.includes('trait.time_bound') : !!R.date;
+    case 'f.note': return market;
+    default: return true;
+  }
+}
+
+const ALWAYS = ['f.subscriptions', 'mod.email', 'mod.sms'];
+/** The final answer for the panel. @param {any} demo @param {string} id */
+export function offered(demo, id) {
+  if (!IMPLEMENTED.has(id) || !canShow(demo, id)) return false;
+  if (demo.parts.includes(id) || ALWAYS.includes(id)) return true;
+  const list = demo.blueprint.offer;
+  return Array.isArray(list) ? list.includes(id) : fitsByRules(demo, id);
 }

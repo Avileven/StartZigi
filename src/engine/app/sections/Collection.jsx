@@ -15,14 +15,26 @@ import { Img, Text, Zone, money, useDemo } from "../kit";
 import { Btn, Card, Empty, FieldValue, OptionChips, statusChip, nameOfUser } from "./ui";
 import { roles, val, titleOf, mainEntity, entityOf, LIVE } from "../runtime.js";
 import { ExportButton } from "./Features";
+import { PAGE_EYEBROW } from "../skin.js";
 
-export default function Collection({ section }) {
+export default function Collection({ section, page }) {
   const c = useDemo();
   if (section.entity === "@booking") return c.side === "provider" && c.bp.base === "base.marketplace" ? <Requests /> : <MyBookings />;
   const entity = entityOf(c.bp, section.entity) || mainEntity(c.bp);
   if (section.scope === "saved") return <Saved entity={entity} />;
   if (section.scope === "mine") return c.bp.base === "base.marketplace" ? <MyListings entity={entity} /> : <Records entity={entity} section={section} mine />;
-  return <Records entity={entity} section={section} />;
+  const afterHero = page && page.sections[0] && page.sections[0].type === "hero" && page.sections[1] === section;
+  return (
+    <>
+      {afterHero && (
+        <div className="mb-5">
+          <div className="sz-eyebrow flex items-center gap-2 text-xs font-semibold mb-1"><span className="inline-block w-6 h-px" style={{ background: "currentColor" }} /><Text p={`eyebrow.${page.id}`} d={PAGE_EYEBROW.explore} /></div>
+          <h2 className="sz-display text-4xl font-extrabold tracking-tight"><Text p={`title.list.${page.id}`} d={`All ${entity.plural.toLowerCase()}`} /></h2>
+        </div>
+      )}
+      <Records entity={entity} section={section} />
+    </>
+  );
 }
 
 /* ---------------- any records ---------------- */
@@ -66,8 +78,8 @@ function Records({ entity, section, mine = false }) {
         </div>
       </Zone>
       {has("f.categories") && R.cat ? (
-        <OptionChips entityId={entity.id} field={R.cat} value={cat} onPick={setCat} extra={
-          <Zone f="f.follow" inline><button type="button" onClick={() => setFollowing(!following)} className={"rounded-full px-4 h-9 text-sm font-semibold border " + (following ? "bg-rose-600 text-white border-rose-600" : "bg-white border-zinc-200")}>Following</button></Zone>} />
+        <Zone f="f.categories"><OptionChips entityId={entity.id} field={R.cat} value={cat} onPick={setCat} extra={
+          <Zone f="f.follow" inline><button type="button" onClick={() => setFollowing(!following)} className={"rounded-full px-4 h-9 text-sm font-semibold border " + (following ? "bg-rose-600 text-white border-rose-600" : "bg-white border-zinc-200")}>Following</button></Zone>} /></Zone>
       ) : has("f.follow") ? (
         <div className="flex flex-wrap gap-2 mb-5"><Zone f="f.follow" inline><button type="button" onClick={() => setFollowing(!following)} className={"rounded-full px-4 h-9 text-sm font-semibold border " + (following ? "bg-rose-600 text-white border-rose-600" : "bg-white border-zinc-200")}>Following</button></Zone></div>
       ) : null}
@@ -87,7 +99,8 @@ function Row({ entity, rec }) {
   return (
     <div role="button" tabIndex={0} data-rec={rec.id} onClick={() => c.go({ screen: "record", id: rec.id })} onKeyDown={(e) => { if (e.key === "Enter") c.go({ screen: "record", id: rec.id }); }}
       className="flex items-center gap-4 rounded-2xl border border-zinc-200 bg-white p-3 cursor-pointer hover:bg-zinc-50">
-      {(R.image || c.has("f.images")) && <Img k={`rec.${rec.id}`} word={entity.name} n={rec.n} className="w-16 h-12 rounded-lg" editable={false} />}
+      {R.image ? <Img k={`rec.${rec.id}`} word={entity.name} n={rec.n} className="w-16 h-12 rounded-lg" editable={false} />
+        : <Zone f="f.images" inline><Img k={`rec.${rec.id}`} word={entity.name} n={rec.n} className="w-16 h-12 rounded-lg" editable={false} /></Zone>}
       <div className="flex-1 font-semibold">{titleOf(entity, rec)}</div>
       {extra.map((f) => <div key={f.id} className="text-sm text-zinc-600 w-40 truncate"><span className="text-xs text-zinc-400 block">{f.name}</span><FieldValue field={f} value={val(rec, f)} compact /></div>)}
     </div>
@@ -175,12 +188,12 @@ function MyBookings() {
               </button>
               <span className={"rounded-full px-3 py-1 text-xs font-semibold capitalize " + statusChip(b.status)}>{b.status}</span>
               {LIVE.includes(b.status) && <Btn kind="danger" onClick={() => A.cancel(b)}>Cancel</Btn>}
-              <Zone f="f.receipts" inline>{b.paid && <Btn kind="ghost" onClick={() => setReceipt(receipt === b.id ? null : b.id)}><Receipt size={16} />Receipt</Btn>}</Zone>
+              <Zone f="f.receipts" inline>{(b.paid || ["confirmed", "completed"].includes(b.status)) && <Btn kind="ghost" onClick={() => setReceipt(receipt === b.id ? null : b.id)}><Receipt size={16} />Receipt</Btn>}</Zone>
             </div>
             {receipt === b.id && (
               <div className="mt-3 rounded-xl bg-zinc-50 border border-zinc-200 p-4 text-sm font-mono">
                 <div className="font-bold font-sans">{c.demo.texts["app.name"] || bp.names.app} · Receipt {b.id.slice(-6).toUpperCase()}</div>
-                <div>{item ? titleOf(entity, item) : ""} × {b.qty}</div><div>Total {money(b.amount)} · Test card 4242</div>{b.refunded && <div>Refunded {money(b.amount)}</div>}
+                <div>{item ? titleOf(entity, item) : ""} × {b.qty}</div><div>Total {money(b.amount)} · {b.paid ? "Paid by card 4242" : "Pay on arrival"}</div>{b.refunded && <div>Refunded {money(b.amount)}</div>}
               </div>
             )}
             <Zone f="f.reviews">

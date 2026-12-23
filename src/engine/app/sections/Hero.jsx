@@ -1,27 +1,124 @@
 "use client";
-// StartZig Language - Hero section v0.3 (the top banner)
-// Created: 2026-12-22
+// StartZig Language - Hero section v0.4 (the top banner)
+// Created: 2026-12-22. Changed 2026-12-22 evening: five layouts, one per design, with the brand words
 // Target path in the project: src/engine/app/sections/Hero.jsx
+//
+// Every word is editable in place (Edit mode). The button takes the person to the main list of the page.
+// After the banner: a strip of four highlights.
 
+import { ArrowRight, Sparkles, MapPin, Users, Star, Heart, Zap, ShieldCheck, Clock } from "lucide-react";
 import { Img, Text, useDemo } from "../kit";
 import { mainEntity } from "../runtime.js";
+import { brandOf } from "../skin.js";
+import { getDesign } from "../../library/designs.js";
+
+const ICONS = [MapPin, Users, Sparkles, Star, Heart, Zap, ShieldCheck, Clock];
+const pickIcon = (t, i) => {
+  const s = t.toLowerCase();
+  if (/place|local|near|city|hosted|map/.test(s)) return MapPin;
+  if (/group|people|team|together|member|community/.test(s)) return Users;
+  if (/review|rated|star|best/.test(s)) return Star;
+  if (/secure|safe|pay|trust/.test(s)) return ShieldCheck;
+  if (/fast|instant|quick|ai|smart/.test(s)) return Zap;
+  if (/time|date|remind|never/.test(s)) return Clock;
+  if (/love|favorite|care/.test(s)) return Heart;
+  return ICONS[i % ICONS.length];
+};
 
 export default function Hero() {
   const c = useDemo();
-  const bp = c.bp;
-  const e = mainEntity(bp);
-  const market = bp.base === "base.marketplace";
-  const app = c.demo.texts["app.name"] || bp.names.app;
-  const title = market ? `Find your next ${e.name.toLowerCase()}` : `Welcome to ${app}`;
-  const sub = market ? `${e.plural} from ${String(bp.names.roles[1] || "provider").toLowerCase()}s near you` : `Your ${e.plural.toLowerCase()}, all in one place`;
-  return (
-    <div className="relative h-48 rounded-2xl overflow-hidden mb-6">
-      <Img k="hero" word={e.name} n={0} className="absolute inset-0" />
-      <div className="absolute inset-0 bg-gradient-to-r from-black/60 to-transparent pointer-events-none" />
-      <div className="absolute left-8 top-10 text-white max-w-lg">
-        <Text as="div" p="hero.title" d={title} className="text-3xl font-extrabold tracking-tight" />
-        <Text as="div" p="hero.subtitle" d={sub} className="mt-2 opacity-90" />
+  const D = getDesign(c.bp.design);
+  const b = brandOf(c.demo);
+  const e = mainEntity(c.bp);
+  const go = () => { const el = document.querySelector("[data-after-hero]"); if (el && el.scrollIntoView) el.scrollIntoView({ behavior: "smooth", block: "start" }); };
+  const eyebrow = <Text as="span" p="hero.eyebrow" d={b.eyebrow} />;
+  const title = (cls, accentCls) => (
+    <h1 className={"sz-display leading-[1.02] " + cls} style={{ fontWeight: D.id === "design.editorial" ? 400 : 800 }}>
+      <Text as="span" p="hero.title" d={b.headline} />
+      {b.accent && <><br /><span className={accentCls} style={{ color: "var(--heroAccent)", fontStyle: D.italic ? "italic" : "normal" }}><Text as="span" p="hero.accent" d={b.accent} /></span></>}
+    </h1>
+  );
+  const sub = (cls = "") => <p className={"mt-4 max-w-md opacity-90 " + cls}><Text as="span" p="hero.subtitle" d={b.subline} /></p>;
+  const cta = (cls = "") => (
+    <button type="button" onClick={go} className={"mt-6 inline-flex items-center gap-2 h-12 px-6 font-semibold " + cls} style={{ background: "var(--primary)", color: "var(--primaryInk)", borderRadius: "var(--rb)" }}>
+      <Text as="span" p="hero.cta" d={b.cta} /><ArrowRight size={18} />
+    </button>
+  );
+  const strip = (
+    <div className="sz-strip grid grid-cols-4 border-y mb-8 -mx-6" data-strip>
+      {b.highlights.map((h, i) => { const I = pickIcon(h, i); return <div key={i} className="flex items-center justify-center gap-2 py-3 text-sm font-semibold"><I size={17} /><Text as="span" p={`hero.hl.${i}`} d={h} /></div>; })}
+    </div>
+  );
+  const img = (cls) => <Img k="hero" word={e.name} n={0} className={cls} />;
+
+  let banner;
+  if (D.hero === "split") {
+    banner = (
+      <div className="relative -mx-6 -mt-6 mb-0 overflow-hidden" style={{ background: "var(--hero)", color: "var(--heroInk)", minHeight: 400 }}>
+        <div className="absolute inset-y-0 right-0 w-[58%]">{img("absolute inset-0")}<div className="absolute inset-0 pointer-events-none" style={{ background: "linear-gradient(90deg, var(--hero) 0%, rgba(0,0,0,0) 45%)" }} /></div>
+        <div className="relative z-10 px-10 py-14 max-w-xl">
+          <span className="inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-xs font-semibold tracking-[0.16em] uppercase" style={{ borderColor: "var(--heroAccent)", color: "var(--heroAccent)" }}><Sparkles size={13} />{eyebrow}</span>
+          <div className="mt-6">{title("text-6xl")}</div>
+          {sub("text-lg")}{cta()}
+        </div>
       </div>
+    );
+  } else if (D.hero === "card") {
+    banner = (
+      <div className="-mx-6 -mt-6 px-10 py-12 grid grid-cols-2 gap-10 items-center" style={{ background: "var(--hero)", color: "var(--heroInk)" }}>
+        <div>
+          <div className="text-sm font-semibold" style={{ color: "var(--heroAccent)" }}>{eyebrow}</div>
+          <div className="mt-3">{title("text-5xl")}</div>
+          {sub()}{cta()}
+        </div>
+        <div className="rounded-lg overflow-hidden shadow-lg border border-white">{img("h-72")}</div>
+      </div>
+    );
+  } else if (D.hero === "grid") {
+    banner = (
+      <div className="relative -mx-6 -mt-6 px-10 py-16 overflow-hidden border-b" style={{ background: "var(--hero)", color: "var(--heroInk)", borderColor: "var(--line)", backgroundImage: "linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px)", backgroundSize: "44px 44px" }}>
+        <div className="absolute -top-24 right-24 w-96 h-96 rounded-full pointer-events-none" style={{ background: "radial-gradient(circle, rgba(124,242,156,.28), transparent 65%)" }} />
+        <div className="relative grid grid-cols-[1.2fr_1fr] gap-10 items-center">
+          <div>
+            <div className="text-xs" style={{ fontFamily: "var(--eyebrow)", color: "var(--heroAccent)" }}>{"// "}{eyebrow}</div>
+            <div className="mt-4">{title("text-6xl tracking-tight")}</div>
+            {sub()}{cta()}
+          </div>
+          <div className="border p-2" style={{ borderColor: "var(--line)", borderRadius: "var(--rc)" }}>{img("h-64")}</div>
+        </div>
+      </div>
+    );
+  } else if (D.hero === "blob") {
+    banner = (
+      <div className="relative mb-6 px-10 py-12 overflow-hidden" style={{ background: "var(--hero)", color: "var(--heroInk)", borderRadius: "var(--rc)" }}>
+        <div className="absolute right-4 -bottom-16 w-40 h-40 rounded-full pointer-events-none" style={{ background: "var(--heroAccent)", opacity: 0.9 }} />
+        <div className="absolute right-[38%] -top-10 w-28 h-28 rounded-full pointer-events-none" style={{ background: "var(--primary)" }} />
+        <div className="relative grid grid-cols-[1.3fr_1fr] gap-8 items-center">
+          <div>
+            <span className="inline-block rounded-full px-4 py-1 text-sm font-bold" style={{ background: "var(--heroAccent)", color: "var(--ink)" }}>{eyebrow}</span>
+            <div className="mt-4">{title("text-6xl")}</div>
+            {sub()}{cta("shadow-[0_5px_0_rgba(0,0,0,.18)]")}
+          </div>
+          <div className="w-72 h-72 rounded-full overflow-hidden border-8 justify-self-center" style={{ borderColor: "var(--heroAccent)" }}>{img("w-full h-full")}</div>
+        </div>
+      </div>
+    );
+  } else {
+    banner = (
+      <div className="mb-6 pt-6">
+        <div className="text-xs font-semibold tracking-[0.2em] uppercase" style={{ color: "var(--muted)" }}>{eyebrow}</div>
+        <div className="mt-4">{title("text-8xl tracking-tighter")}</div>
+        <div className="flex items-end justify-between gap-6">{sub("text-lg")}{cta()}</div>
+        <div className="mt-8">{img("h-80")}</div>
+      </div>
+    );
+  }
+  return (
+    <div data-hero={D.hero}>
+      {banner}
+      {D.hero === "split" || D.hero === "card" || D.hero === "grid" ? strip : <div className="sz-strip grid grid-cols-4 border mb-8" style={{ borderRadius: "var(--rc)" }} data-strip>{b.highlights.map((h, i) => { const I = pickIcon(h, i); return <div key={i} className="flex items-center justify-center gap-2 py-3 text-sm font-semibold"><I size={17} /><Text as="span" p={`hero.hl.${i}`} d={h} /></div>; })}</div>}
+      <div data-after-hero />
     </div>
   );
 }
+
