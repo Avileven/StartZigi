@@ -7,10 +7,10 @@
 // features add their pages (Saved, Calendar, Messages) and their parts inside sections.
 // Every screen is real and every button works. No AI here, except the AI tool section (ctx.ask).
 
-import { useEffect, useMemo, useState } from "react";
-import { Bell, Sparkles, LayoutGrid, Users, Wand2, Home, Mail } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Bell, Sparkles, LayoutGrid, Users, Wand2, Home, Mail, Shield } from "lucide-react";
 import { DemoCtx, Text, Img, Zone, useDemo } from "./kit";
-import { makeActions, pagesFor } from "./runtime.js";
+import { makeActions, pagesFor, sidesOf } from "./runtime.js";
 import { SECTION_VIEWS } from "./sections/index.js";
 import { RecordView } from "./sections/Detail";
 import { RecordForm } from "./sections/Form";
@@ -35,7 +35,8 @@ function readLink(t) {
 export default function DemoApp({ ctx }) {
   const [stack, setStack] = useState([{ page: "" }]);
   const [lastSide, setLastSide] = useState(ctx.side);
-  if (lastSide !== ctx.side) { setLastSide(ctx.side); setStack([{ page: "" }]); }
+  const pending = useRef(null);
+  if (lastSide !== ctx.side) { setLastSide(ctx.side); setStack([pending.current || { page: "" }]); pending.current = null; }
   const A = useMemo(() => makeActions(ctx), [ctx]);
   useEffect(() => { loadFonts(); }, []);
   const nav = stack[stack.length - 1];
@@ -46,18 +47,30 @@ export default function DemoApp({ ctx }) {
     ...ctx, bp: ctx.demo.blueprint, A, nav,
     go: (target, replace) => setStack((s) => { const t = readLink(target); return replace ? [...s.slice(0, -1), t] : [...s.slice(-20), t]; }),
     back: () => setStack((s) => (s.length > 1 ? s.slice(0, -1) : [{ page: "" }])),
+    // the demo has one user; the second side of the idea (the providers) is the Admin area
+    switchTo: (side, target) => {
+      if (side === ctx.side || !ctx.setSide) { setStack((s) => [...s.slice(-20), readLink(target)]); return; }
+      pending.current = readLink(target); ctx.setSide(side);
+    },
   };
   return <DemoCtx.Provider value={full}><Shell /></DemoCtx.Provider>;
 }
 
+/** Pages both sides have, whose provider view is about running the business: they show in Admin too. */
+const ADMIN_TOO = ["orders", "applications"];
+
 function Shell() {
   const c = useDemo();
-  const { data: d, side, nav, go, bp, demo } = c;
+  const { data: d, side, nav, go, bp, demo, switchTo } = c;
   const pages = pagesFor(demo, side);
-  const me = d.users.find((u) => u.id === c.meId) || d.users[0];
+  const userPages = pagesFor(demo, "customer");
+  const userIds = new Set(userPages.map((p) => p.id));
+  const adminPages = sidesOf(bp).length > 1 ? pagesFor(demo, "provider").filter((p) => (!userIds.has(p.id) || ADMIN_TOO.includes(p.id)) && !p.sections.some((s) => s.type === "profile")) : [];
+  const admin = side === "provider" && adminPages.length > 0;
+  const me = d.users.find((u) => u.id === d.me.customer) || d.users[0];
   const unreadNotes = d.notes.filter((n) => n.userId === c.meId && !n.read).length;
   const unreadMsgs = d.messages.filter((m) => !m.readBy.includes(c.meId) && d.threads.some((t) => t.id === m.threadId && (t.customerId === c.meId || t.providerId === c.meId))).length;
-  const page = nav.screen ? null : (pages.find((p) => p.id === nav.page) || pages.find((p) => p.id === "listings" && nav.page === "listings") || pages[0]);
+  const page = nav.screen ? null : (pages.find((p) => p.id === nav.page) || (admin ? adminPages[0] : pages[0]));
   const current = page ? page.id : null;
 
   let body;
@@ -78,21 +91,27 @@ function Shell() {
     <div data-skin={design.id} className="sz bg-white rounded-2xl border border-zinc-200 overflow-hidden min-h-[640px] flex flex-col" dir="ltr">
       <style>{skinCss(design.id)}</style>
       <header className="sz-head flex items-center gap-6 px-6 h-16 border-b border-zinc-100">
-        <button type="button" onClick={() => go({ page: pages[0]?.id })} className="flex items-center gap-2 whitespace-nowrap">
+        <button type="button" onClick={() => switchTo("customer", { page: userPages[0]?.id })} className="flex items-center gap-2 whitespace-nowrap">
           <span className="sz-logo w-8 h-8 rounded-full flex items-center justify-center"><Logo size={16} /></span>
           <span className="sz-name text-xl font-extrabold"><Text p="app.name" d={bp.names.app} dbl /></span>
         </button>
         <nav className="flex items-center gap-1 flex-1 overflow-x-auto">
-          {pages.map((p) => {
-            const badge = p.sections.some((s) => s.type === "conversation") ? unreadMsgs : 0;
+          {userPages.map((p) => {
+            const badge = !admin && p.sections.some((s) => s.type === "conversation") ? unreadMsgs : 0;
             return (
-              <button key={p.id} type="button" data-feature={p.feature || undefined} onClick={() => go({ page: p.id })}
-                className={"flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap " + (current === p.id && !nav.screen ? "bg-zinc-100 text-zinc-900" : "text-zinc-500 hover:text-zinc-900") + (p.feature && c.flash === p.feature ? " ring-4 ring-amber-400" : "")}>
-                <Text p={`nav.${side}.${p.id}`} d={p.name} dbl />
+              <button key={p.id} type="button" data-feature={p.feature || undefined} onClick={() => switchTo("customer", { page: p.id })}
+                className={"flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap " + (!admin && current === p.id && !nav.screen ? "bg-zinc-100 text-zinc-900" : "text-zinc-500 hover:text-zinc-900") + (p.feature && c.flash === p.feature ? " ring-4 ring-amber-400" : "")}>
+                <Text p={`nav.customer.${p.id}`} d={p.name} dbl />
                 {badge ? <span className="ml-0.5 rounded-full bg-rose-600 text-white text-[10px] px-1.5">{badge}</span> : null}
               </button>
             );
           })}
+          {adminPages.length > 0 && (
+            <button type="button" onClick={() => switchTo("provider", { page: adminPages[0].id })}
+              className={"flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap " + (admin ? "bg-zinc-100 text-zinc-900" : "text-zinc-500 hover:text-zinc-900")}>
+              <Shield size={14} /><Text p="nav.admin" d="Admin" dbl />
+            </button>
+          )}
         </nav>
         {(c.has("mod.email") || c.has("mod.sms")) && (
           <Zone f={c.has("mod.email") ? "mod.email" : "mod.sms"} inline>
@@ -108,12 +127,24 @@ function Shell() {
             {unreadNotes > 0 && <span className="absolute -top-0.5 -right-0.5 rounded-full bg-rose-600 text-white text-[10px] px-1.5">{unreadNotes}</span>}
           </button>
         </Zone>
-        <button type="button" onClick={() => { const p = pages.find((x) => x.sections.some((s) => s.type === "profile")); if (p) go({ page: p.id }); }} className="flex items-center gap-2 text-sm">
+        <button type="button" onClick={() => { const p = userPages.find((x) => x.sections.some((s) => s.type === "profile")); if (p) switchTo("customer", { page: p.id }); }} className="flex items-center gap-2 text-sm">
           <Img k={`user.${me?.id}`} word="portrait" n={2} round className="w-8 h-8" editable={false} />
           <span className="font-semibold">{me?.name}</span>
         </button>
       </header>
-      <main className="flex-1 p-6 bg-zinc-50/50">{body}</main>
+      <main className="flex-1 p-6 bg-zinc-50/50">
+        {admin && (
+          <div className="flex items-center gap-1 mb-5 pb-3 border-b border-zinc-200" data-admin-tabs>
+            {adminPages.map((p) => (
+              <button key={p.id} type="button" data-feature={p.feature || undefined} onClick={() => go({ page: p.id })}
+                className={"px-3 py-1.5 rounded-lg text-sm font-semibold whitespace-nowrap " + (current === p.id && !nav.screen ? "bg-zinc-900 text-white" : "text-zinc-500 hover:text-zinc-900") + (p.feature && c.flash === p.feature ? " ring-4 ring-amber-400" : "")}>
+                <Text p={`nav.provider.${p.id}`} d={p.name} dbl />
+              </button>
+            ))}
+          </div>
+        )}
+        {body}
+      </main>
     </div>
   );
 }
@@ -122,7 +153,7 @@ function Page({ page }) {
   const c = useDemo();
   const me = c.data.users.find((u) => u.id === c.meId);
   const first = page.sections[0]?.type;
-  const title = page.id === "dashboard" ? `Hi ${me?.name || ""}` : page.name;
+  const title = page.id === "dashboard" && c.side !== "provider" ? `Hi ${me?.name || ""}` : page.name;
   return (
     <div>
       {first !== "hero" && first !== "profile" && (

@@ -4,7 +4,7 @@
 // Target path in the project: src/engine/app/sections/Profile.jsx
 
 import { useState } from "react";
-import { Check, ImagePlus, UserPlus, UserCheck, MessageCircle } from "lucide-react";
+import { ImagePlus, UserPlus, UserCheck, MessageCircle } from "lucide-react";
 import { Img, Zone, pickPicture, useDemo } from "../kit";
 import { Back, Btn, Card, Empty, Stars } from "./ui";
 import { ratingOf, mainEntity, roleName } from "../runtime.js";
@@ -15,15 +15,13 @@ export default function Profile() {
   const me = d.users.find((u) => u.id === c.meId) || d.users[0];
   const [name, setName] = useState(me.name);
   const [bio, setBio] = useState(me.bio || "");
-  const [newName, setNewName] = useState("");
   const [saved, setSaved] = useState(false);
   const market = bp.base === "base.marketplace";
-  const others = d.users.filter((u) => u.side === side);
   const main = mainEntity(bp);
   const r = ratingOf(d, (d.records[main.id] || []).filter((i) => i.ownerId === me.id).map((i) => i.id));
   const role = roleName(bp, side);
   return (
-    <div className="grid grid-cols-[1fr_300px] gap-6">
+    <div className="max-w-2xl">
       <div className="rounded-2xl border border-zinc-200 bg-white p-6">
         <h1 className="text-2xl font-extrabold tracking-tight mb-4">Your profile</h1>
         <div className="flex items-center gap-4 mb-4">
@@ -40,16 +38,6 @@ export default function Profile() {
           <Btn type="submit" kind="dark">{saved ? "Saved" : "Save"}</Btn>
         </form>
         {market && side === "provider" && <button type="button" onClick={() => go({ screen: "person", id: me.id })} className="mt-4 text-sm text-rose-600 font-semibold">See your public page</button>}
-      </div>
-      <div className="rounded-2xl border border-zinc-200 bg-white p-5 self-start">
-        <div className="font-bold mb-2">Accounts</div>
-        <div className="text-xs text-zinc-500 mb-3">Sign in as another {role.toLowerCase()} to see their side</div>
-        {others.map((u) => <button key={u.id} type="button" onClick={() => A.switchUser(side, u.id)} className={"w-full flex items-center justify-between rounded-xl px-3 py-2 text-sm mb-1 " + (u.id === me.id ? "bg-zinc-900 text-white" : "hover:bg-zinc-100")}>{u.name}{u.id === me.id && <Check size={14} />}</button>)}
-        <form className="mt-3 border-t border-zinc-100 pt-3 space-y-2" onSubmit={(e) => { e.preventDefault(); if (newName.trim()) { A.signUp(newName.trim(), side); setNewName(""); } }}>
-          <div className="text-sm font-semibold flex items-center gap-1"><UserPlus size={14} />Sign up a new account</div>
-          <input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Name" className="w-full h-9 rounded-lg border border-zinc-200 px-3 text-sm" />
-          <Btn type="submit" kind="ghost" className="w-full">Sign up</Btn>
-        </form>
       </div>
     </div>
   );

@@ -197,22 +197,55 @@ export function seedData(bp, samples = []) {
     me: { customer: (users.find((u) => u.side === 'customer') || users[0]).id, provider: (users.find((u) => u.side === 'provider') || users[0]).id },
   };
 
+  if (bp.ai && records.run) {
+    records.run = bp.ai.examples.map((x, n) => ({ id: uid('r'), ownerId: users[0].id, n: n + 1, createdAt: Date.now() - (3 - n) * 86400e3, spots: 0, unit: '', dates: [], bring: [],
+      v: { title: x.input.slice(0, 60), input: x.input, result: x.result, created: new Date(Date.now() - (3 - n) * 86400e3).toISOString().slice(0, 10) } }));
+  }
   // a little history so every screen has something in it
   const list = records[main.id] || [];
+  const dana = users.find((u) => u.id === data.me.customer) || users[0];
+  const titleOfRow = (r) => String((R.title && r.v[R.title.id]) || r.v[Object.keys(r.v)[0]] || main.name);
   if (market) {
     const avi = users.find((u) => u.name === 'Avi');
     const price = (r) => Number(R.price ? r.v[R.price.id] : 0) || 0;
-    if (list[1] && avi) data.bookings.push({ id: uid('b'), itemId: list[1].id, customerId: avi.id, dateId: list[1].dates[0]?.id || null, qty: 2, note: '', status: 'requested', paid: false, amount: price(list[1]) * 2, createdAt: Date.now() - 7200e3 });
+    // the demo's user already has one booking that was confirmed and one waiting for the provider (seen in Admin)
+    if (list[0]) data.bookings.push({ id: uid('b'), itemId: list[0].id, customerId: dana.id, dateId: list[0].dates[0]?.id || null, qty: 1, note: '', status: 'confirmed', paid: price(list[0]) > 0, amount: price(list[0]), createdAt: Date.now() - 86400e3 * 2 });
+    if (list[1]) data.bookings.push({ id: uid('b'), itemId: list[1].id, customerId: dana.id, dateId: list[1].dates[0]?.id || null, qty: 1, note: '', status: 'requested', paid: false, amount: price(list[1]), createdAt: Date.now() - 7200e3 });
     if (list[2] && avi) {
       const b = { id: uid('b'), itemId: list[2].id, customerId: avi.id, dateId: list[2].dates[0]?.id || null, qty: 1, note: '', status: 'completed', paid: false, amount: price(list[2]), createdAt: Date.now() - 86400e3 * 5 };
       data.bookings.push(b);
       data.reviews.push({ id: uid('rv'), itemId: list[2].id, bookingId: b.id, authorId: avi.id, stars: 5, text: 'Great experience, would book again.', createdAt: Date.now() - 86400e3 * 4 });
     }
   }
-  if (bp.ai && records.run) {
-    records.run = bp.ai.examples.map((x, n) => ({ id: uid('r'), ownerId: users[0].id, n: n + 1, createdAt: Date.now() - (3 - n) * 86400e3, spots: 0, unit: '', dates: [], bring: [],
-      v: { title: x.input.slice(0, 60), input: x.input, result: x.result, created: new Date(Date.now() - (3 - n) * 86400e3).toISOString().slice(0, 10) } }));
+  // saved: two records the user did not make
+  const notMine = list.filter((r) => r.ownerId !== dana.id);
+  for (const r of (notMine.length ? notMine : list).slice(0, 2)) data.favs.push({ userId: dana.id, itemId: r.id });
+  // messages: one conversation with someone else in the demo
+  const other = market ? users.find((u) => u.id === (list[0] && list[0].ownerId)) : users.find((u) => u.id !== dana.id);
+  if (other && other.id !== dana.id) {
+    const about = list.find((r) => r.ownerId === other.id) || list[0];
+    const th = { id: uid('t'), customerId: dana.id, providerId: other.id, itemId: market && about ? about.id : null };
+    data.threads.push(th);
+    const said = [
+      [dana.id, about ? `Hi! I have a question about "${titleOfRow(about)}".` : 'Hi! Do you have a minute?'],
+      [other.id, 'Sure, happy to help. What would you like to know?'],
+      [dana.id, 'Is it still on for this week?'],
+      [other.id, 'Yes, it is. See you then!'],
+    ];
+    said.forEach(([fromId, text], i) => data.messages.push({ id: uid('m'), threadId: th.id, fromId, text, createdAt: Date.now() - (said.length - i) * 600e3, readBy: i < said.length - 1 ? [dana.id, other.id] : [other.id] }));
   }
+  // reminders: one for each person the demo is seen as
+  for (const id of [...new Set([data.me.customer, data.me.provider])]) {
+    const r0 = list.find((r) => r.ownerId === id) || list[0];
+    data.reminders.push({ id: uid('rm'), recId: r0 ? r0.id : null, userId: id, at: new Date(Date.now() + 86400e3).toISOString().slice(0, 10) + 'T09:00', text: r0 ? `Check "${titleOfRow(r0)}"` : 'Check in', done: false, sent: false, createdAt: Date.now() });
+  }
+  // matches: one match already made
+  const matchWith = users.find((u) => u.id !== dana.id) || null;
+  if (matchWith) data.matches.push({ userId: dana.id, targetId: matchWith.id, like: true, mutual: true });
+  if (notMine[0]) data.matches.push({ userId: dana.id, targetId: notMine[0].id, like: true, mutual: true });
+  // approvals (teams): one record waiting for the lead
+  if (bp.base === 'base.team' && list[0]) list[0].approval = 'waiting';
+
   return data;
 }
 
@@ -586,7 +619,11 @@ export function focusTarget(demo, f, side) {
   if (ON_FEED.includes(f)) { const t = find((p) => p.sections.some((x) => x.type === 'feed')); if (t) return t; }
   if (ON_LIST.includes(f)) { const t = find((p) => p.sections.some((x) => x.type === 'collection' && x.scope === 'all' && x.entity !== '@booking')) || find((p) => p.sections.some((x) => x.type === 'collection' && x.entity !== '@booking')); if (t) return t; }
   const main = mainEntity(demo.blueprint);
-  const first = (demo.data.records[main.id] || []).find((r) => demo.blueprint.base !== 'base.marketplace' || r.ownerId !== demo.data.me.customer);
+  const me = demo.data.me.customer;
+  const booked = new Set((demo.data.bookings || []).filter((b) => b.customerId === me && b.status !== 'cancelled').map((b) => b.itemId));
+  const recs = (demo.data.records[main.id] || []).filter((r) => demo.blueprint.base !== 'base.marketplace' || r.ownerId !== me);
+  // a record the user has not booked yet, so the booking box (where many features show) is open
+  const first = recs.find((r) => !booked.has(r.id)) || recs[0];
   if (first) return { side: demo.blueprint.base === 'base.marketplace' && side === 'provider' && !['f.course', 'f.checklist'].includes(f) ? 'customer' : side, link: { screen: 'record', id: first.id } };
   return null;
 }

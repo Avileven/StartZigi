@@ -13,7 +13,7 @@ export function Btn({ children, onClick, kind = "primary", className = "", disab
   const k = kind === "primary" ? "bg-rose-600 text-white hover:bg-rose-700" : kind === "dark" ? "bg-zinc-900 text-white" : kind === "danger" ? "border border-rose-300 text-rose-700 bg-white" : "border border-zinc-300 bg-white hover:bg-zinc-50";
   return <button type={type} aria-label={label} disabled={disabled} onClick={onClick} className={"sz-btn inline-flex items-center justify-center gap-1.5 rounded-xl px-4 h-10 text-sm font-semibold disabled:opacity-40 " + k + " " + className}>{children}</button>;
 }
-export function Empty({ children }) { return <div className="rounded-2xl border border-dashed border-zinc-300 p-10 text-center text-zinc-500">{children}</div>; }
+export function Empty({ children }) { return <div data-empty="" className="rounded-2xl border border-dashed border-zinc-300 p-10 text-center text-zinc-500">{children}</div>; }
 export function H1({ children }) { return <h1 className="text-2xl font-extrabold tracking-tight mb-4">{children}</h1>; }
 export function Stars({ value, size = 14 }) {
   return <span className="inline-flex text-amber-500">{[1, 2, 3, 4, 5].map((i) => <Star key={i} size={size} fill={i <= Math.round(value) ? "currentColor" : "none"} />)}</span>;

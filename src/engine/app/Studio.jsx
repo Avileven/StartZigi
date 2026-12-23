@@ -159,6 +159,7 @@ export default function Studio({ interpret, ask = null, examples = [] }) {
         x.changes = (x.changes || 0) + 1;
       }),
       removePart: remove,
+      setSide,
     };
   }, [demo, mode, side, focus, flashF]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -254,8 +255,6 @@ export default function Studio({ interpret, ask = null, examples = [] }) {
       </>
     );
   };
-  const roles = demo.blueprint.names.roles;
-  const sides = sidesOf(demo.blueprint);
 
   return (
     <div className="h-screen flex flex-col bg-zinc-100 text-zinc-900" dir="ltr">
@@ -265,7 +264,6 @@ export default function Studio({ interpret, ask = null, examples = [] }) {
         <button type="button" onClick={() => setDrawer("understood")} className="text-xs text-zinc-500 hover:text-zinc-900 flex items-center gap-1 ml-2"><Info size={14} />What we understood</button>
         <div className="flex-1" />
         <Seg value={mode} onChange={setMode} options={[["edit", "Edit"], ["try", "Try it"]]} />
-        {sides.length > 1 && <Seg value={side} onChange={setSide} options={sides.map((s, i) => [s, `As ${roles[i]}`])} />}
         <div className="flex-1" />
         <button type="button" onClick={() => say("Sharing is coming soon")} className="h-10 px-4 rounded-xl border border-zinc-300 bg-white font-semibold text-sm flex items-center gap-2">Share <Soon /></button>
         <button type="button" onClick={() => setDrawer("design")} className="h-10 px-4 rounded-xl bg-zinc-900 text-white font-semibold text-sm flex items-center gap-2"><Palette size={16} />Design · {getDesign(demo.blueprint.design).name}</button>

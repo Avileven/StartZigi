@@ -183,7 +183,8 @@ function PricingPage() {
   const setPlan = (id, patch) => save((x) => { x.plans = x.plans.map((p) => (p.id === id ? { ...p, ...patch } : p)); });
   const sub = L(d, "subs").find((s) => s.userId === c.meId);
   const current = sub ? sub.plan : (P.plans.find((p) => !p.price) || {}).name;
-  const price = (p) => (yearly ? Math.round(p.price * 12 * (1 - P.yearlyOff / 100)) : p.price);
+  const yearPrice = (p) => (p.yearPrice != null ? p.yearPrice : Math.round(p.price * 12 * (1 - P.yearlyOff / 100)));
+  const price = (p) => (yearly ? yearPrice(p) : p.price);
   const subscribe = (p) => {
     c.act((dd, t) => {
       dd.subs = L(dd, "subs").filter((s) => s.userId !== t.me);
@@ -198,7 +199,7 @@ function PricingPage() {
         <div className="inline-flex rounded-full border border-zinc-200 bg-white p-1">
           {[["Monthly", false], ["Yearly", true]].map(([l, v]) => <button key={l} type="button" onClick={() => setYearly(v)} className={"rounded-full px-5 h-9 text-sm font-semibold " + (yearly === v ? "bg-zinc-900 text-white" : "")}>{l}</button>)}
         </div>
-        <span className="text-sm font-semibold text-emerald-700">Save <Inline label="Yearly discount" number value={P.yearlyOff} onSave={(v) => save((x) => { x.yearlyOff = Math.min(90, v); })} />% yearly</span>
+        <span className="text-sm font-semibold text-emerald-700">Save <Inline label="Yearly discount" number value={P.yearlyOff} onSave={(v) => save((x) => { x.yearlyOff = Math.min(90, v); x.plans = x.plans.map((q) => { const { yearPrice, ...rest } = q; return rest; }); })} />% yearly</span>
       </div>
       <div className="grid gap-5" style={{ gridTemplateColumns: `repeat(${Math.min(4, P.plans.length + (edit ? 1 : 0))}, minmax(0, 1fr))` }}>
         {P.plans.map((p) => (
@@ -211,10 +212,9 @@ function PricingPage() {
             <div className="text-lg font-bold"><Inline label="Plan name" value={p.name} onSave={(v) => setPlan(p.id, { name: v })} /></div>
             <div className="text-sm text-zinc-500 mt-1 min-h-[20px]"><Inline label="Plan line" value={p.blurb || (edit ? "Add a short line" : "")} onSave={(v) => setPlan(p.id, { blurb: v })} /></div>
             <div className="mt-4 flex items-end gap-1">
-              <span className="text-4xl font-extrabold">$<Inline label="Price" number value={p.price} onSave={(v) => setPlan(p.id, { price: v })} /></span>
+              <span className="text-4xl font-extrabold">$<Inline key={yearly ? "y" : "m"} label="Price" number value={price(p)} onSave={(v) => setPlan(p.id, yearly ? { yearPrice: v } : { price: v })} /></span>
               <span className="text-sm text-zinc-500 mb-1">/{yearly ? "year" : "month"}</span>
             </div>
-            {yearly && p.price > 0 && <div className="text-xs text-zinc-500">{money(price(p))} a year, instead of {money(p.price * 12)}</div>}
             <ul className="mt-5 space-y-2 text-sm flex-1">
               {p.features.map((f, i) => (
                 <li key={i} className="flex items-start gap-2 group/line"><Check size={16} className="text-emerald-600 mt-0.5 shrink-0" />
