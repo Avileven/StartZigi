@@ -10,6 +10,8 @@
 // AI runs once to build the demo (props.interpret). After that only the AI tool section uses AI (props.ask).
 // Props:
 //   interpret(idea) -> Promise<{ blueprint, log, words }>   (the site passes composeIdea with InvokeLLM)
+//   interpretStream(idea, onProgress) -> same, while showing the build steps (24.12). Used when given; if the
+//                   site has no streaming route yet (error STREAM_UNAVAILABLE) the Studio falls back to interpret.
 //   ask(prompt)     -> Promise<string>                       optional, for the AI tool section of a demo
 //   examples        optional [{ label, idea }]                shortcuts under the idea box
 
@@ -23,6 +25,7 @@ import {
 } from "lucide-react";
 import { RETIRED, FEATURES, MODULES, getPart, levelOf, addPart, removePart, blurbOf } from "../library/library.js";
 import { getEntry } from "../dictionary/dictionary.js";
+import { STEPS } from "../interpret/progress.js";
 import { blueprintFromContent, newDemo, migrateDemo, tools, sidesOf, pagesFor, IMPLEMENTED, focusTarget, offered as fits } from "./runtime.js";
 import DemoApp from "./DemoApp";
 import { DESIGNS, getDesign } from "../library/designs.js";
@@ -52,11 +55,12 @@ const ICONS = {
 };
 const nameOf = (id) => (getEntry(id) && getEntry(id).name) || id;
 
-export default function Studio({ interpret, ask = null, examples = [] }) {
+export default function Studio({ interpret, interpretStream = null, ask = null, examples = [] }) {
   const [screen, setScreen] = useState("loading");
   const [demos, setDemos] = useState([]);
   const [idea, setIdea] = useState("");
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState(null);
   const [error, setError] = useState("");
   const [demo, setDemoState] = useState(null);
   const demoRef = useRef(null);
@@ -93,16 +97,27 @@ export default function Studio({ interpret, ask = null, examples = [] }) {
   async function build() {
     const text = idea.trim();
     if (!text) { setError("Write your idea first"); return; }
-    setBusy(true); setError("");
+    setBusy(true); setError(""); setProgress(interpretStream ? { at: 0, details: {} } : null);
     try {
-      const r = await interpret(text);
+      let r;
+      if (interpretStream) {
+        try {
+          r = await interpretStream(text, (p) => setProgress(p));
+        } catch (e) {
+          if (!(e && e.message === "STREAM_UNAVAILABLE")) throw e;
+          setProgress(null);
+          r = await interpret(text);
+        }
+        setProgress((p) => (p ? { ...p, at: STEPS.length - 1 } : p));
+        await new Promise((ok) => setTimeout(ok, 450));
+      } else r = await interpret(text);
       const built = r.blueprint ? r : { ...blueprintFromContent(r.content, r.words), words: r.words };
       const d = newDemo({ ...built, idea: text });
       setFocus(null); setFlashF(null);
       setDemo(d); setMode("edit"); setSide("customer"); setTab("features"); setScreen("editor");
     } catch (e) {
       setError(e && e.message === "NO_CREDITS" ? "You have no credits left." : e && e.message === "AI_LIMIT" ? "The AI limit for this month was reached." : (e && e.message) || "Something went wrong. Try again.");
-    } finally { setBusy(false); }
+    } finally { setBusy(false); setProgress(null); }
   }
   function openDemo(d) { setFocus(null); setFlashF(null); const m0 = migrateDemo(d); const m = m0 && m0.parts.some((p) => RETIRED.has(p)) ? { ...m0, parts: m0.parts.filter((p) => !RETIRED.has(p)) } : m0; demoRef.current = m; setDemoState(m); setMode("edit"); setSide("customer"); setScreen("editor"); }
   async function backToDemos() { if (demoRef.current) await saveDemo({ ...demoRef.current, updatedAt: Date.now() }); setDemos(await loadDemos()); setScreen("demos"); }
@@ -202,6 +217,44 @@ export default function Studio({ interpret, ask = null, examples = [] }) {
     );
   }
 
+  if (screen === "idea" && busy && progress) {
+    return (
+      <Frame>
+        <div className="flex flex-col items-center pt-28 px-6">
+          <h1 className="text-4xl font-extrabold tracking-tight">Building your demo</h1>
+          <p className="text-zinc-500 mt-2 max-w-xl text-center truncate">{idea}</p>
+          <ol className="mt-10 w-full max-w-xl space-y-3" data-progress>
+            {STEPS.map((st, i) => {
+              const state = i < progress.at ? "done" : i === progress.at ? "now" : "wait";
+              const detail = progress.details[st.id];
+              return (
+                <li key={st.id} data-step={st.id} data-state={state}
+                  className={"flex items-center gap-4 rounded-2xl border px-5 py-4 transition-colors duration-300 " + (state === "wait" ? "border-zinc-100 bg-white opacity-40" : state === "now" ? "border-zinc-900 bg-white shadow-sm" : "border-emerald-200 bg-emerald-50/50")}>
+                  <span className="w-8 h-8 shrink-0 flex items-center justify-center">
+                    {state === "done" ? <span className="w-7 h-7 rounded-full bg-emerald-500 text-white flex items-center justify-center sz-pop"><Check size={16} strokeWidth={3} /></span>
+                      : state === "now" ? <span className="w-6 h-6 rounded-full border-[3px] border-zinc-200 border-t-zinc-900 animate-spin" />
+                      : <span className="w-2.5 h-2.5 rounded-full bg-zinc-300" />}
+                  </span>
+                  <span className="flex-1 min-w-0">
+                    <span className="block font-semibold">{st.label}{state === "now" && <span className="sz-dots" />}</span>
+                    {detail && <span key={detail} className="block text-sm text-zinc-500 truncate sz-fade">{detail}</span>}
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+          <style>{`
+            @keyframes szPop { 0% { transform: scale(0.4); opacity: 0 } 70% { transform: scale(1.15) } 100% { transform: scale(1); opacity: 1 } }
+            .sz-pop { animation: szPop 0.35s ease-out }
+            @keyframes szFade { from { opacity: 0; transform: translateY(3px) } to { opacity: 1; transform: none } }
+            .sz-fade { animation: szFade 0.4s ease-out }
+            @keyframes szDots { 0% { content: "" } 25% { content: "." } 50% { content: ".." } 75% { content: "..." } }
+            .sz-dots::after { content: ""; animation: szDots 1.2s steps(1) infinite }
+          `}</style>
+        </div>
+      </Frame>
+    );
+  }
   if (screen === "idea") {
     return (
       <Frame>

@@ -6,10 +6,10 @@
 // Only the owner's emails can read it. Reads the table ai_call_log with the server key.
 // ============================================================
 import { NextResponse } from "next/server";
+import { OWNERS } from "../_ai/common.js";
 
 export const dynamic = "force-dynamic";
 
-const OWNERS = ["avi668411@gmail.com", "avi@leventhal.co.il"];
 
 async function whoIs(req) {
   const auth = req.headers.get("authorization") || "";
@@ -34,8 +34,16 @@ export async function GET(req) {
   const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !service) return NextResponse.json({ error: "Not set up on the server." }, { status: 500 });
 
+  // one call, with the text sent and the answer (for reading it on the usage page)
+  const one = new URL(req.url).searchParams.get("id");
+  if (one) {
+    const r = await fetch(`${url}/rest/v1/ai_call_log?select=id,created_at,email,kind,model,prompt,answer&id=eq.${encodeURIComponent(one)}`, { headers: { apikey: service, Authorization: `Bearer ${service}` }, cache: "no-store" });
+    const list = r.ok ? await r.json() : [];
+    return NextResponse.json(list[0] || { error: "Not found." }, { status: list[0] ? 200 : 404 });
+  }
+
   const since = new Date(Date.now() - 30 * 86400e3).toISOString();
-  const res = await fetch(`${url}/rest/v1/ai_call_log?select=created_at,email,kind,model,search,tokens_in,tokens_out,tokens_thinking,cost_usd,ok&created_at=gte.${since}&order=created_at.desc&limit=5000`, {
+  const res = await fetch(`${url}/rest/v1/ai_call_log?select=id,created_at,email,kind,model,variant,search,tokens_in,tokens_out,tokens_thinking,cost_usd,duration_ms,ok&created_at=gte.${since}&order=created_at.desc&limit=5000`, {
     headers: { apikey: service, Authorization: `Bearer ${service}` },
     cache: "no-store",
   });
@@ -50,9 +58,10 @@ export async function GET(req) {
   const kinds = {};
   for (const r of rows) {
     const k = r.kind || "other";
-    kinds[k] = kinds[k] || { kind: k, calls: 0, usd: 0, tokens_in: 0, tokens_out: 0, tokens_thinking: 0 };
+    kinds[k] = kinds[k] || { kind: k, calls: 0, usd: 0, tokens_in: 0, tokens_out: 0, tokens_thinking: 0, ms: 0, timed: 0 };
     const x = kinds[k];
     x.calls += 1; x.usd += Number(r.cost_usd || 0);
+    if (r.duration_ms) { x.ms += r.duration_ms; x.timed += 1; }
     x.tokens_in += r.tokens_in || 0; x.tokens_out += r.tokens_out || 0; x.tokens_thinking += r.tokens_thinking || 0;
   }
 

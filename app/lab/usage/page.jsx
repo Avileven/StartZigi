@@ -15,6 +15,14 @@ const num = (n) => Number(n || 0).toLocaleString("en-US");
 export default function UsagePage() {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
+  const [open, setOpen] = useState(null);
+  const token = async () => { const { data: s } = await supabase.auth.getSession(); return (s && s.session && s.session.access_token) || ""; };
+  async function show(id) {
+    setOpen({ id, loading: true });
+    const res = await fetch(`/api/ai-usage?id=${id}`, { headers: { Authorization: `Bearer ${await token()}` }, cache: "no-store" });
+    const out = await res.json().catch(() => ({}));
+    setOpen(res.ok ? out : { id, error: out.error || "Could not load." });
+  }
 
   async function load() {
     setError("");
@@ -57,7 +65,7 @@ export default function UsagePage() {
             <div className={box + " mb-6"}>
               <div className="font-bold mb-3">By kind (last 30 days)</div>
               <table className="w-full text-sm">
-                <thead className="text-left text-zinc-500"><tr><th className="py-2">Kind</th><th>Calls</th><th>Total</th><th>Average per call</th><th>Avg tokens in / out / thinking</th></tr></thead>
+                <thead className="text-left text-zinc-500"><tr><th className="py-2">Kind</th><th>Calls</th><th>Total</th><th>Average per call</th><th>Avg seconds</th><th>Avg tokens in / out / thinking</th></tr></thead>
                 <tbody>
                   {data.kinds.map((k) => (
                     <tr key={k.kind} className="border-t border-zinc-100">
@@ -65,25 +73,28 @@ export default function UsagePage() {
                       <td>{num(k.calls)}</td>
                       <td>{usd(k.usd)}</td>
                       <td>{usd(k.usd / k.calls)}</td>
+                      <td>{k.timed ? (k.ms / k.timed / 1000).toFixed(1) : "—"}</td>
                       <td>{num(Math.round(k.tokens_in / k.calls))} / {num(Math.round(k.tokens_out / k.calls))} / {num(Math.round(k.tokens_thinking / k.calls))}</td>
                     </tr>
                   ))}
-                  {!data.kinds.length && <tr><td colSpan={5} className="py-3 text-zinc-500">No calls yet. They appear here from the first call after this update.</td></tr>}
+                  {!data.kinds.length && <tr><td colSpan={6} className="py-3 text-zinc-500">No calls yet. They appear here from the first call after this update.</td></tr>}
                 </tbody>
               </table>
             </div>
 
             <div className={box}>
-              <div className="font-bold mb-3">Last 50 calls</div>
+              <div className="font-bold mb-1">Last 50 calls</div>
+              <div className="text-xs text-zinc-500 mb-3">Click a call to read what was sent to Gemini and what it answered.</div>
               <table className="w-full text-sm">
-                <thead className="text-left text-zinc-500"><tr><th className="py-2">When</th><th>Who</th><th>Kind</th><th>Model</th><th>Tokens in / out / thinking</th><th>Cost</th></tr></thead>
+                <thead className="text-left text-zinc-500"><tr><th className="py-2">When</th><th>Who</th><th>Kind</th><th>Model</th><th>Seconds</th><th>Tokens in / out / thinking</th><th>Cost</th></tr></thead>
                 <tbody>
                   {data.recent.map((r, i) => (
-                    <tr key={i} className={"border-t border-zinc-100 " + (r.ok ? "" : "text-rose-700")}>
+                    <tr key={i} onClick={() => show(r.id)} title="Open the text sent and the answer" className={"border-t border-zinc-100 cursor-pointer hover:bg-zinc-50 " + (r.ok ? "" : "text-rose-700")}>
                       <td className="py-2 whitespace-nowrap">{new Date(r.created_at).toLocaleString("en-GB", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</td>
                       <td>{r.email || "guest"}</td>
                       <td>{r.kind}{r.search ? " + search" : ""}{r.ok ? "" : " (failed)"}</td>
-                      <td>{r.model}</td>
+                      <td>{r.model}{r.variant ? ` (${r.variant})` : ""}</td>
+                      <td>{r.duration_ms ? (r.duration_ms / 1000).toFixed(1) : "—"}</td>
                       <td>{num(r.tokens_in)} / {num(r.tokens_out)} / {num(r.tokens_thinking)}</td>
                       <td>{usd(r.cost_usd)}</td>
                     </tr>
@@ -91,6 +102,31 @@ export default function UsagePage() {
                 </tbody>
               </table>
             </div>
+            {open && (
+              <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-6 z-50" onClick={() => setOpen(null)}>
+                <div className="bg-white rounded-2xl max-w-5xl w-full max-h-[85vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
+                  <div className="flex items-center justify-between px-5 py-3 border-b border-zinc-200">
+                    <div className="font-bold">{open.kind || "Call"} {open.created_at ? "· " + new Date(open.created_at).toLocaleString("en-GB") : ""}</div>
+                    <button type="button" onClick={() => setOpen(null)} className="text-sm font-semibold">Close</button>
+                  </div>
+                  {open.loading && <div className="p-5 text-zinc-500">Loading…</div>}
+                  {open.error && <div className="p-5 text-rose-700">{open.error}</div>}
+                  {!open.loading && !open.error && (
+                    <div className="grid grid-cols-2 gap-4 p-5 overflow-hidden min-h-0">
+                      {[["Sent to Gemini", open.prompt], ["Gemini answered", open.answer]].map(([label, text]) => (
+                        <div key={label} className="flex flex-col min-h-0">
+                          <div className="flex items-center justify-between mb-2">
+                            <div className="text-sm font-semibold text-zinc-600">{label}</div>
+                            {text && <button type="button" onClick={() => navigator.clipboard && navigator.clipboard.writeText(text)} className="text-xs font-semibold underline">Copy</button>}
+                          </div>
+                          <pre className="flex-1 overflow-auto whitespace-pre-wrap text-xs bg-zinc-50 rounded-xl p-3 border border-zinc-200">{text || "(not kept for this call)"}</pre>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
             <div className="text-xs text-zinc-500 mt-4">Costs are worked out from Google's list prices (in app/api/gemini/route.js) and the tokens Google reports for each call. Google's own bill is the final word.</div>
           </>
         )}

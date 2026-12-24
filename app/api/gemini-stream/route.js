@@ -1,0 +1,123 @@
+// ============================================================
+// FILE DESTINATION: app/api/gemini-stream/route.js  (NEW file)
+// Created: 2026-12-24
+//
+// The lab's Gemini call, sent back in pieces while Gemini writes, so the build screen can show real progress
+// ("Matching a template… Marketplace"). Same checks as app/api/gemini: the key stays on the server, prompt length,
+// the monthly limit (owners have none). Every call is written to ai_call_log with its seconds and cost.
+//
+// What the browser receives: one JSON object per line.
+//   {"text":"..."}                                   a piece of Gemini's answer, in order
+//   {"done":true,"model":"...","ms":1234,"usage":{...},"cost":0.01}   the end
+//   {"error":"..."}                                  something went wrong
+//
+// Only the owner may ask for another model or another way of working, from the test page (/lab/bench):
+//   model    one of TRY_MODELS
+//   thinking "low" or "high" (Gemini 3 thinking level); left out = Google's default
+//   json     true = ask Gemini to answer in JSON only
+//   variant  a short name for the test, written to the log
+// ============================================================
+import { OWNERS, MAX_PROMPT, GUEST_MONTH, USER_MONTH, GOOGLE, TRY_MODELS, whoIs, takeTicket, logCall, costOf, kindOf } from "../_ai/common.js";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 120;
+
+const LAB_MODEL = "gemini-3.6-flash";
+const KEEP_TEXT = true;
+
+const line = (o) => JSON.stringify(o) + "\n";
+const fail = (status, error) => new Response(line({ error }), { status, headers: { "Content-Type": "application/x-ndjson" } });
+
+export async function POST(req) {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) return fail(500, "The AI is not set up on the server.");
+
+  let body = {};
+  try { body = await req.json(); } catch {}
+  const prompt = typeof body.prompt === "string" ? body.prompt : "";
+  if (!prompt.trim()) return fail(400, "Empty request.");
+  if (prompt.length > MAX_PROMPT) return fail(413, "The request is too long.");
+
+  const user = await whoIs(req);
+  const owner = !!(user && OWNERS.includes(user.email));
+  if (!owner) {
+    const t = await takeTicket(user ? `user:${user.id}` : "guests", user ? USER_MONTH : GUEST_MONTH);
+    if (t === "LIMIT") return fail(429, "AI_LIMIT");
+    if (t !== "OK") return fail(503, "The AI is not available right now. Try again later.");
+  }
+
+  const model = owner && TRY_MODELS.includes(body.model) ? body.model : LAB_MODEL;
+  const requestBody = { contents: [{ parts: [{ text: prompt }] }] };
+  const gen = {};
+  if (owner && (body.thinking === "low" || body.thinking === "high")) gen.thinkingConfig = { thinkingLevel: body.thinking };
+  if (owner && body.json) gen.responseMimeType = "application/json";
+  if (Object.keys(gen).length) requestBody.generationConfig = gen;
+  const variant = owner && typeof body.variant === "string" ? body.variant.slice(0, 60) : null;
+  const base = { user_id: user ? user.id : null, email: user ? user.email : null, kind: kindOf(prompt, "lab"), model, search: false, variant };
+  const started = Date.now();
+
+  let upstream;
+  try {
+    upstream = await fetch(`${GOOGLE}/v1beta/models/${model}:streamGenerateContent?alt=sse`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+      body: JSON.stringify(requestBody),
+      cache: "no-store",
+    });
+  } catch {
+    await logCall({ ...base, ...(KEEP_TEXT ? { prompt } : {}), duration_ms: Date.now() - started, ok: false });
+    return fail(502, "The AI did not answer.");
+  }
+  if (!upstream.ok || !upstream.body) {
+    const err = await upstream.json().catch(() => ({}));
+    const msg = (err.error && err.error.message) || upstream.statusText;
+    await logCall({ ...base, ...(KEEP_TEXT ? { prompt, answer: JSON.stringify(err.error || err).slice(0, 2000) } : {}), duration_ms: Date.now() - started, ok: false });
+    return fail(502, `Gemini API error: ${msg}`);
+  }
+
+  const enc = new TextEncoder();
+  const stream = new ReadableStream({
+    async start(controller) {
+      const reader = upstream.body.getReader();
+      const dec = new TextDecoder();
+      let buf = "", all = "", usage = {}, used = model, firstMs = null;
+      const take = (chunk) => {
+        if (chunk.usageMetadata) usage = chunk.usageMetadata;
+        if (chunk.modelVersion) used = chunk.modelVersion;
+        const parts = (chunk.candidates && chunk.candidates[0] && chunk.candidates[0].content && chunk.candidates[0].content.parts) || [];
+        // thought parts (if Google sends any) are not part of the answer
+        const text = parts.filter((p) => !p.thought).map((p) => p.text || "").join("");
+        if (text) {
+          if (firstMs === null) firstMs = Date.now() - started;
+          all += text;
+          controller.enqueue(enc.encode(line({ text })));
+        }
+      };
+      try {
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += dec.decode(value, { stream: true });
+          let i;
+          while ((i = buf.indexOf("\n")) >= 0) {
+            const row = buf.slice(0, i).trim();
+            buf = buf.slice(i + 1);
+            if (!row.startsWith("data:")) continue;
+            try { take(JSON.parse(row.slice(5).trim())); } catch {}
+          }
+        }
+        if (buf.trim().startsWith("data:")) { try { take(JSON.parse(buf.trim().slice(5).trim())); } catch {} }
+        const ms = Date.now() - started;
+        const c = costOf(used, usage, false);
+        await logCall({ ...base, ...(KEEP_TEXT ? { prompt, answer: all } : {}), model: used, duration_ms: ms, first_ms: firstMs, tokens_in: c.tin, tokens_out: c.tout, tokens_thinking: c.think, cost_usd: c.usd, ok: true });
+        controller.enqueue(enc.encode(line({ done: true, model: used, ms, firstMs, usage: { in: c.tin, out: c.tout, thinking: c.think }, cost: c.usd })));
+      } catch {
+        await logCall({ ...base, ...(KEEP_TEXT ? { prompt, answer: all } : {}), model: used, duration_ms: Date.now() - started, ok: false });
+        controller.enqueue(enc.encode(line({ error: "The AI stopped in the middle. Try again." })));
+      } finally {
+        controller.close();
+      }
+    },
+  });
+  return new Response(stream, { headers: { "Content-Type": "application/x-ndjson", "Cache-Control": "no-store" } });
+}

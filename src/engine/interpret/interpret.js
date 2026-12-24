@@ -68,3 +68,27 @@ export async function composeIdea(invoke, idea) {
   if (!raw) throw new Error('The AI answer could not be read. Try again.');
   return readBlueprint(raw);
 }
+
+/* ------------------------------------------------------------------ */
+/* v0.4 (24.12): the same call, with the answer arriving in pieces      */
+/* ------------------------------------------------------------------ */
+import { readProgress } from './progress.js';
+
+/**
+ * Like composeIdea, but the answer arrives while Gemini writes it, and onProgress gets the steps done so far.
+ * stream(args, onText) sends the request and calls onText for every piece; it resolves with what the server
+ * says at the end ({ model, ms, usage, cost }) and throws on any error.
+ * @param {(a: {prompt: string, creditType: string}, onText: (t: string) => void) => Promise<any>} stream
+ * @param {string} idea
+ * @param {(p: {at: number, details: Record<string, string>}) => void} [onProgress]
+ */
+export async function composeIdeaStream(stream, idea, onProgress) {
+  let text = '';
+  const meta = await stream({ prompt: buildBlueprintPromptText(idea), creditType: 'sys' }, (piece) => {
+    text += piece;
+    if (onProgress) onProgress(readProgress(text));
+  });
+  const raw = parseJsonAnswer(text);
+  if (!raw) throw new Error('The AI answer could not be read. Try again.');
+  return { ...readBlueprint(raw), meta, text };
+}
