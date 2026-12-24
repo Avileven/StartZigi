@@ -1,5 +1,5 @@
 // ============================================================
-// FILE DESTINATION: app/api/gemini/route.js  (NEW file)
+// FILE DESTINATION: app/api/gemini/route.js  (replaces the file of 2026-12-21)
 // Created: 2026-12-21
 //
 // Every Gemini call of the site goes through here. The key (GEMINI_API_KEY) lives only on the server
@@ -10,6 +10,9 @@
 //     (counted in Supabase by ai_call_ticket, see ai_limits SQL). The owner's emails have no limit.
 //   - guests: the cheap model only, no Google Search.
 // Credits (credits_used) are still taken in InvokeLLM exactly as before.
+//
+// 2026-12-24: every call is written to the Supabase table ai_call_log (see sql/ai_call_log.sql): when, who, what kind,
+// which model, the tokens Google counted, and what it cost. The founder sees it on /lab/usage.
 // ============================================================
 import { NextResponse } from "next/server";
 
@@ -24,6 +27,48 @@ const PRO = "gemini-3.1-pro-preview";
 const GOOGLE = process.env.GEMINI_BASE_URL || "https://generativelanguage.googleapis.com";
 
 const fail = (status, error) => NextResponse.json({ error }, { status });
+
+// Price per 1M tokens in USD, from Google's list price (checked 24.12.2026: gemini-3.5-flash $1.50 / $9,
+// gemini-3.1-pro-preview $2 / $12, for prompts up to 200K tokens). Output includes the model's "thinking".
+// Google Search: $14 per 1,000 requests after the free 5,000 a month; counted here at full price.
+// When Google changes a price, change it here only.
+const PRICES = {
+  "gemini-3.5-flash": { in: 1.5, out: 9 },
+  "gemini-3.1-pro-preview": { in: 2, out: 12 },
+};
+const SEARCH_PRICE = 0.014;
+
+// What the call was for, so the usage page can show the cost of each kind.
+function kindOf(prompt, creditType) {
+  if (prompt.startsWith("You turn an app idea into a Blueprint")) return "lab: build demo";
+  if (prompt.startsWith("You are the AI inside the app")) return "lab: AI tool run";
+  return creditType ? `app: ${creditType}` : "app: other";
+}
+
+// One row in ai_call_log. A failure to write never stops the answer.
+async function logCall(row) {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !service) return;
+  try {
+    await fetch(`${url}/rest/v1/ai_call_log`, {
+      method: "POST",
+      headers: { apikey: service, Authorization: `Bearer ${service}`, "Content-Type": "application/json", Prefer: "return=minimal" },
+      body: JSON.stringify(row),
+      cache: "no-store",
+      signal: AbortSignal.timeout(3000),
+    });
+  } catch {}
+}
+
+function costOf(model, usage, search) {
+  const p = PRICES[model] || PRICES["gemini-3.5-flash"];
+  const tin = usage.promptTokenCount || 0;
+  const tout = usage.candidatesTokenCount || 0;
+  const think = usage.thoughtsTokenCount || 0;
+  const usd = (tin * p.in + (tout + think) * p.out) / 1e6 + (search ? SEARCH_PRICE : 0);
+  return { tin, tout, think, usd: Math.round(usd * 1e6) / 1e6 };
+}
 
 async function whoIs(req) {
   const auth = req.headers.get("authorization") || "";
@@ -83,6 +128,7 @@ export async function POST(req) {
 
   const requestBody = { contents: [{ parts: [{ text: prompt }] }] };
   if (search) requestBody.tools = [{ google_search: {} }];
+  const base = { user_id: user ? user.id : null, email: user ? user.email : null, kind: kindOf(prompt, body.creditType), model, search };
 
   try {
     const res = await fetch(`${GOOGLE}/v1beta/models/${model}:generateContent`, {
@@ -92,9 +138,12 @@ export async function POST(req) {
       cache: "no-store",
     });
     const data = await res.json().catch(() => ({}));
+    const c = costOf(model, data.usageMetadata || {}, search && res.ok);
+    await logCall({ ...base, model: data.modelVersion || model, tokens_in: c.tin, tokens_out: c.tout, tokens_thinking: c.think, cost_usd: c.usd, ok: res.ok });
     if (!res.ok) return fail(502, `Gemini API error: ${(data.error && data.error.message) || res.statusText}`);
     return NextResponse.json({ data, model });
   } catch {
+    await logCall({ ...base, ok: false });
     return fail(502, "The AI did not answer.");
   }
 }

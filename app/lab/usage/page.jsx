@@ -1,0 +1,100 @@
+"use client";
+// ============================================================
+// FILE DESTINATION: app/lab/usage/page.jsx  (NEW file)
+// Created: 2026-12-24
+//
+// The founder's page: how many Gemini calls the site made and what they cost (from the table ai_call_log).
+// Only the owner's emails see numbers; anyone else gets "Not allowed".
+// ============================================================
+import { useEffect, useState } from "react";
+import { supabase } from "@/lib/supabase";
+
+const usd = (n) => "$" + Number(n || 0).toFixed(n >= 1 ? 2 : 4);
+const num = (n) => Number(n || 0).toLocaleString("en-US");
+
+export default function UsagePage() {
+  const [data, setData] = useState(null);
+  const [error, setError] = useState("");
+
+  async function load() {
+    setError("");
+    try {
+      const { data: s } = await supabase.auth.getSession();
+      const token = (s && s.session && s.session.access_token) || "";
+      if (!token) { setError("Sign in with your owner account to see this page."); return; }
+      const res = await fetch("/api/ai-usage", { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok) { setError(out.error || "Could not load."); return; }
+      setData(out);
+    } catch {
+      setError("Could not load.");
+    }
+  }
+  useEffect(() => { load(); }, []);
+
+  const box = "rounded-2xl border border-zinc-200 bg-white p-5";
+  return (
+    <div className="min-h-screen bg-zinc-50 p-8 text-zinc-900">
+      <div className="max-w-5xl mx-auto">
+        <div className="flex items-center justify-between mb-6">
+          <h1 className="text-3xl font-bold tracking-tight">AI usage</h1>
+          <button type="button" onClick={load} className="rounded-xl border border-zinc-300 bg-white px-4 py-2 text-sm font-semibold">Refresh</button>
+        </div>
+        {error && <div className={box + " text-rose-700"}>{error}</div>}
+        {!error && !data && <div className={box + " text-zinc-500"}>Loading…</div>}
+        {data && (
+          <>
+            <div className="grid grid-cols-3 gap-4 mb-6">
+              {[["Today", data.today], ["Last 7 days", data.week], ["Last 30 days", data.month]].map(([label, x]) => (
+                <div key={label} className={box}>
+                  <div className="text-sm text-zinc-500">{label}</div>
+                  <div className="text-3xl font-bold mt-1">{usd(x.usd)}</div>
+                  <div className="text-sm text-zinc-500 mt-1">{num(x.calls)} calls</div>
+                </div>
+              ))}
+            </div>
+
+            <div className={box + " mb-6"}>
+              <div className="font-bold mb-3">By kind (last 30 days)</div>
+              <table className="w-full text-sm">
+                <thead className="text-left text-zinc-500"><tr><th className="py-2">Kind</th><th>Calls</th><th>Total</th><th>Average per call</th><th>Avg tokens in / out / thinking</th></tr></thead>
+                <tbody>
+                  {data.kinds.map((k) => (
+                    <tr key={k.kind} className="border-t border-zinc-100">
+                      <td className="py-2 font-semibold">{k.kind}</td>
+                      <td>{num(k.calls)}</td>
+                      <td>{usd(k.usd)}</td>
+                      <td>{usd(k.usd / k.calls)}</td>
+                      <td>{num(Math.round(k.tokens_in / k.calls))} / {num(Math.round(k.tokens_out / k.calls))} / {num(Math.round(k.tokens_thinking / k.calls))}</td>
+                    </tr>
+                  ))}
+                  {!data.kinds.length && <tr><td colSpan={5} className="py-3 text-zinc-500">No calls yet. They appear here from the first call after this update.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+
+            <div className={box}>
+              <div className="font-bold mb-3">Last 50 calls</div>
+              <table className="w-full text-sm">
+                <thead className="text-left text-zinc-500"><tr><th className="py-2">When</th><th>Who</th><th>Kind</th><th>Model</th><th>Tokens in / out / thinking</th><th>Cost</th></tr></thead>
+                <tbody>
+                  {data.recent.map((r, i) => (
+                    <tr key={i} className={"border-t border-zinc-100 " + (r.ok ? "" : "text-rose-700")}>
+                      <td className="py-2 whitespace-nowrap">{new Date(r.created_at).toLocaleString("en-GB", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</td>
+                      <td>{r.email || "guest"}</td>
+                      <td>{r.kind}{r.search ? " + search" : ""}{r.ok ? "" : " (failed)"}</td>
+                      <td>{r.model}</td>
+                      <td>{num(r.tokens_in)} / {num(r.tokens_out)} / {num(r.tokens_thinking)}</td>
+                      <td>{usd(r.cost_usd)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="text-xs text-zinc-500 mt-4">Costs are worked out from Google's list prices (in app/api/gemini/route.js) and the tokens Google reports for each call. Google's own bill is the final word.</div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
