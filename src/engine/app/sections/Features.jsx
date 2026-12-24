@@ -158,7 +158,7 @@ export function pricingOf(c) {
 }
 
 /** A word you can change in place (Edit mode). */
-function Inline({ value, onSave, className = "", number = false, label }) {
+export function Inline({ value, onSave, className = "", number = false, label }) {
   const c = useDemo();
   const [on, setOn] = useState(false);
   const shown = useRef(null);

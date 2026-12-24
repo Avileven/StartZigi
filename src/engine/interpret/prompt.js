@@ -187,7 +187,9 @@ RULES
    "cta" (the main button, 2 to 3 words), "highlights" (4 very short facts, 2 to 3 words each, e.g. "Small groups").
 11. "pricing": 2 to 4 plans that fit this idea's business model: "name", "price" (a number per month, 0 for free),
    "blurb" (one short line), "features" (3 to 5 short lines of what is included), "cta" (button text), "highlight" (true for one plan).
-12. Answer with one JSON object only. No text before or after it, no code fences.
+12. "site": the FAQ and Contact pages of the app. "faq" = 5 questions a real customer of THIS app would ask, each { "q", "a" }
+   with a short, concrete answer (one or two sentences). "contact" = { "email" (at the app's own name), "phone", "hours" }.
+13. Answer with one JSON object only. No text before or after it, no code fences.
 
 ANSWER FORMAT
 {
@@ -202,6 +204,7 @@ ANSWER FORMAT
   "features": ["<feature id>"],
   "offer": ["<feature id>"],
   "pricing": { "plans": [ { "name": "", "price": 0, "blurb": "", "features": [""], "cta": "", "highlight": false } ] },
+  "site": { "faq": [ { "q": "", "a": "" } ], "contact": { "email": "", "phone": "", "hours": "" } },
   "content": { "<Entity name>": [ { "<Field>": "<value>" } ] },
   "ai": { "task": "", "input": ["text"], "output": "text", "resultName": "", "examples": [ { "input": "", "label": "", "result": "" } ] },
   "gaps": ["<what the lists do not have, in words>"]

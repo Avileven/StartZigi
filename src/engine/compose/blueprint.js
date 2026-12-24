@@ -335,9 +335,16 @@ export function validateBlueprint(input, hint = {}) {
   }));
   if (plans.length >= 2) pricing = { plans, unit: str(pr.unit).slice(0, 20) || 'month' };
 
+  // ---------- site (23.12): the FAQ and Contact pages every app has ----------
+  const st = obj(raw.site);
+  const faq = arr(st.faq).map(obj).filter((x) => str(x.q) && str(x.a)).slice(0, 8).map((x) => ({ q: str(x.q).slice(0, 120), a: str(x.a).slice(0, 400) }));
+  const ct = obj(st.contact);
+  const site = { faq, contact: { email: str(ct.email).slice(0, 60), phone: str(ct.phone).slice(0, 30), hours: str(ct.hours).slice(0, 60) } };
+  if (faq.length < 3) note('B007', 'added', 'site.faq', 'No questions for the FAQ page, the demo writes them from the names');
+
   const extraNames = {};
   if (str(names.action)) extraNames.action = str(names.action);
-  const blueprint = { version: BLUEPRINT_VERSION, base, design, brand, names: { app, roles, ...extraNames }, entities, pages, features: [...features], offer, pricing, content, ai, gaps };
+  const blueprint = { version: BLUEPRINT_VERSION, base, design, brand, names: { app, roles, ...extraNames }, entities, pages, features: [...features], offer, pricing, site, content, ai, gaps };
   if (base === 'base.ai') blueprint.form = form;
   return { blueprint, log, ok: !log.some((l) => l.act === 'dropped') };
 }

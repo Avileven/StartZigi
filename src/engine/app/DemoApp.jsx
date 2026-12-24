@@ -19,6 +19,7 @@ import { PersonPage } from "./sections/Profile";
 import Notifications from "./sections/Notifications";
 import { DashboardBlocks } from "./sections/Features";
 import Inbox from "./sections/Inbox";
+import { FaqPage, ContactPage, Footer } from "./sections/Site.jsx";
 import { skinCss, loadFonts, PAGE_EYEBROW } from "./skin.js";
 import { getDesign } from "../library/designs.js";
 
@@ -26,7 +27,7 @@ import { getDesign } from "../library/designs.js";
 const OLD = { dashboard: "dashboard", bookings: "my_bookings", explore: "explore", profile: "profile", messages: "messages", listings: "listings", saved: "saved", calendar: "calendar" };
 function readLink(t) {
   if (!t) return { page: "" };
-  if (t.page !== undefined || ["record", "checkout", "done", "edit", "person", "notifications", "inbox"].includes(t.screen)) return t;
+  if (t.page !== undefined || ["record", "checkout", "done", "edit", "person", "notifications", "inbox", "faq", "contact"].includes(t.screen)) return t;
   if (t.screen === "item") return { screen: "record", id: t.id };
   if (t.screen === "provider") return { screen: "person", id: t.id };
   return { page: OLD[t.screen] || t.screen, id: t.id };
@@ -82,6 +83,8 @@ function Shell() {
     case "person": body = <PersonPage id={nav.id} />; break;
     case "notifications": body = <Notifications />; break;
     case "inbox": body = <Inbox tab={nav.tab} key={nav.tab || "email"} />; break;
+    case "faq": body = <FaqPage />; break;
+    case "contact": body = <ContactPage />; break;
     default: body = page ? <Page page={page} key={`${side}.${page.id}`} /> : null;
   }
 
@@ -145,6 +148,7 @@ function Shell() {
         )}
         {body}
       </main>
+      <Footer />
     </div>
   );
 }

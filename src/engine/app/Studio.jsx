@@ -21,7 +21,7 @@ import {
   Newspaper, ThumbsUp, GraduationCap, Wallet, HeartHandshake, FileSignature, Split, Sparkles, History, Download, Bookmark, ShieldCheck,
   KeyRound, HardDrive, Map, RefreshCw, Bot, Palette, Lock,
 } from "lucide-react";
-import { FEATURES, MODULES, getPart, levelOf, addPart, removePart, blurbOf } from "../library/library.js";
+import { RETIRED, FEATURES, MODULES, getPart, levelOf, addPart, removePart, blurbOf } from "../library/library.js";
 import { getEntry } from "../dictionary/dictionary.js";
 import { blueprintFromContent, newDemo, migrateDemo, tools, sidesOf, pagesFor, IMPLEMENTED, focusTarget, offered as fits } from "./runtime.js";
 import DemoApp from "./DemoApp";
@@ -104,7 +104,7 @@ export default function Studio({ interpret, ask = null, examples = [] }) {
       setError(e && e.message === "NO_CREDITS" ? "You have no credits left." : e && e.message === "AI_LIMIT" ? "The AI limit for this month was reached." : (e && e.message) || "Something went wrong. Try again.");
     } finally { setBusy(false); }
   }
-  function openDemo(d) { setFocus(null); setFlashF(null); const m = migrateDemo(d); demoRef.current = m; setDemoState(m); setMode("edit"); setSide("customer"); setScreen("editor"); }
+  function openDemo(d) { setFocus(null); setFlashF(null); const m0 = migrateDemo(d); const m = m0 && m0.parts.some((p) => RETIRED.has(p)) ? { ...m0, parts: m0.parts.filter((p) => !RETIRED.has(p)) } : m0; demoRef.current = m; setDemoState(m); setMode("edit"); setSide("customer"); setScreen("editor"); }
   async function backToDemos() { if (demoRef.current) await saveDemo({ ...demoRef.current, updatedAt: Date.now() }); setDemos(await loadDemos()); setScreen("demos"); }
 
   /* ---------------- parts ---------------- */

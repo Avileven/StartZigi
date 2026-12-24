@@ -22,11 +22,30 @@ export const LIVE = ['requested', 'confirmed'];
 /** Features the screens really do in this version. The panel offers only these (no "Coming later"). */
 export const IMPLEMENTED = new Set([
   'f.profiles', 'f.items', 'f.catalog', 'f.categories', 'f.images', 'f.booking', 'f.search', 'f.favorites', 'f.reviews', 'f.comments',
-  'f.follow', 'f.messages', 'f.notifications', 'f.calendar', 'f.capacity', 'f.payment', 'f.receipts', 'f.stats', 'f.checklist', 'f.note', 'f.share',
-  'f.posts', 'f.reactions', 'f.assign', 'f.generate', 'f.history', 'f.presets', 'f.confirm',
-  'f.order', 'f.cart', 'f.reminders', 'f.course', 'f.ledger', 'f.match', 'f.apply', 'f.split', 'f.export', 'f.subscriptions', 'f.approval',
+  'f.messages', 'f.notifications', 'f.calendar', 'f.capacity', 'f.payment', 'f.stats', 
+  'f.posts', 'f.reactions', 'f.assign', 'f.generate', 'f.history', 
+  'f.order', 'f.cart', 'f.reminders', 'f.ledger', 'f.match', 'f.apply', 'f.split', 'f.subscriptions', 'f.approval',
   'mod.auth', 'mod.storage', 'mod.email', 'mod.sms', 'mod.payments', 'mod.search', 'mod.ai',
 ]);
+
+/** FAQ and Contact (23.12): from the AI, or written from the names when the AI gave none. */
+export function siteOf(bp) {
+  const app = bp.names.app;
+  const site = bp.site || { faq: [], contact: {} };
+  const main = (bp.entities || [])[0] || { name: 'item', plural: 'items' };
+  const one = String(main.name).toLowerCase(), many = String(main.plural || main.name + 's').toLowerCase();
+  const paid = bp.pricing && bp.pricing.plans && bp.pricing.plans.find((p) => p.price > 0);
+  const faq = site.faq && site.faq.length >= 3 ? site.faq : [
+    { q: `What is ${app}?`, a: (bp.brand && bp.brand.subline) || `${app} is the place for ${many}.` },
+    { q: 'How do I get started?', a: `Sign up for free, look around, and add your first ${one} in a minute.` },
+    { q: 'How much does it cost?', a: paid ? `You can start for free. Paid plans start at $${paid.price} a month, see Pricing.` : 'It is free to start. See Pricing for the plans.' },
+    { q: 'Can I cancel at any time?', a: 'Yes. You can cancel your plan whenever you like, with no fees.' },
+    { q: 'How do I reach you?', a: 'Write to us on the Contact page and we will answer within one working day.' },
+  ];
+  const slug = String(app).toLowerCase().replace(/[^a-z0-9]+/g, '') || 'app';
+  const ct = site.contact || {};
+  return { faq: faq.map((x) => ({ ...x })), contact: { email: ct.email || `hello@${slug}.com`, phone: ct.phone || '+1 (555) 014-2290', hours: ct.hours || 'Sunday to Thursday, 9:00 to 17:00' } };
+}
 
 /* ===================================================================== */
 /* Blueprint helpers                                                      */
@@ -191,7 +210,7 @@ export function seedData(bp, samples = []) {
   }
 
   const data = {
-    users, records, bookings: [], reviews: [], favs: [], follows: [], questions: [], threads: [], messages: [], notes: [], outbox: [],
+    users, records, bookings: [], reviews: [], favs: [], follows: [], questions: [], threads: [], messages: [], notes: [], outbox: [], ...siteOf(bp), contactMsgs: [],
     waitlist: [], settings: {}, comments: [], reactions: [], runs: [],
     reminders: [], ledger: [], splits: [], progress: [], orders: [], cart: [], applications: [], matches: [], subs: [], presets: [],
     me: { customer: (users.find((u) => u.side === 'customer') || users[0]).id, provider: (users.find((u) => u.side === 'provider') || users[0]).id },

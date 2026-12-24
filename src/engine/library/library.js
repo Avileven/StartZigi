@@ -228,8 +228,15 @@ const BY_ID = new Map([...FEATURES, ...MODULES].map((x) => [x.id, x]));
 export const getPart = (/** @type {string} */ id) => BY_ID.get(id) || null;
 export const isModule = (/** @type {string} */ id) => id.startsWith('mod.');
 
+/**
+ * Features taken out on 23.12 by the founder: each was only a line or a small button, not something people use.
+ * They are not offered anywhere. f.course (Lessons) is to come back later as a real feature of the learning field only.
+ */
+export const RETIRED = new Set(['f.checklist', 'f.note', 'f.receipts', 'f.course', 'f.confirm', 'f.share', 'f.follow', 'f.export', 'f.presets']);
+
 /** @param {string} id @param {string} tpl @returns {Level} */
 export function levelOf(id, tpl) {
+  if (RETIRED.has(id)) return 'none';
   const p = getPart(id);
   return /** @type {Level} */ ((p && p.level && p.level[tpl]) || 'none');
 }
