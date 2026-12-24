@@ -7,7 +7,7 @@ import { useState } from "react";
 import { ImagePlus, UserPlus, UserCheck, MessageCircle } from "lucide-react";
 import { Img, Zone, pickPicture, useDemo } from "../kit";
 import { Back, Btn, Card, Empty, Stars } from "./ui";
-import { ratingOf, mainEntity, roleName } from "../runtime.js";
+import { ratingOf, mainEntity, roleName, titleOf } from "../runtime.js";
 
 export default function Profile() {
   const c = useDemo();
@@ -20,8 +20,14 @@ export default function Profile() {
   const main = mainEntity(bp);
   const r = ratingOf(d, (d.records[main.id] || []).filter((i) => i.ownerId === me.id).map((i) => i.id));
   const role = roleName(bp, side);
+  const mine = (d.records[main.id] || []).filter((i) => i.ownerId === me.id);
+  const stats = [
+    [main.plural, mine.length],
+    ["Saved", d.favs.filter((f) => f.userId === me.id).length],
+    ...(market ? [["Bookings", d.bookings.filter((b) => b.customerId === me.id).length]] : []),
+  ];
   return (
-    <div className="max-w-2xl">
+    <div className="grid lg:grid-cols-2 gap-6 items-start" data-layout="profile">
       <div className="rounded-2xl border border-zinc-200 bg-white p-6">
         <h1 className="text-2xl font-extrabold tracking-tight mb-4">Your profile</h1>
         <div className="flex items-center gap-4 mb-4">
@@ -38,6 +44,13 @@ export default function Profile() {
           <Btn type="submit" kind="dark">{saved ? "Saved" : "Save"}</Btn>
         </form>
         {market && side === "provider" && <button type="button" onClick={() => go({ screen: "person", id: me.id })} className="mt-4 text-sm text-rose-600 font-semibold">See your public page</button>}
+      </div>
+      <div className="rounded-2xl border border-zinc-200 bg-white p-6">
+        <div className="font-bold mb-4">Your activity</div>
+        <div className="grid grid-cols-2 gap-3">
+          {stats.map(([k, v]) => <div key={k} className="rounded-xl bg-zinc-50 p-4"><div className="text-xs text-zinc-500">{k}</div><div className="text-2xl font-extrabold mt-1">{v}</div></div>)}
+        </div>
+        {mine.length > 0 && <div className="mt-5"><div className="text-sm font-semibold mb-2">Your latest</div>{mine.slice(0, 3).map((r) => <button key={r.id} type="button" onClick={() => go({ screen: "record", id: r.id })} className="block w-full text-left text-sm py-1.5 border-t border-zinc-100 hover:underline">{titleOf(main, r)}</button>)}</div>}
       </div>
     </div>
   );

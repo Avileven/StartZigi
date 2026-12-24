@@ -33,7 +33,8 @@ export default function Feed({ section }) {
     setText(""); setPic(null);
   };
   return (
-    <div className="max-w-2xl mb-6">
+    <div className="grid lg:grid-cols-[minmax(0,1fr)_300px] gap-6 mb-6 items-start" data-layout="feed">
+    <div>
       <form onSubmit={post} className="rounded-2xl border border-zinc-200 bg-white p-4 mb-4">
         <textarea value={text} onChange={(e) => setText(e.target.value)} placeholder={`Write a ${entity.name.toLowerCase()}…`} className="w-full h-20 outline-none resize-none text-sm" />
         {pic && <img src={pic} alt="" className="h-24 rounded-lg object-cover mb-2" />}
@@ -48,16 +49,18 @@ export default function Feed({ section }) {
         const likes = d.reactions.filter((x) => x.recId === r.id).length;
         const comments = d.comments.filter((x) => x.recId === r.id).length;
         const own = c.demo.images[`rec.${r.id}`];
-        const extra = entity.fields.filter((f) => f !== body && f.type !== "image" && val(r, f) !== undefined && val(r, f) !== "").slice(0, 3);
+        const head = R.title && R.title !== body ? val(r, R.title) : "";
+        const extra = entity.fields.filter((f) => f !== body && f !== R.title && f.type !== "image" && val(r, f) !== undefined && val(r, f) !== "").slice(0, 3);
         return (
           <article key={r.id} data-rec={r.id} className="rounded-2xl border border-zinc-200 bg-white p-4 mb-3">
             <div className="flex items-center gap-2 mb-2">
               <Img k={`user.${r.ownerId}`} word="portrait" n={2} round className="w-8 h-8" editable={false} />
               <button type="button" onClick={() => c.go({ screen: "person", id: r.ownerId })} className="text-sm font-bold hover:underline">{nameOfUser(d, r.ownerId)}</button><span className="text-xs text-zinc-400">{ago(r.createdAt)}</span>
             </div>
+            {head && <button type="button" onClick={() => c.go({ screen: "record", id: r.id })} className="block text-left text-lg font-bold mb-1 hover:underline">{String(head)}</button>}
             <button type="button" onClick={() => c.go({ screen: "record", id: r.id })} className="text-left w-full whitespace-pre-line">{String(val(r, body) || titleOf(entity, r))}</button>
-            {extra.map((f) => <div key={f.id} className="text-sm text-zinc-500 mt-1">{f.name}: <FieldValue field={f} value={val(r, f)} /></div>)}
-            {(own || R.image) && <Img k={`rec.${r.id}`} word={entity.name} n={r.n} className="h-56 rounded-xl mt-3" />}
+            {extra.length > 0 && <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2">{extra.map((f) => <span key={f.id} className="text-sm text-zinc-500"><span className="text-zinc-400">{f.name}</span> <FieldValue field={f} value={val(r, f)} /></span>)}</div>}
+            {(own || (R.image && val(r, R.image))) && <Img k={`rec.${r.id}`} word={entity.name} n={r.n} className="h-64 rounded-xl mt-3" />}
             <div className="flex gap-4 mt-3 text-sm text-zinc-500">
               <Zone f="f.reactions" inline><button type="button" onClick={() => A.react(r.id)} className={"flex items-center gap-1 " + (liked ? "text-rose-600 font-semibold" : "")}><ThumbsUp size={15} fill={liked ? "currentColor" : "none"} />{likes} Like</button></Zone>
               <Zone f="f.comments" inline><button type="button" onClick={() => setOpen(open === r.id ? null : r.id)} className="flex items-center gap-1"><MessageCircle size={15} />{comments} Comment</button></Zone>
@@ -67,5 +70,38 @@ export default function Feed({ section }) {
         );
       })}
     </div>
+    <SideColumn entity={entity} list={list} />
+    </div>
+  );
+}
+
+/** Next to the posts: the most active people and the most liked posts, so the wide screen is used. */
+function SideColumn({ entity, list }) {
+  const c = useDemo();
+  const { data: d } = c;
+  const R = roles(entity);
+  const people = d.users.map((u) => ({ u, n: list.filter((r) => r.ownerId === u.id).length })).filter((x) => x.n).sort((a, b) => b.n - a.n).slice(0, 5);
+  const top = [...list].map((r) => ({ r, n: d.reactions.filter((x) => x.recId === r.id).length })).sort((a, b) => b.n - a.n).slice(0, 3);
+  const label = (r) => String((R.title && val(r, R.title)) || val(r, R.desc || R.title) || titleOf(entity, r)).slice(0, 60);
+  return (
+    <aside className="space-y-4 lg:sticky lg:top-4" data-side>
+      <div className="rounded-2xl border border-zinc-200 bg-white p-4">
+        <div className="font-bold mb-3">Most active</div>
+        {people.map(({ u, n }) => (
+          <button key={u.id} type="button" onClick={() => c.go({ screen: "person", id: u.id })} className="flex items-center gap-2 w-full py-1.5 text-left hover:opacity-80">
+            <Img k={`user.${u.id}`} word="portrait" n={2} round className="w-8 h-8" editable={false} />
+            <span className="flex-1 text-sm font-semibold">{u.name}</span><span className="text-xs text-zinc-500">{n} {n === 1 ? entity.name.toLowerCase() : entity.plural.toLowerCase()}</span>
+          </button>
+        ))}
+      </div>
+      <div className="rounded-2xl border border-zinc-200 bg-white p-4">
+        <div className="font-bold mb-3">Popular</div>
+        {top.map(({ r, n }) => (
+          <button key={r.id} type="button" onClick={() => c.go({ screen: "record", id: r.id })} className="block w-full text-left py-1.5 text-sm hover:underline">
+            {label(r)} <span className="text-xs text-zinc-500">· {n} likes</span>
+          </button>
+        ))}
+      </div>
+    </aside>
   );
 }

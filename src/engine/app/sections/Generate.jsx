@@ -28,7 +28,11 @@ export default function Generate({ section }) {
   const [file, setFile] = useState(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const [result, setResult] = useState(null);
+  // 24.12: the tool opens with its first example already run, so the result side is never empty
+  const [result, setResult] = useState(() => {
+    const ex = (c.bp.ai && c.bp.ai.examples || [])[0];
+    return ex && ex.result && (c.bp.ai.form || "one") !== "chat" ? { input: ex.label || ex.input, text: ex.result } : null;
+  });
   const [chat, setChat] = useState([]);
   const [steps, setSteps] = useState({});
   const [copied, setCopied] = useState(false);
@@ -91,22 +95,26 @@ export default function Generate({ section }) {
 
   if (form === "chat") {
     return (
-      <div className="max-w-3xl mb-6">
+      <div className="grid lg:grid-cols-[minmax(0,1fr)_320px] gap-6 mb-6 items-start" data-layout="ai-chat">
+      <div>
         <div className="rounded-2xl border border-zinc-200 bg-white p-4 mb-3 min-h-[240px] space-y-2">
           {!chat.length && <div className="text-sm text-zinc-400">Start the conversation below.</div>}
           {chat.map((m, i) => <div key={i} className={"max-w-[80%] rounded-2xl px-3 py-2 text-sm whitespace-pre-line " + (m.me ? "ml-auto bg-zinc-900 text-white" : "bg-zinc-100")}>{m.text}</div>)}
           {busy && <div className="text-sm text-zinc-400">Typing…</div>}
         </div>
-        {inputBox}{examples}
+        {inputBox}
+      </div>
+      <aside className="rounded-2xl border border-zinc-200 bg-white p-4">{examples || <div className="text-sm text-zinc-500">Ask anything. The assistant answers here.</div>}</aside>
       </div>
     );
   }
 
   return (
-    <div className="max-w-3xl mb-6">
-      {inputBox}{examples}
+    <div className="grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] gap-6 mb-6 items-start" data-layout="ai-two">
+      <div>{inputBox}{examples}</div>
+      {!result && <div className="rounded-2xl border-2 border-dashed border-zinc-200 p-8 text-center text-zinc-500 self-stretch flex items-center justify-center">Write your input and press Run. The result appears here.</div>}
       {result && (
-        <div className="mt-5 rounded-2xl border-2 border-zinc-900 bg-white p-5" data-result>
+        <div className="rounded-2xl border-2 border-zinc-900 bg-white p-5" data-result>
           <div className="flex items-center justify-between mb-3">
             <div className="min-w-0">
               <div className="text-xs font-bold uppercase tracking-wide text-zinc-500"><Text p="ai.resultName" d={ai.resultName || "Your result"} /></div>

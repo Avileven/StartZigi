@@ -45,7 +45,7 @@ function Plain({ entity, rec, embedded }) {
   const likes = d.reactions.filter((r) => r.recId === rec.id).length;
   const shown = entity.fields.filter((f) => f !== R.title && f.type !== "image");
   return (
-    <div className="max-w-3xl">
+    <div className={embedded ? "" : "max-w-6xl"}>
       {!embedded && <Back />}
       {R.image ? <Img k={`rec.${rec.id}`} word={entity.name} n={rec.n} className="h-56 rounded-2xl mb-5" />
         : <Zone f="f.images"><Img k={`rec.${rec.id}`} word={entity.name} n={rec.n} className="h-56 rounded-2xl mb-5" /></Zone>}
@@ -63,7 +63,9 @@ function Plain({ entity, rec, embedded }) {
             : <Btn kind="ghost" label="Delete" onClick={() => setConfirm(true)}><Trash2 size={16} /></Btn>}
         </div>
       </div>
-      <div className="mt-5 rounded-2xl border border-zinc-200 bg-white divide-y divide-zinc-100">
+      <div className="mt-5 grid lg:grid-cols-[minmax(0,1fr)_360px] gap-6 items-start" data-layout="record">
+      <div>
+      <div className="rounded-2xl border border-zinc-200 bg-white divide-y divide-zinc-100">
         {shown.map((f) => (
           <div key={f.id} className="flex gap-4 px-5 py-3">
             <span className="w-40 text-sm text-zinc-500">{f.name}</span>
@@ -80,8 +82,12 @@ function Plain({ entity, rec, embedded }) {
         ))}
       </div>
       <RecordBlocks entity={entity} rec={rec} />
-      <Comments rec={rec} />
-      <CommunityOnRecord rec={rec} />
+      </div>
+      <div className="[&>*:first-child]:mt-0">
+        <Comments rec={rec} />
+        <CommunityOnRecord rec={rec} />
+      </div>
+      </div>
     </div>
   );
 }
@@ -98,7 +104,7 @@ export function Comments({ rec }) {
         {list.map((x) => <div key={x.id} className="py-2 border-t border-zinc-100 first:border-0 text-sm"><b>{nameOfUser(d, x.authorId)}:</b> {x.text} <span className="text-zinc-400 text-xs">{ago(x.createdAt)}</span></div>)}
         {!list.length && <div className="text-sm text-zinc-500 mb-2">No comments yet.</div>}
         <form className="flex gap-2 mt-3" onSubmit={(e) => { e.preventDefault(); if (text.trim()) { A.comment(rec.id, text.trim()); setText(""); } }}>
-          <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Write a comment" className="flex-1 h-10 rounded-xl border border-zinc-200 px-3 text-sm" />
+          <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Write a comment" className="flex-1 min-w-0 h-10 rounded-xl border border-zinc-200 px-3 text-sm" />
           <Btn type="submit" kind="dark">Comment</Btn>
         </form>
       </div>

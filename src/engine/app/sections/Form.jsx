@@ -52,12 +52,12 @@ export function RecordForm({ entityId, id, embedded = false }) {
   };
   const fields = entity.fields.filter((f) => f.type !== "image");
   return (
-    <div className="max-w-2xl">
+    <div className={embedded ? "" : "max-w-4xl"}>
       {!embedded && <Back />}
       {!embedded && <h1 className="text-2xl font-extrabold tracking-tight mb-4">{rec ? `Edit ${entity.name.toLowerCase()}` : `New ${entity.name.toLowerCase()}`}</h1>}
-      <form className="space-y-4 rounded-2xl border border-zinc-200 bg-white p-6" onSubmit={submit}>
+      <form className="grid md:grid-cols-2 gap-x-6 gap-y-4 rounded-2xl border border-zinc-200 bg-white p-6 [&>*]:md:col-span-2" onSubmit={submit}>
         {fields.map((f) => (
-          <div key={f.id}>
+          <div key={f.id} className={f.type === "longtext" || f === R.title ? "" : "md:!col-span-1"}>
             <label className="block text-sm font-semibold">{f.name}<FieldInput field={f} value={v[f.id]} onChange={set(f)} people={people} /></label>
             {f === R.title && err && <div className="text-sm text-rose-700 mt-1">{err}</div>}
             {f === R.price && market && <label className="block text-sm font-semibold mt-3">Per<input value={ext.unit} onChange={(e) => setExt({ ...ext, unit: e.target.value })} placeholder="per person" className={input} /></label>}

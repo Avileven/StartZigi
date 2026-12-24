@@ -157,6 +157,11 @@ You do not write code. You choose ONLY from the lists below and fill in names an
 BASES (choose the nearest one; the person never sees it)
 ${bases}
 A business with its own clients, a shop, a service, a course seller or a directory is base.marketplace with one provider.
+base.community only when the main content is what the MEMBERS write (posts, reviews, questions, photos). A club or program where
+  the venture gives members things to do or join (missions, challenges, events, classes) is base.marketplace with one provider:
+  the things are the listings and members join them.
+A tool or API that takes an input and returns a result (look up, check, convert, analyse, score) is base.ai with form one,
+  even when there is no AI inside: the demo is a page to try it.
 If the main thing the product does is AI turning an input into a result, use base.ai, with form:
   one = give an input, get one result; chat = talk with an assistant; agent = it does tasks, showing each step.
 If another base fits but the idea has one AI step, keep that base and add the feature f.generate.

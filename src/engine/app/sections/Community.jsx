@@ -59,7 +59,7 @@ function Post({ p, showAbout = true }) {
         <div className="mt-3 border-t border-zinc-100 pt-3">
           {list.map((x, i) => <div key={i} className="text-sm py-1"><b>{nameOfUser(c.data, x.userId)}:</b> {x.text}</div>)}
           <form className="flex gap-2 mt-2" onSubmit={(e) => { e.preventDefault(); if (!text.trim()) return; act((d) => { d.postComments.push({ postId: p.id, userId: c.meId, text: text.trim(), createdAt: Date.now() }); }); setText(""); }}>
-            <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Write a comment" className="flex-1 h-9 rounded-xl border border-zinc-200 px-3 text-sm" />
+            <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Write a comment" className="flex-1 min-w-0 h-9 rounded-xl border border-zinc-200 px-3 text-sm" />
             <Btn type="submit" kind="dark">Send</Btn>
           </form>
         </div>
@@ -90,9 +90,25 @@ export function CommunityPage() {
   const { c, posts } = usePosts();
   const sorted = [...posts].sort((a, b) => b.createdAt - a.createdAt);
   return (
-    <Zone f="f.community" className="max-w-2xl">
-      <Composer placeholder={`Share something with the ${c.demo.texts["app.name"] || c.bp.names.app} community…`} />
-      {sorted.map((p) => <Post key={p.id} p={p} />)}
+    <Zone f="f.community">
+      <div className="grid lg:grid-cols-[minmax(0,1fr)_300px] gap-6 items-start" data-layout="community">
+        <div>
+          <Composer placeholder={`Share something with the ${c.demo.texts["app.name"] || c.bp.names.app} community…`} />
+          {sorted.map((p) => <Post key={p.id} p={p} />)}
+        </div>
+        <aside className="rounded-2xl border border-zinc-200 bg-white p-4 lg:sticky lg:top-4">
+          <div className="font-bold mb-3">Members</div>
+          {c.data.users.map((u) => {
+            const n = posts.filter((p) => p.userId === u.id).length;
+            return (
+              <button key={u.id} type="button" onClick={() => c.go({ screen: "person", id: u.id })} className="flex items-center gap-2 w-full py-1.5 text-left hover:opacity-80">
+                <Img k={`user.${u.id}`} word="portrait" n={3} round className="w-8 h-8" editable={false} />
+                <span className="flex-1 text-sm font-semibold">{u.name}</span><span className="text-xs text-zinc-500">{n} {n === 1 ? "post" : "posts"}</span>
+              </button>
+            );
+          })}
+        </aside>
+      </div>
     </Zone>
   );
 }
