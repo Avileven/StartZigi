@@ -8,6 +8,7 @@
 // Apply and Order and Send for approval (on a record page), Export (on lists).
 
 import { useEffect, useRef, useState } from "react";
+import { CommunityPage } from "./Community";
 import { Bell, Check, X, Download, ShoppingCart, Heart, Plus, Trash2, GraduationCap } from "lucide-react";
 import { Img, Zone, money, ago, useDemo, glow } from "../kit";
 import { Btn, Empty, FieldValue, nameOfUser, statusChip } from "./ui";
@@ -20,7 +21,7 @@ const box = "rounded-2xl border border-zinc-200 bg-white p-5";
 /* ===================================================================== */
 
 export default function FeatureSection({ section }) {
-  const V = { "f.cart": CartPage, "f.order": OrdersPage, "f.apply": ApplicationsPage, "f.match": MatchesPage, "f.subscriptions": PricingPage, "f.approval": ApprovalsPage }[section.feature];
+  const V = { "f.cart": CartPage, "f.order": OrdersPage, "f.apply": ApplicationsPage, "f.match": MatchesPage, "f.subscriptions": PricingPage, "f.approval": ApprovalsPage, "f.community": CommunityPage }[section.feature];
   return V ? <V /> : null;
 }
 

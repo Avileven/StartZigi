@@ -73,6 +73,10 @@ export async function composeIdea(invoke, idea) {
 /* v0.4 (24.12): the same call, with the answer arriving in pieces      */
 /* ------------------------------------------------------------------ */
 import { readProgress } from './progress.js';
+import { setPromptContext } from './prompt.js';
+
+/** Set before a build: the names of the person's other demos, so the AI does not use one again. */
+export function setIdeaContext(ctx) { setPromptContext(ctx); }
 
 /**
  * Like composeIdea, but the answer arrives while Gemini writes it, and onProgress gets the steps done so far.

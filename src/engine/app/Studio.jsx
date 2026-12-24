@@ -21,11 +21,12 @@ import {
   User, List, LayoutGrid, Tags, Image, CalendarCheck, Search, Heart, Star, MessageSquareText, UserPlus, MessageCircle, Bell, CalendarDays,
   Users, CreditCard, Receipt, BarChart3, ListChecks, StickyNote, Share2, ShoppingCart, BadgeCheck, Repeat, Package, UserCheck, AlarmClock,
   Newspaper, ThumbsUp, GraduationCap, Wallet, HeartHandshake, FileSignature, Split, Sparkles, History, Download, Bookmark, ShieldCheck,
-  KeyRound, HardDrive, Map, RefreshCw, Bot, Palette, Lock,
+  KeyRound, HardDrive, Map, RefreshCw, Bot, Palette, Lock, UsersRound,
 } from "lucide-react";
 import { RETIRED, FEATURES, MODULES, getPart, levelOf, addPart, removePart, blurbOf } from "../library/library.js";
 import { getEntry } from "../dictionary/dictionary.js";
 import { STEPS } from "../interpret/progress.js";
+import { setIdeaContext } from "../interpret/interpret.js";
 import { blueprintFromContent, newDemo, migrateDemo, tools, sidesOf, pagesFor, IMPLEMENTED, focusTarget, offered as fits } from "./runtime.js";
 import DemoApp from "./DemoApp";
 import { DESIGNS, getDesign } from "../library/designs.js";
@@ -47,7 +48,7 @@ const ICONS = {
   "f.favorites": Heart, "f.reviews": Star, "f.comments": MessageSquareText, "f.follow": UserPlus, "f.messages": MessageCircle, "f.notifications": Bell,
   "f.calendar": CalendarDays, "f.capacity": Users, "f.payment": CreditCard, "f.receipts": Receipt, "f.stats": BarChart3, "f.checklist": ListChecks,
   "f.note": StickyNote, "f.share": Share2, "f.cart": ShoppingCart, "f.approval": BadgeCheck, "f.subscriptions": Repeat, "f.order": Package,
-  "f.assign": UserCheck, "f.reminders": AlarmClock, "f.posts": Newspaper, "f.reactions": ThumbsUp, "f.course": GraduationCap, "f.ledger": Wallet,
+  "f.assign": UserCheck, "f.reminders": AlarmClock, "f.posts": Newspaper, "f.community": UsersRound, "f.reactions": ThumbsUp, "f.course": GraduationCap, "f.ledger": Wallet,
   "f.match": HeartHandshake, "f.apply": FileSignature, "f.split": Split, "f.generate": Sparkles, "f.history": History, "f.export": Download,
   "f.presets": Bookmark, "f.confirm": ShieldCheck,
   "mod.auth": KeyRound, "mod.storage": HardDrive, "mod.email": Mail, "mod.sms": MessageSquare, "mod.payments": CreditCard, "mod.search": Search,
@@ -98,6 +99,8 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
     const text = idea.trim();
     if (!text) { setError("Write your idea first"); return; }
     setBusy(true); setError(""); setProgress(interpretStream ? { at: 0, details: {} } : null);
+    // the AI is told the names of the other demos, so it does not give this one the same name
+    setIdeaContext({ avoidNames: demos.map((d) => (d.texts && d.texts["app.name"]) || (d.blueprint && d.blueprint.names && d.blueprint.names.app)).filter(Boolean) });
     try {
       let r;
       if (interpretStream) {

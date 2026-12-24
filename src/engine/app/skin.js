@@ -86,4 +86,4 @@ export function brandOf(demo) {
 
 /** A small word above each page title. */
 export const PAGE_EYEBROW = { explore: 'Find your pick', dashboard: 'Your space', my_bookings: 'Your plans', saved: 'Kept for later', messages: 'Stay in touch', calendar: "What's coming",
-  orders: 'Your orders', pricing: 'Simple pricing', ai: 'Ask the AI', inbox: 'Your messages', cart: 'Almost there', applications: 'Your applications', matches: 'People for you', plans: 'Choose a plan', approvals: 'Waiting for you', add: 'Something new', board: 'Who does what', all: 'Everything' };
+  orders: 'Your orders', pricing: 'Simple pricing', ai: 'Ask the AI', inbox: 'Your messages', cart: 'Almost there', applications: 'Your applications', matches: 'People for you', plans: 'Choose a plan', approvals: 'Waiting for you', community: 'Join the conversation', add: 'Something new', board: 'Who does what', all: 'Everything' };

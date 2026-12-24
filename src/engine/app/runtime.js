@@ -23,10 +23,34 @@ export const LIVE = ['requested', 'confirmed'];
 export const IMPLEMENTED = new Set([
   'f.profiles', 'f.items', 'f.catalog', 'f.categories', 'f.images', 'f.booking', 'f.search', 'f.favorites', 'f.reviews', 'f.comments',
   'f.messages', 'f.notifications', 'f.calendar', 'f.capacity', 'f.payment', 'f.stats', 
-  'f.posts', 'f.reactions', 'f.assign', 'f.generate', 'f.history', 
+  'f.posts', 'f.reactions', 'f.assign', 'f.generate', 'f.history', 'f.community', 
   'f.order', 'f.cart', 'f.reminders', 'f.ledger', 'f.match', 'f.apply', 'f.split', 'f.subscriptions', 'f.approval',
   'mod.auth', 'mod.storage', 'mod.email', 'mod.sms', 'mod.payments', 'mod.search', 'mod.ai',
 ]);
+
+/**
+ * Community posts (24.12): from the AI ("community" in the Blueprint), each maybe about one sample record.
+ * Written from the names when the AI gave none. Authors are the demo's other people, in turn.
+ * @param {any} demo
+ */
+export function communityOf(demo) {
+  const d = demo.data, bp = demo.blueprint;
+  if (d.posts) return d.posts;
+  const main = mainEntity(bp);
+  const list = d.records[main.id] || [];
+  const R = roles(main);
+  const titleOfRow = (r) => String((R.title && r.v[R.title.id]) || main.name);
+  const people = d.users.filter((u) => u.id !== d.me.customer);
+  const from = (bp.community && bp.community.length ? bp.community : list.slice(0, 3).map((r, i) => ({
+    about: titleOfRow(r),
+    text: [`Just tried "${titleOfRow(r)}". Worth it, would do it again.`, `Anyone else here into "${titleOfRow(r)}"? Would love some tips.`, `Sharing my first week with ${bp.names.app}: "${titleOfRow(r)}" was the highlight.`][i % 3],
+  })));
+  return from.slice(0, 6).map((x, i) => {
+    const rec = x.about ? list.find((r) => titleOfRow(r).toLowerCase() === String(x.about).toLowerCase()) : null;
+    const author = people.length ? people[i % people.length] : d.users[0];
+    return { id: `post${i + 1}`, userId: author ? author.id : null, recId: rec ? rec.id : null, text: x.text, createdAt: Date.now() - (i + 1) * 3 * 3600e3 };
+  });
+}
 
 /** FAQ and Contact (23.12): from the AI, or written from the names when the AI gave none. */
 export function siteOf(bp) {
@@ -102,6 +126,7 @@ export function pagesFor(demo, side) {
   fp('applications', 'Applications', 'f.apply');
   fp('matches', 'Matches', 'f.match');
   fp('pricing', 'Pricing', 'f.subscriptions');
+  fp('community', 'Community', 'f.community');
   if (has('f.generate') && !types.has('generate')) extra.push({ id: 'ai', name: 'AI', roles: [], feature: 'f.generate', sections: [{ type: 'generate' }] });
   fp('approvals', 'Approvals', 'f.approval', sidesOf(bp).length > 1 ? 'provider' : null);
   const at = mine.findIndex((p) => p.id === 'profile' || p.id === 'account');
@@ -210,7 +235,7 @@ export function seedData(bp, samples = []) {
   }
 
   const data = {
-    users, records, bookings: [], reviews: [], favs: [], follows: [], questions: [], threads: [], messages: [], notes: [], outbox: [], ...siteOf(bp), contactMsgs: [],
+    users, records, bookings: [], reviews: [], favs: [], follows: [], questions: [], threads: [], messages: [], notes: [], outbox: [], ...siteOf(bp), contactMsgs: [], postLikes: [], postComments: [],
     waitlist: [], settings: {}, comments: [], reactions: [], runs: [],
     reminders: [], ledger: [], splits: [], progress: [], orders: [], cart: [], applications: [], matches: [], subs: [], presets: [],
     me: { customer: (users.find((u) => u.side === 'customer') || users[0]).id, provider: (users.find((u) => u.side === 'provider') || users[0]).id },
@@ -273,11 +298,13 @@ export function newDemo({ blueprint, log = [], words = {}, idea = '', samples = 
   const want = parts || blueprint.features;
   const later = want.filter((p) => !IMPLEMENTED.has(p));
   const fullLog = [...log, ...later.map((p) => ({ rule: 'B005', act: 'dropped', path: `features.${p}`, message: `${p} has no screens yet (planned for a later step)` }))];
-  return {
+  const demo = {
     v: 3, id: uid('demo'), idea, words, log: fullLog, blueprint, base: blueprint.base,
     parts: want.filter((p) => IMPLEMENTED.has(p)), why: {}, texts: {}, images: {}, data: seedData(blueprint, samples),
     createdAt: Date.now(), updatedAt: Date.now(), aiCalls: 1, changes: 0,
   };
+  demo.data.posts = communityOf(demo);
+  return demo;
 }
 
 /** Demos saved by v0.2 (no Blueprint) are turned into v0.3 demos, keeping their data. @param {any} d */
@@ -615,7 +642,7 @@ export function tools(x, side) {
 /* ===================================================================== */
 
 const FEATURE_PAGE = { 'f.favorites': 'saved', 'f.calendar': 'calendar', 'f.messages': 'messages', 'f.cart': 'cart', 'f.order': 'orders',
-  'f.apply': 'applications', 'f.match': 'matches', 'f.subscriptions': 'pricing', 'f.approval': 'approvals' };
+  'f.apply': 'applications', 'f.match': 'matches', 'f.subscriptions': 'pricing', 'f.approval': 'approvals', 'f.community': 'community' };
 const ON_DASHBOARD = ['f.reminders', 'f.ledger', 'f.split', 'f.stats'];
 const ON_LIST = ['f.search', 'f.categories', 'f.follow', 'f.export'];
 const ON_FEED = ['f.posts', 'f.reactions'];
@@ -701,7 +728,7 @@ export function fitsByRules(demo, id) {
   }
 }
 
-const ALWAYS = ['f.subscriptions', 'mod.email', 'mod.sms'];
+const ALWAYS = ['f.subscriptions', 'f.community', 'mod.email', 'mod.sms'];
 /** The final answer for the panel. @param {any} demo @param {string} id */
 export function offered(demo, id) {
   if (!IMPLEMENTED.has(id) || !canShow(demo, id)) return false;

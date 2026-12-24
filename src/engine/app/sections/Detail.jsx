@@ -7,6 +7,7 @@
 // (dates, spots, waitlist, payment) and the page shows the provider, what to bring, reviews and questions.
 
 import { useState } from "react";
+import { CommunityOnRecord } from "./Community";
 import { Heart, Share2, MapPin, Check, Users, Clock, MessageCircle, HelpCircle, Pencil, ThumbsUp, Trash2 } from "lucide-react";
 import { Img, Text, Zone, money, ago, useDemo } from "../kit";
 import { Back, Btn, Empty, FieldValue, EditableValue, Stars, nameOfUser } from "./ui";
@@ -80,6 +81,7 @@ function Plain({ entity, rec, embedded }) {
       </div>
       <RecordBlocks entity={entity} rec={rec} />
       <Comments rec={rec} />
+      <CommunityOnRecord rec={rec} />
     </div>
   );
 }
@@ -261,6 +263,7 @@ function MarketItem({ entity, item, embedded }) {
           )}
         </aside>
       </div>
+      <CommunityOnRecord rec={item} />
     </div>
   );
 }

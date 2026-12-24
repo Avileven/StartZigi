@@ -136,8 +136,15 @@ const sectionLine = (s) => {
   return `- ${s.id}: ${s.name}.${need ? ` ${need}.` : ''}${opts ? ` Options ${opts}.` : ''}`;
 };
 
+// 24.12: what the prompt also tells the AI: today's date, and the names of the person's other demos (so a name is not used twice).
+// The Studio sets it before each build (see setIdeaContext in interpret.js).
+let IDEA_CONTEXT = { avoidNames: [] };
+export function setPromptContext(ctx) { IDEA_CONTEXT = { avoidNames: [], ...(ctx || {}) }; }
+
 /** @param {string} idea */
 export function buildBlueprintPromptText(idea) {
+  const today = new Date().toISOString().slice(0, 10);
+  const avoid = (IDEA_CONTEXT.avoidNames || []).filter(Boolean).slice(0, 40);
   const bases = BASES.map((b) => {
     const parts = partsOf(b.id).filter((p) => !p.id.startsWith('mod.'));
     const core = parts.filter((p) => levelOf(p.id, b.id) === 'core').map((p) => p.id).join(', ');
@@ -165,15 +172,21 @@ ${DESIGNS.map((d) => `${d.id}: ${d.mood}`).join('\n')}
 
 RULES
 1. Use only ids from the lists. If the idea needs something the lists do not have, write it in plain words in "gaps". Never invent an id.
-2. entities: the things the app keeps (2 to 4 usually). Each with 3 to 8 fields. A "choice" field needs "options".
+2. entities: the things the person sees as lists in this app. Usually 1, at most 3. Each with 3 to 7 fields. A "choice" field needs "options".
+   The demo already keeps bookings, orders, reviews and ratings, messages, comments, payments, users and profiles by itself:
+   never make an entity or a field for these (no "rating" field, no "Booking" entity).
+   When "pages" is "base", only the first entity is shown. Add a second entity only if you also list pages that show it.
+   Field names are plain English words as a person reads them, like "Duration (minutes)" or "Body part", never like code (duration_minutes, bodyPart).
 3. pages: either the word "base" (the starting pages of the base) or a list of pages, each { "name", "roles": [], "sections": [...] }.
    "roles": [] means everyone. Every section that needs an entity names it by the entity name.
 4. Every app has a page "Dashboard": the user's own place with his records, numbers and next actions. It is not for the owner of the venture.
 5. features: ids from "Can be added" that the demo should START with. The "Always in" ones are added by the system.
    offer: ids from "Can be added" that make sense for THIS idea (usually 5 to 10), so the person can add them later.
-   Leave out anything that does not fit this idea, even if the base allows it.
-6. content: for every entity, 4 to 8 realistic sample records in English, keyed by the entity name; keys are the field names.
-7. names: "app" a short brand-like name, "roles" 1 or 2 short English nouns (a marketplace has 2: the customer first, then the provider).
+   Leave out anything that does not fit this idea, even if the base allows it. Read each feature's purpose: offer it only when that
+   purpose is part of this idea (for example f.match only when the idea matches people with people or with things).
+6. content: for every entity, 4 realistic sample records in English, keyed by the entity name; keys are the field names.
+   Today is ${today}: dates in the samples are from today on. Leave image, media and file values out: the demo adds its own pictures.
+7. names: "app" a short brand-like name${avoid.length ? ` that is NOT one of these (the person's other demos): ${avoid.join(', ')}` : ''}, "roles" 1 or 2 short English nouns (a marketplace has 2: the customer first, then the provider).
 8. If f.generate is used, fill "ai": "task" = one sentence telling the AI what to do with the person's input,
    "input" = kinds from text|file|image|link|media, "output" = one of text|list|image|score|report|media,
    "resultName" = a short name for what the product returns, like "Manuscript report" or "Trip plan" (not "Result"),
@@ -189,7 +202,9 @@ RULES
    "blurb" (one short line), "features" (3 to 5 short lines of what is included), "cta" (button text), "highlight" (true for one plan).
 12. "site": the FAQ and Contact pages of the app. "faq" = 5 questions a real customer of THIS app would ask, each { "q", "a" }
    with a short, concrete answer (one or two sentences). "contact" = { "email" (at the app's own name), "phone", "hours" }.
-13. Answer with one JSON object only. No text before or after it, no code fences.
+13. "community": 4 short posts that real users of THIS app would write in its community, each { "about", "text" }:
+   "about" is the exact title of one of your sample records (or "" for a general post), "text" one or two sentences.
+14. Answer with one JSON object only. No text before or after it, no code fences.
 
 ANSWER FORMAT
 {
@@ -205,6 +220,7 @@ ANSWER FORMAT
   "offer": ["<feature id>"],
   "pricing": { "plans": [ { "name": "", "price": 0, "blurb": "", "features": [""], "cta": "", "highlight": false } ] },
   "site": { "faq": [ { "q": "", "a": "" } ], "contact": { "email": "", "phone": "", "hours": "" } },
+  "community": [ { "about": "", "text": "" } ],
   "content": { "<Entity name>": [ { "<Field>": "<value>" } ] },
   "ai": { "task": "", "input": ["text"], "output": "text", "resultName": "", "examples": [ { "input": "", "label": "", "result": "" } ] },
   "gaps": ["<what the lists do not have, in words>"]

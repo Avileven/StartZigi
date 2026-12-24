@@ -39,6 +39,15 @@ const arr = (v) => (Array.isArray(v) ? v : []);
 const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? /** @type {Record<string, any>} */ (v) : {});
 /** @param {string} s */
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'x';
+// 24.12: field names written like code ("duration_minutes", "VideoUrl") are shown as words ("Duration minutes", "Video URL")
+const WORDS = { url: 'URL', id: 'ID', ai: 'AI', faq: 'FAQ', pdf: 'PDF' };
+export const humanize = (s) => {
+  if (!/[_-]|[a-z][A-Z]/.test(s) && !/^[a-z]+$/.test(s)) return s;
+  const w = s.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').trim().toLowerCase().split(/\s+/).map((x) => WORDS[x] || x).join(' ');
+  return w.charAt(0).toUpperCase() + w.slice(1);
+};
+// 24.12: things the demo already keeps by itself. Only the main entity may have such a name (e.g. a community of reviews).
+const BUILT_IN = /^(bookings?|reservations?|orders?|reviews?|ratings?|messages?|chats?|payments?|transactions?|users?|profiles?|accounts?|comments?|notifications?)$/i;
 
 /**
  * @param {unknown} input  the Blueprint as the AI returned it (any shape)
@@ -106,6 +115,7 @@ export function validateBlueprint(input, hint = {}) {
     const E = obj(e);
     const name = str(E.name);
     if (!name) { note('B007', 'dropped', `entities[${i}]`, 'Entity without a name'); return; }
+    if (entities.length && BUILT_IN.test(name)) { note('B007', 'dropped', `entities[${i}]`, `"${name}" is built into the demo already, dropped the AI's copy`); return; }
     let id = slug(str(E.id) || name);
     if (entities.some((x) => x.id === id)) { note('B007', 'dropped', `entities[${i}]`, `Entity "${name}" appears twice`); return; }
     const fields = [];
@@ -116,7 +126,7 @@ export function validateBlueprint(input, hint = {}) {
       const t = toFieldType(F.type);
       if (t.how === 'alias') note('B002', 'changed', `${id}.${fname}`, `Type "${str(F.type)}" read as ${t.type}`);
       if (t.how === 'default') note('B002', 'changed', `${id}.${fname}`, `Type "${str(F.type) || 'none'}" is not known, used text`);
-      const field = { id: slug(fname), name: fname, type: t.type };
+      const field = { id: slug(fname), name: humanize(fname), type: t.type };
       if (fields.some((x) => x.id === field.id)) return;
       if (t.type === 'choice') {
         let options = arr(F.options).map(str).filter(Boolean).slice(0, LIMITS.options);
@@ -282,7 +292,7 @@ export function validateBlueprint(input, hint = {}) {
     const ent = findEntity(key);
     if (!ent) { note('B003', 'dropped', `content.${key}`, `Sample content for unknown entity "${key}"`); continue; }
     const fieldIds = new Map(ent.fields.flatMap((f) => [[f.id, f], [slug(f.name), f]]));
-    let extra = 0;
+    let extra = 0, guessed = 0;
     const clean = arr(rows).slice(0, LIMITS.samples).map((r) => {
       const R = obj(r);
       const row = {};
@@ -290,11 +300,14 @@ export function validateBlueprint(input, hint = {}) {
         const f = fieldIds.get(slug(k));
         if (!f) { extra++; continue; }
         if (f.type === 'choice' && f.options && !f.options.includes(str(v))) { row[f.id] = f.options[0]; continue; }
+        // pictures, videos and files: the AI can only guess web addresses, so the demo uses its own
+        if ((f.type === 'image' || f.type === 'media' || f.type === 'file') && typeof v === 'string' && /^https?:/i.test(v)) { guessed++; continue; }
         row[f.id] = Array.isArray(v) ? v.map(str).filter(Boolean) : typeof v === 'number' || typeof v === 'boolean' ? v : str(v);
       }
       return row;
     }).filter((r) => Object.keys(r).length);
     if (extra) note('B003', 'dropped', `content.${ent.id}`, `${extra} sample values had no matching field`);
+    if (guessed) note('B003', 'dropped', `content.${ent.id}`, `${guessed} web addresses for pictures or videos were dropped; the demo shows its own`);
     content[ent.id] = clean;
   }
   for (const e of entities) if (!content[e.id] || !content[e.id].length) {
@@ -342,9 +355,12 @@ export function validateBlueprint(input, hint = {}) {
   const site = { faq, contact: { email: str(ct.email).slice(0, 60), phone: str(ct.phone).slice(0, 30), hours: str(ct.hours).slice(0, 60) } };
   if (faq.length < 3) note('B007', 'added', 'site.faq', 'No questions for the FAQ page, the demo writes them from the names');
 
+  // ---------- community (24.12): a few posts for the Community feature ----------
+  const community = arr(raw.community).map(obj).filter((x) => str(x.text)).slice(0, 6).map((x) => ({ about: str(x.about).slice(0, 120), text: str(x.text).slice(0, 400) }));
+
   const extraNames = {};
   if (str(names.action)) extraNames.action = str(names.action);
-  const blueprint = { version: BLUEPRINT_VERSION, base, design, brand, names: { app, roles, ...extraNames }, entities, pages, features: [...features], offer, pricing, site, content, ai, gaps };
+  const blueprint = { version: BLUEPRINT_VERSION, base, design, brand, names: { app, roles, ...extraNames }, entities, pages, features: [...features], offer, pricing, site, community, content, ai, gaps };
   if (base === 'base.ai') blueprint.form = form;
   return { blueprint, log, ok: !log.some((l) => l.act === 'dropped') };
 }
