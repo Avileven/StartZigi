@@ -30,10 +30,10 @@ const IDEAS = [
 ];
 
 const VARIANTS = [
-  { id: "A now", label: "A · today (3.6 Flash)", extra: { model: "gemini-3.6-flash" } },
+  { id: "A old", label: "A · before 24.12 (3.6 Flash, thinking)", extra: { model: "gemini-3.6-flash" } },
   { id: "B 3.8", label: "B · 3.8 Flash", extra: { model: "gemini-3.8-flash" } },
   { id: "C 3.8 low", label: "C · 3.8 Flash, thinking low", extra: { model: "gemini-3.8-flash", thinking: "low" } },
-  { id: "D 3.8 low json", label: "D · 3.8 Flash, thinking low, JSON only", extra: { model: "gemini-3.8-flash", thinking: "low", json: true } },
+  { id: "D 3.8 low json", label: "D · today: 3.8 Flash, thinking low, JSON only", extra: { model: "gemini-3.8-flash", thinking: "low", json: true } },
   { id: "E 3.5 lite", label: "E · 3.5 Flash-Lite", extra: { model: "gemini-3.5-flash-lite" } },
   { id: "F 3.1 lite", label: "F · 3.1 Flash-Lite (Google closes it on 7.5.2027)", extra: { model: "gemini-3.1-flash-lite" } },
 ];

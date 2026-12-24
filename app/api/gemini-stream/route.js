@@ -22,7 +22,11 @@ import { OWNERS, MAX_PROMPT, GUEST_MONTH, USER_MONTH, GOOGLE, TRY_MODELS, whoIs,
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
-const LAB_MODEL = "gemini-3.6-flash";
+// 24.12, from the test page (/lab/bench, 3 ideas): 3.8 Flash with thinking "low" and JSON-only answers gave the same
+// quality as 3.6 Flash with thinking, 30% faster, 40% cheaper, and the first text after 1.4 s instead of 9.4 s.
+const LAB_MODEL = "gemini-3.8-flash";
+const LAB_THINKING = "low";
+const LAB_JSON = true;
 const KEEP_TEXT = true;
 
 const line = (o) => JSON.stringify(o) + "\n";
@@ -49,8 +53,11 @@ export async function POST(req) {
   const model = owner && TRY_MODELS.includes(body.model) ? body.model : LAB_MODEL;
   const requestBody = { contents: [{ parts: [{ text: prompt }] }] };
   const gen = {};
-  if (owner && (body.thinking === "low" || body.thinking === "high")) gen.thinkingConfig = { thinkingLevel: body.thinking };
-  if (owner && body.json) gen.responseMimeType = "application/json";
+  // the owner's test page may ask for other settings; everyone else gets the lab's settings
+  const tryOther = owner && typeof body.model === "string";
+  const thinking = tryOther ? body.thinking : LAB_THINKING;
+  if (thinking === "low" || thinking === "high") gen.thinkingConfig = { thinkingLevel: thinking };
+  if (tryOther ? body.json : LAB_JSON) gen.responseMimeType = "application/json";
   if (Object.keys(gen).length) requestBody.generationConfig = gen;
   const variant = owner && typeof body.variant === "string" ? body.variant.slice(0, 60) : null;
   const base = { user_id: user ? user.id : null, email: user ? user.email : null, kind: kindOf(prompt, "lab"), model, search: false, variant };

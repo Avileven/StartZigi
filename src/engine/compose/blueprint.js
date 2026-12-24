@@ -302,12 +302,14 @@ export function validateBlueprint(input, hint = {}) {
         if (f.type === 'choice' && f.options && !f.options.includes(str(v))) { row[f.id] = f.options[0]; continue; }
         // pictures, videos and files: the AI can only guess web addresses, so the demo uses its own
         if ((f.type === 'image' || f.type === 'media' || f.type === 'file') && typeof v === 'string' && /^https?:/i.test(v)) { guessed++; continue; }
+        // made-up addresses in link fields (example.com and the like) are dropped too
+        if (f.type === 'link' && typeof v === 'string' && /example\.|placeholder|your-?site|lorem/i.test(v)) { guessed++; continue; }
         row[f.id] = Array.isArray(v) ? v.map(str).filter(Boolean) : typeof v === 'number' || typeof v === 'boolean' ? v : str(v);
       }
       return row;
     }).filter((r) => Object.keys(r).length);
     if (extra) note('B003', 'dropped', `content.${ent.id}`, `${extra} sample values had no matching field`);
-    if (guessed) note('B003', 'dropped', `content.${ent.id}`, `${guessed} web addresses for pictures or videos were dropped; the demo shows its own`);
+    if (guessed) note('B003', 'dropped', `content.${ent.id}`, `${guessed} made-up web addresses were dropped`);
     content[ent.id] = clean;
   }
   for (const e of entities) if (!content[e.id] || !content[e.id].length) {

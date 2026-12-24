@@ -186,6 +186,7 @@ RULES
    purpose is part of this idea (for example f.match only when the idea matches people with people or with things).
 6. content: for every entity, 4 realistic sample records in English, keyed by the entity name; keys are the field names.
    Today is ${today}: dates in the samples are from today on. Leave image, media and file values out: the demo adds its own pictures.
+   Write no web addresses anywhere (no links, no example.com): they would be made up. Do not add a "link" field for them.
 7. names: "app" a short brand-like name${avoid.length ? ` that is NOT one of these (the person's other demos): ${avoid.join(', ')}` : ''}, "roles" 1 or 2 short English nouns (a marketplace has 2: the customer first, then the provider).
 8. If f.generate is used, fill "ai": "task" = one sentence telling the AI what to do with the person's input,
    "input" = kinds from text|file|image|link|media, "output" = one of text|list|image|score|report|media,
