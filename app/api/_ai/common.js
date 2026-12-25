@@ -10,7 +10,7 @@
 const OWNER_LIST = ["avi668411@gmail.com", "avi@leventhal.co.il"];
 // OWNER_EMAILS (optional, on Vercel): a comma-separated list that replaces the list above.
 export const OWNERS = process.env.OWNER_EMAILS ? process.env.OWNER_EMAILS.split(",").map((x) => x.trim().toLowerCase()) : OWNER_LIST;
-export const MAX_PROMPT = 20000;
+export const MAX_PROMPT = 40000; // 25.12: the Blueprint prompt grew to about 23K characters with the six new templates
 export const GUEST_MONTH = 1500;
 export const USER_MONTH = 1000;
 export const GOOGLE = process.env.GEMINI_BASE_URL || "https://generativelanguage.googleapis.com";

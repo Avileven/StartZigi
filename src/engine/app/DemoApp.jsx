@@ -8,7 +8,7 @@
 // Every screen is real and every button works. No AI here, except the AI tool section (ctx.ask).
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Bell, Sparkles, LayoutGrid, Users, Wand2, Home, Mail, Shield } from "lucide-react";
+import { Bell, Sparkles, LayoutGrid, Users, Wand2, Home, Mail, Shield, Flame, BookOpen } from "lucide-react";
 import { DemoCtx, Text, Img, Zone, useDemo } from "./kit";
 import { makeActions, pagesFor, sidesOf } from "./runtime.js";
 import { SECTION_VIEWS } from "./sections/index.js";
@@ -89,7 +89,7 @@ function Shell() {
   }
 
   const design = getDesign(bp.design);
-  const Logo = { "base.marketplace": Home, "base.team": LayoutGrid, "base.community": Users, "base.ai": Wand2 }[bp.base] || Sparkles;
+  const Logo = { "base.marketplace": Home, "base.team": LayoutGrid, "base.community": Users, "base.ai": Wand2, "base.program": Flame, "base.publication": BookOpen }[bp.base] || Sparkles;
   return (
     <div data-skin={design.id} className="sz bg-white rounded-2xl border border-zinc-200 overflow-hidden min-h-[640px] flex flex-col" dir="ltr">
       <style>{skinCss(design.id)}</style>

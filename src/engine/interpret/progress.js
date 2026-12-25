@@ -15,6 +15,12 @@ const BASE_NAMES = {
   'base.marketplace': 'Marketplace',
   'base.community': 'Community',
   'base.ai': 'AI tool',
+  'base.data': 'Data dashboard',
+  'base.devtool': 'Developer console',
+  'base.program': 'Guided program',
+  'base.automation': 'Automation builder',
+  'base.widget': 'Widget on a site',
+  'base.publication': 'Publication',
 };
 
 /** The steps shown on the screen, in order. */

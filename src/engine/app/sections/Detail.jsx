@@ -13,6 +13,7 @@ import { Img, Text, Zone, money, ago, useDemo } from "../kit";
 import { Back, Btn, Empty, FieldValue, EditableValue, Stars, nameOfUser } from "./ui";
 import { roles, val, titleOf, spotsLeft, ratingOf, findRecord, entityOf, mainEntity } from "../runtime.js";
 import { RecordBlocks, BuyBlocks } from "./Features";
+import { RecordTrend } from "./Metrics";
 
 /** As a section on a page: the first record of the entity. */
 export default function DetailSection({ section }) {
@@ -65,6 +66,7 @@ function Plain({ entity, rec, embedded }) {
       </div>
       <div className="mt-5 grid lg:grid-cols-[minmax(0,1fr)_360px] gap-6 items-start" data-layout="record">
       <div>
+      {c.bp.data && entity.id === mainEntity(c.bp).id && <RecordTrend index={Math.max(0, (d.records[entity.id] || []).findIndex((x) => x.id === rec.id))} />}
       <div className="rounded-2xl border border-zinc-200 bg-white divide-y divide-zinc-100">
         {shown.map((f) => (
           <div key={f.id} className="flex gap-4 px-5 py-3">

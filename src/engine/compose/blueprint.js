@@ -19,6 +19,7 @@
 // Log entry: { rule, act: 'dropped'|'changed'|'added', path, message }
 
 import { BASES, getBase, baseForStructure } from '../library/bases.js';
+import { typicalFor } from '../app/series.js';
 import { designId } from '../library/designs.js';
 import { toFieldType } from '../library/fields.js';
 import { getSection } from '../library/sections.js';
@@ -68,6 +69,9 @@ export function validateBlueprint(input, hint = {}) {
     note('B001', 'changed', 'base', `Base "${str(raw.base) || 'none'}" is not in the library, used ${pick}`);
     base = pick;
   }
+  // ---------- actions (25.12): the template follows what the person mainly does (B014) ----------
+  const fit = decideFit(raw, base, note);
+  if (fit.base !== base) base = fit.base;
   const B = /** @type {any} */ (getBase(base));
 
   // ---------- AI form ----------
@@ -101,8 +105,8 @@ export function validateBlueprint(input, hint = {}) {
   if (!str(names.app)) note('B007', 'added', 'names.app', 'No app name, used "My app"');
   let roles = arr(names.roles).map(str).filter(Boolean).slice(0, 2);
   if (!roles.length) roles = [...B.roles];
-  if (base === 'base.marketplace' && roles.length < 2) {
-    note('B007', 'added', 'names.roles', `A marketplace needs two roles, added "${B.roles[1]}"`);
+  if (['base.marketplace', 'base.program', 'base.publication'].includes(base) && roles.length < 2) {
+    note('B007', 'added', 'names.roles', `This base needs two roles, added "${B.roles[1]}"`);
     roles = [roles[0], roles[0] === B.roles[1] ? B.roles[0] : B.roles[1]];
   }
 
@@ -183,7 +187,10 @@ export function validateBlueprint(input, hint = {}) {
   rawPages.slice(0, LIMITS.pages).forEach((p, i) => {
     const P = obj(p);
     const mainEnt = entities.find((e) => e.id === mainId);
-    const pname = (str(P.name) || `Page ${i + 1}`).replace('$items', mainEnt ? mainEnt.plural.toLowerCase() : 'items');
+    const plural = mainEnt ? mainEnt.plural : 'Items';
+    const raw0 = str(P.name) || `Page ${i + 1}`;
+    // "$items" alone is a tab name of its own (Data dashboard: "Pages", "Customers"), inside a name it reads lower case ("My listings")
+    const pname = raw0 === '$items' ? plural : raw0.replace('$items', plural.toLowerCase());
     const pageRoles = arr(P.roles).map(str).filter(Boolean).map((r) => (r === '$customer' ? roles[0] : r === '$provider' ? roles[1] || roles[0] : r));
     const okRoles = pageRoles.filter((r) => roles.includes(r));
     if (okRoles.length < pageRoles.length) note('B003', 'dropped', `pages.${pname}.roles`, `Unknown roles ${pageRoles.filter((r) => !roles.includes(r)).join(', ')}, removed`);
@@ -237,7 +244,7 @@ export function validateBlueprint(input, hint = {}) {
   });
 
   // B006: at least one collection
-  if (!pages.some((p) => p.sections.some((s) => s.type === 'collection'))) {
+  if (!B.noList && !pages.some((p) => p.sections.some((s) => s.type === 'collection'))) {
     pages.push({ id: 'all', name: 'All', roles: [], sections: [{ type: 'collection', entity: mainId, view: 'list', scope: 'all' }] });
     note('B006', 'added', 'pages.All', 'No list of records, added a page "All"');
   }
@@ -283,6 +290,12 @@ export function validateBlueprint(input, hint = {}) {
     if (lv === 'none' || lv === 'later') { features.delete(id); note('B005', 'dropped', `features.${id}`, `${getPart(id)?.name} needs ${getPart(n)?.name}, which ${B.name} does not offer`); break; }
     features.add(n);
     note('B005', 'added', `features.${n}`, `${getPart(id)?.name} needs ${getPart(n)?.name}, added it`);
+  }
+  // B014 template + additions: a side action the template does not do brings the feature that does it, where the base offers it
+  const SIDE = { watch_numbers: 'f.stats', post_discuss: 'f.community', run_tool: 'f.generate', team_track: 'f.assign', buy: 'f.subscriptions', publish: 'f.community', personal_log: 'f.favorites', find_book: 'f.calendar' };
+  for (const a of fit.missing || []) {
+    const id = SIDE[a];
+    if (id && !features.has(id) && levelOf(id, base) === 'advanced') { features.add(id); note('B014', 'added', `features.${id}`, `The idea also does ${a}: added ${getPart(id)?.name}`); }
   }
 
   // ---------- content ----------
@@ -362,10 +375,229 @@ export function validateBlueprint(input, hint = {}) {
 
   const extraNames = {};
   if (str(names.action)) extraNames.action = str(names.action);
-  const blueprint = { version: BLUEPRINT_VERSION, base, design, brand, names: { app, roles, ...extraNames }, entities, pages, features: [...features], offer, pricing, site, community, content, ai, gaps };
+  // ---------- data (25.12): what the Data dashboard shows (only base.data) ----------
+  const api = base === 'base.devtool' ? cleanApi(obj(raw.api), app, note) : null;
+  const program = base === 'base.program' ? cleanProgram(obj(raw.program), roles, note) : null;
+  const automation = base === 'base.automation' ? cleanAutomation(obj(raw.automation), note) : null;
+  const widget = base === 'base.widget' ? cleanWidget(obj(raw.widget), app, note) : null;
+  const publication = base === 'base.publication' ? cleanPublication(obj(raw.publication), app, roles, note) : null;
+  const data = base === 'base.data' ? cleanData(obj(raw.data), entities, content, note) : base === 'base.devtool' ? dataOfApi(api) : base === 'base.widget' ? dataOfWidget(widget) : null;
+
+  const blueprint = { version: BLUEPRINT_VERSION, base, design, brand, names: { app, roles, ...extraNames }, entities, pages, features: [...features], offer, pricing, site, community, content, ai, data, api, program, automation, widget, publication, fit, gaps };
   if (base === 'base.ai') blueprint.form = form;
   return { blueprint, log, ok: !log.some((l) => l.act === 'dropped') };
 }
 
 /** For the prompt: the five bases in short. */
 export const baseList = () => BASES.map((b) => `${b.id}: ${b.name}. ${b.blurb}`);
+
+/* ---------- Data dashboard (25.12) ----------
+   B008 the data of a Data dashboard: 2-4 metrics with a unit and a normal day's value, 1-2 breakdowns of 3-6 items,
+   2-6 live event lines, 1-4 sources. Anything missing is made from the entity and its samples (logged). */
+const UNITS = ['number', 'money', 'percent', 'time', 'level'];
+function cleanData(raw, entities, content, note) {
+  const s = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : typeof v === 'number' ? String(v) : '');
+  const A = (v) => (Array.isArray(v) ? v : []);
+  const main = entities[0];
+  let metrics = A(raw.metrics).map((m) => (m && typeof m === 'object' ? m : {})).filter((m) => s(m.name, 30)).slice(0, 4).map((m) => {
+    const unit = UNITS.includes(s(m.unit, 10).toLowerCase()) ? s(m.unit, 10).toLowerCase() : 'number';
+    let typical = Number(String(m.typical ?? '').replace(/[^0-9.]/g, ''));
+    if (!(typical > 0)) typical = typicalFor(unit);
+    if (unit === 'percent') typical = Math.min(99.9, typical);
+    return { name: s(m.name, 30), unit, good: s(m.good, 5).toLowerCase() === 'down' ? 'down' : 'up', typical };
+  });
+  if (metrics.length < 2) {
+    const nums = main ? main.fields.filter((f) => f.type === 'number' || f.type === 'money') : [];
+    const add = [{ name: main ? main.plural : 'Visitors', unit: 'number', good: 'up', typical: 400 }, ...nums.map((f) => ({ name: f.name, unit: f.type === 'money' ? 'money' : 'number', good: 'up', typical: typicalFor(f.type === 'money' ? 'money' : 'number') })),
+      { name: 'Conversion rate', unit: 'percent', good: 'up', typical: 4 }, { name: 'Revenue', unit: 'money', good: 'up', typical: 1200 }];
+    for (const m of add) if (metrics.length < 4 && !metrics.some((x) => x.name.toLowerCase() === m.name.toLowerCase())) metrics.push(m);
+    note('B008', 'added', 'data.metrics', 'Fewer than 2 metrics, made them from the data');
+  }
+  let breakdowns = A(raw.breakdowns).map((b) => (b && typeof b === 'object' ? b : {})).filter((b) => s(b.name, 30))
+    .map((b) => ({ name: s(b.name, 30), items: [...new Set(A(b.items).map((x) => s(x, 40)).filter(Boolean))].slice(0, 6) }))
+    .filter((b) => b.items.length >= 3).slice(0, 2);
+  if (!breakdowns.length) {
+    const tf = main && main.fields.find((f) => f.type === 'text');
+    const titles = main && tf ? A(content[main.id]).map((r) => s(r[tf.id], 40)).filter(Boolean).slice(0, 6) : [];
+    breakdowns = [{ name: main ? `Top ${main.plural.toLowerCase()}` : 'Top items', items: titles.length >= 3 ? titles : ['Direct', 'Search', 'Social', 'Email', 'Referral'] }];
+    note('B008', 'added', 'data.breakdowns', 'No breakdowns, made one from the sample records');
+  }
+  let events = A(raw.events).map((e) => s(e, 80)).filter(Boolean).slice(0, 6);
+  if (events.length < 2) events = [`New activity from {item}`, `${metrics[0].name} up on {item}`, `A spike from {item}`];
+  const sources = [...new Set(A(raw.sources).map((x) => s(x, 30)).filter(Boolean))].slice(0, 4);
+  return { live: s(raw.live, 40), metrics, breakdowns, events, sources: sources.length ? sources : ['Your app'] };
+}
+
+/* ---------- Developer console (25.12) ----------
+   B009 the API of a Developer console: 2-6 endpoints { method, path, name, about, params, response }, 2-6 event names.
+   The base address is made from the app name (the AI writes no web addresses). */
+const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
+function cleanApi(raw, app, note) {
+  const s = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : typeof v === 'number' ? String(v) : '');
+  const A = (v) => (Array.isArray(v) ? v : []);
+  const host = app.toLowerCase().replace(/[^a-z0-9]+/g, '') || 'myapp';
+  let endpoints = A(raw.endpoints).map((e) => (e && typeof e === 'object' ? e : {})).filter((e) => s(e.path, 80)).slice(0, 6).map((e) => {
+    let path = s(e.path, 80).replace(/https?:\/\/[^/]+/i, '');
+    if (!path.startsWith('/')) path = `/${path}`;
+    const method = METHODS.includes(s(e.method, 8).toUpperCase()) ? s(e.method, 8).toUpperCase() : 'GET';
+    const params = A(e.params).map((p) => (p && typeof p === 'object' ? p : {})).filter((p) => s(p.name, 30)).slice(0, 6).map((p) => ({ name: s(p.name, 30).replace(/[^A-Za-z0-9_]/g, '_'), example: s(p.example, 120) }));
+    let response = e.response;
+    if (typeof response === 'string') { try { response = JSON.parse(response); } catch { response = { result: response.slice(0, 300) }; } }
+    if (!response || typeof response !== 'object') response = { id: `${path.split('/').filter(Boolean).pop() || 'obj'}_8f2k1`, status: 'ok' };
+    let text = JSON.stringify(response); if (text.length > 1500) response = JSON.parse(JSON.stringify(response, (k, v) => (Array.isArray(v) ? v.slice(0, 3) : v)));
+    return { method, path, name: s(e.name, 40) || `${method} ${path}`, about: s(e.about, 160), params, response };
+  });
+  if (!endpoints.length) {
+    endpoints = [{ method: 'POST', path: '/v1/run', name: 'Run', about: 'Send an input, get a result', params: [{ name: 'input', example: 'Hello' }], response: { id: 'run_8f2k1', status: 'done', result: 'ok' } },
+      { method: 'GET', path: '/v1/runs/{id}', name: 'Get a run', about: 'Read one result', params: [{ name: 'id', example: 'run_8f2k1' }], response: { id: 'run_8f2k1', status: 'done' } }];
+    note('B009', 'added', 'api.endpoints', 'No endpoints, used two generic ones');
+  }
+  const events = [...new Set(A(raw.events).map((x) => s(x, 40).replace(/[^a-z0-9._]/gi, '')).filter(Boolean))].slice(0, 6);
+  return { baseUrl: `https://api.${host}.dev`, endpoints, events: events.length ? events : ['request.succeeded', 'request.failed'], keyPrefix: s(raw.keyPrefix, 6).replace(/[^a-z]/gi, '').toLowerCase() || 'sk' };
+}
+/** The Overview of a Developer console is a Data dashboard made from its API. */
+function dataOfApi(api) {
+  return { live: 'requests per second', metrics: [{ name: 'Requests', unit: 'number', good: 'up', typical: 18000 }, { name: 'Errors', unit: 'number', good: 'down', typical: 140 },
+    { name: 'Latency (ms)', unit: 'level', good: 'down', typical: 180 }, { name: 'Success rate', unit: 'percent', good: 'up', typical: 99.2 }],
+  breakdowns: [{ name: 'Top endpoints', items: api.endpoints.map((e) => `${e.method} ${e.path}`).slice(0, 6) }, { name: 'Status codes', items: ['200 OK', '201 Created', '400 Bad request', '401 Unauthorized', '429 Too many requests', '500 Server error'] }],
+  events: api.endpoints.slice(0, 4).map((e, i) => `${e.method} ${e.path} · ${[200, 200, 201, 429][i % 4]} · ${[184, 92, 240, 12][i % 4]} ms`), sources: ['Production', 'Sandbox'] };
+}
+
+/* ---------- Guided program (25.12) ----------
+   B010 a program: 2-5 units of 2-5 steps { title, minutes, content, task }, 3 check-in questions, 4 badges, optional challenges to join. */
+function cleanProgram(raw, roles, note) {
+  const s = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : typeof v === 'number' ? String(v) : '');
+  const A = (v) => (Array.isArray(v) ? v : []);
+  let n = 0;
+  let units = A(raw.units).map((u) => (u && typeof u === 'object' ? u : {})).filter((u) => s(u.name, 50)).slice(0, 5).map((u, ui) => ({
+    id: `u${ui + 1}`, name: s(u.name, 50),
+    steps: A(u.steps).map((x) => (x && typeof x === 'object' ? x : {})).filter((x) => s(x.title, 60)).slice(0, 5).map((x) => ({
+      id: `s${++n}`, title: s(x.title, 60), minutes: Math.max(1, Math.min(120, Math.round(Number(x.minutes) || 10))), content: s(x.content, 600), task: s(x.task, 160),
+    })),
+  })).filter((u) => u.steps.length);
+  if (!units.length) {
+    units = ['Getting started', 'Building the habit', 'Going further'].map((name, ui) => ({ id: `u${ui + 1}`, name,
+      steps: [1, 2, 3].map((k) => ({ id: `s${ui * 3 + k}`, title: `${name}: part ${k}`, minutes: 10, content: 'What this step is about and why it matters.', task: 'Do the exercise of this step.' })) }));
+    note('B010', 'added', 'program.units', 'No units, used three generic units');
+  }
+  const TYPES = ['scale', 'number', 'text'];
+  let checkin = A(raw.checkin).map((q) => (q && typeof q === 'object' ? q : { q })).filter((q) => s(q.q, 100)).slice(0, 4).map((q) => ({ q: s(q.q, 100), type: TYPES.includes(s(q.type, 8)) ? s(q.type, 8) : 'text' }));
+  if (!checkin.length) checkin = [{ q: 'How did this week go?', type: 'scale' }, { q: 'How many steps did you finish?', type: 'number' }, { q: 'What was hard?', type: 'text' }];
+  let badges = A(raw.badges).map((b) => s(b, 30)).filter(Boolean).slice(0, 6);
+  if (badges.length < 3) badges = ['First step', 'Three in a row', 'Unit done', 'Halfway', 'Finished'];
+  const challenges = A(raw.challenges).map((c) => (c && typeof c === 'object' ? c : {})).filter((c) => s(c.name, 50)).slice(0, 6)
+    .map((c, i) => ({ id: `c${i + 1}`, name: s(c.name, 50), days: Math.max(1, Math.min(365, Math.round(Number(c.days) || 7))), about: s(c.about, 200) }));
+  return { coach: s(raw.coach, 30) || `${roles[1] || 'Coach'} Maya`, units, checkin, badges, challenges };
+}
+
+/* ---------- Automation builder (25.12) ----------
+   B011 automations: 3-8 apps, each with triggers and actions; 1-4 example automations and 2-6 templates, each
+   { name, trigger: { app, event }, steps: [{ app, action }] } that use only those apps. Anything else is fixed or dropped (logged). */
+function cleanAutomation(raw, note) {
+  const s = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : typeof v === 'number' ? String(v) : '');
+  const A = (v) => (Array.isArray(v) ? v : []);
+  let apps = A(raw.apps).map((x) => (x && typeof x === 'object' ? x : {})).filter((x) => s(x.name, 30)).slice(0, 8).map((x) => ({
+    name: s(x.name, 30), triggers: [...new Set(A(x.triggers).map((t) => s(t, 50)).filter(Boolean))].slice(0, 5), actions: [...new Set(A(x.actions).map((t) => s(t, 50)).filter(Boolean))].slice(0, 5),
+  })).filter((x) => x.triggers.length || x.actions.length);
+  if (apps.length < 2) {
+    apps = [{ name: 'Forms', triggers: ['New form answer'], actions: [] }, { name: 'Email', triggers: ['New email'], actions: ['Send an email'] },
+      { name: 'Sheets', triggers: ['New row'], actions: ['Add a row'] }, { name: 'Chat', triggers: [], actions: ['Post a message'] }];
+    note('B011', 'added', 'automation.apps', 'Fewer than 2 apps, used generic ones');
+  }
+  const byName = new Map(apps.map((a) => [a.name.toLowerCase(), a]));
+  const flow = (f, i, kind) => {
+    const F = f && typeof f === 'object' ? f : {};
+    const T = F.trigger && typeof F.trigger === 'object' ? F.trigger : {};
+    let ta = byName.get(s(T.app, 30).toLowerCase()) || apps.find((a) => a.triggers.length) || apps[0];
+    const event = ta.triggers.includes(s(T.event, 50)) ? s(T.event, 50) : ta.triggers[0] || 'Something happens';
+    let steps = A(F.steps).map((x) => (x && typeof x === 'object' ? x : {})).map((x) => {
+      const a = byName.get(s(x.app, 30).toLowerCase());
+      if (!a || !a.actions.length) return null;
+      return { app: a.name, action: a.actions.includes(s(x.action, 50)) ? s(x.action, 50) : a.actions[0] };
+    }).filter(Boolean).slice(0, 5);
+    if (!steps.length) { const a = apps.find((x) => x.actions.length && x.name !== ta.name) || apps.find((x) => x.actions.length); if (a) steps = [{ app: a.name, action: a.actions[0] }]; }
+    return { id: `${kind}${i + 1}`, name: s(F.name, 60) || `${event} → ${steps.map((x) => x.action).join(', ')}`, about: s(F.about, 160), trigger: { app: ta.name, event }, steps };
+  };
+  let examples = A(raw.examples).slice(0, 4).map((f, i) => flow(f, i, 'a'));
+  if (!examples.length) examples = [flow({}, 0, 'a')];
+  let templates = A(raw.templates).slice(0, 6).map((f, i) => flow(f, i, 't'));
+  if (templates.length < 2) templates = [...templates, ...examples.slice(0, 2).map((f, i) => ({ ...f, id: `t${templates.length + i + 1}` }))];
+  return { apps, examples, templates };
+}
+
+/* ---------- Widget on a host site (25.12) ----------
+   B012 a widget: its kind (popup, bubble, bar, sidebar, inline, extension), the kind of site it runs on, 3-6 things it shows,
+   and 1-5 settings the person can change; anything missing gets a working default (logged). */
+const WKINDS = ['popup', 'bubble', 'bar', 'sidebar', 'inline', 'extension'];
+const HOSTS = ['store', 'blog', 'saas', 'news'];
+function cleanWidget(raw, app, note) {
+  const s = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : typeof v === 'number' ? String(v) : '');
+  const A = (v) => (Array.isArray(v) ? v : []);
+  const kind = WKINDS.includes(s(raw.kind, 12).toLowerCase()) ? s(raw.kind, 12).toLowerCase() : 'popup';
+  const host = HOSTS.includes(s(raw.host, 10).toLowerCase()) ? s(raw.host, 10).toLowerCase() : 'store';
+  let items = A(raw.items).map((x) => (x && typeof x === 'object' ? x : { text: x })).filter((x) => s(x.text, 160) || s(x.title, 60)).slice(0, 6).map((x) => ({ title: s(x.title, 60), text: s(x.text, 160) }));
+  if (!items.length) { items = [{ title: app, text: 'Hi! Something useful from this widget appears here.' }, { title: app, text: 'Another message the visitor sees.' }]; note('B012', 'added', 'widget.items', 'Nothing for the widget to show, used two placeholders'); }
+  const TYPES = ['text', 'color', 'toggle', 'choice'];
+  let settings = A(raw.settings).map((x) => (x && typeof x === 'object' ? x : {})).filter((x) => s(x.name, 30)).slice(0, 5).map((x, i) => {
+    const type = TYPES.includes(s(x.type, 8)) ? s(x.type, 8) : 'text';
+    const options = type === 'choice' ? [...new Set(A(x.options).map((o) => s(o, 30)).filter(Boolean))].slice(0, 6) : undefined;
+    let value = x.value;
+    if (type === 'toggle') value = value === true || value === 'true' || value === 'on';
+    else if (type === 'color') value = /^#[0-9a-f]{6}$/i.test(s(value, 7)) ? s(value, 7) : '#4f46e5';
+    else if (type === 'choice') value = options && options.includes(s(value, 30)) ? s(value, 30) : (options || [''])[0];
+    else value = s(value, 80);
+    return { id: `w${i + 1}`, name: s(x.name, 30), type: type === 'choice' && (!options || options.length < 2) ? 'text' : type, options, value };
+  });
+  if (!settings.some((x) => x.type === 'color')) settings = [...settings, { id: 'wcolor', name: 'Color', type: 'color', value: '#4f46e5' }].slice(-5);
+  return { kind, host, items, settings, cta: s(raw.cta, 30) };
+}
+/** The Analytics of a widget is a Data dashboard. */
+function dataOfWidget(w) {
+  return { live: 'visitors seeing it now', metrics: [{ name: 'Views', unit: 'number', good: 'up', typical: 3200 }, { name: 'Clicks', unit: 'number', good: 'up', typical: 190 },
+    { name: 'Click rate', unit: 'percent', good: 'up', typical: 5.9 }, { name: 'Sales after a click', unit: 'number', good: 'up', typical: 14 }],
+  breakdowns: [{ name: 'Top messages', items: w.items.map((x) => (x.title ? `${x.title}: ${x.text}` : x.text).slice(0, 40)).slice(0, 5) }, { name: 'Top pages', items: ['/', '/products', '/checkout', '/blog', '/pricing'] }],
+  events: ['A visitor clicked "{item}"', 'Widget shown on /products', 'A sale after a click on {item}'], sources: ['Your site'] };
+}
+
+/* ---------- Publication (25.12) ----------
+   B013 a publication: a tagline, the writer, an about text, 3-8 posts { title, subtitle, tag, paid, body (paragraphs) }, tags. */
+function cleanPublication(raw, app, roles, note) {
+  const s = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : typeof v === 'number' ? String(v) : '');
+  const A = (v) => (Array.isArray(v) ? v : []);
+  let posts = A(raw.posts).map((x) => (x && typeof x === 'object' ? x : {})).filter((x) => s(x.title, 100)).slice(0, 8).map((x, i) => {
+    const body = (Array.isArray(x.body) ? x.body : s(x.body, 4000).split(/\n+/)).map((t) => s(t, 1200)).filter(Boolean).slice(0, 6);
+    return { id: `p${i + 1}`, title: s(x.title, 100), subtitle: s(x.subtitle, 180), tag: s(x.tag, 30), paid: x.paid === true || x.paid === 'true', body: body.length ? body : ['The full post goes here.'] };
+  });
+  if (!posts.length) {
+    posts = [1, 2, 3].map((k) => ({ id: `p${k}`, title: `${app}: issue ${k}`, subtitle: 'What this issue is about.', tag: 'Updates', paid: k === 3, body: ['The first paragraph of the post.', 'The second paragraph.'] }));
+    note('B013', 'added', 'publication.posts', 'No posts, used three placeholders');
+  }
+  if (!posts.some((p) => p.paid) && posts.length > 2) posts[posts.length - 1].paid = true;
+  const tags = [...new Set([...A(raw.tags).map((t) => s(t, 30)).filter(Boolean), ...posts.map((p) => p.tag).filter(Boolean)])].slice(0, 8);
+  return { tagline: s(raw.tagline, 140) || `New posts from ${app}`, author: s(raw.author, 40) || 'Dana Levi', about: s(raw.about, 800) || `${app} is a publication about what its writer knows best.`, posts, tags };
+}
+
+/* ---------- B014 template by actions (25.12) ----------
+   Gemini names 1-3 actions (the main one first). The engine, not the AI, checks them against what each template does:
+   the main action decides the template when a template does it AND the answer has that template's own key filled
+   (otherwise the AI's base stays, logged). fit = { actions, decision: template | template+additions | nearest, missing }. */
+export const ACTIONS = ['find_book', 'buy', 'post_discuss', 'team_track', 'personal_log', 'run_tool', 'watch_numbers', 'use_api', 'follow_program',
+  'automate', 'widget', 'publish', 'play', 'compare_calc', 'device', 'edit_media', 'system_utility'];
+export const ACTION_BASE = { find_book: 'base.marketplace', buy: 'base.marketplace', post_discuss: 'base.community', team_track: 'base.team', personal_log: 'base.personal',
+  run_tool: 'base.ai', watch_numbers: 'base.data', use_api: 'base.devtool', follow_program: 'base.program', automate: 'base.automation', widget: 'base.widget', publish: 'base.publication' };
+const BASE_KEY = { 'base.data': 'data', 'base.devtool': 'api', 'base.program': 'program', 'base.automation': 'automation', 'base.widget': 'widget', 'base.publication': 'publication' };
+function decideFit(raw, base, note) {
+  const actions = [...new Set((Array.isArray(raw.actions) ? raw.actions : []).map((a) => String(a || '').trim().toLowerCase()).filter((a) => ACTIONS.includes(a)))].slice(0, 3);
+  if (!actions.length) return { actions, base, decision: 'unknown', missing: [] };
+  const want = ACTION_BASE[actions[0]];
+  let chosen = base;
+  if (want && want !== base) {
+    const key = BASE_KEY[want];
+    if (!key || (raw[key] && typeof raw[key] === 'object')) { note('B014', 'changed', 'base', `The main action is ${actions[0]}: used ${want} instead of ${base}`); chosen = want; }
+    else note('B014', 'kept', 'base', `The main action ${actions[0]} fits ${want}, but the answer has no "${key}": kept ${base}`);
+  }
+  const doneBy = (a) => ACTION_BASE[a] === chosen || (chosen === 'base.marketplace' && (a === 'find_book' || a === 'buy'));
+  const missing = actions.slice(1).filter((a) => !doneBy(a));
+  const decision = !want ? 'nearest' : !doneBy(actions[0]) ? 'nearest' : missing.length ? 'template+additions' : 'template';
+  return { actions, base: chosen, decision, missing };
+}

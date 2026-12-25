@@ -131,6 +131,8 @@ export function pagesFor(demo, side) {
   if (has('f.generate') && !types.has('generate')) extra.push({ id: 'ai', name: 'AI', roles: [], feature: 'f.generate', sections: [{ type: 'generate' }] });
   fp('approvals', 'Approvals', 'f.approval', sidesOf(bp).length > 1 ? 'provider' : null);
   const at = mine.findIndex((p) => p.id === 'profile' || p.id === 'account');
+  // a Guided program with challenges or missions gets a tab to join them (25.12)
+  if (bp.program && bp.program.challenges && bp.program.challenges.length && side === 'customer') extra.push({ id: 'challenges', name: 'Challenges', roles: [], sections: [{ type: 'challenges' }] });
   // tabs built from the person's own feature requests (compose/recipe.js, 24.12)
   extra.push(...customPages(demo));
   const list = at < 0 ? [...mine, ...extra] : [...mine.slice(0, at), ...extra, ...mine.slice(at)];
@@ -308,7 +310,85 @@ export function newDemo({ blueprint, log = [], words = {}, idea = '', samples = 
     createdAt: Date.now(), updatedAt: Date.now(), aiCalls: 1, changes: 0,
   };
   demo.data.posts = communityOf(demo);
+  if (blueprint.data) Object.assign(demo.data, dataSeed(blueprint));
+  if (blueprint.api) Object.assign(demo.data, devSeed(blueprint));
+  if (blueprint.program) Object.assign(demo.data, programSeed(blueprint, demo.data));
+  if (blueprint.automation) Object.assign(demo.data, automationSeed(blueprint));
+  if (blueprint.publication) Object.assign(demo.data, publicationSeed(blueprint));
   return demo;
+}
+
+/** A Publication starts with its posts dated over the last weeks and a few recent subscribers. @param {any} bp */
+export function publicationSeed(bp) {
+  const P = bp.publication;
+  const names = ['noa.k', 'avi.levi', 'maya.reads', 'lior.adler', 'yossi.bd', 'tamar.s'];
+  return {
+    postDates: Object.fromEntries(P.posts.map((p, i) => [p.id, Date.now() - (i * 6 + 2) * 86400e3])),
+    subscribers: names.map((n, i) => ({ email: `${n}@mail.com`, plan: i % 3 === 1 ? 'paid' : 'free', at: Date.now() - (i + 1) * 31 * 3600e3 })),
+    subscription: null, newPosts: [], openPost: null, postLikes2: [], postComments2: [],
+  };
+}
+
+/** An Automation builder starts with its example automations on and a history of runs (two failed). @param {any} bp */
+export function automationSeed(bp) {
+  const A = bp.automation;
+  const automations = A.examples.map((e, i) => ({ id: e.id, name: e.name, on: i < 2, runs: [48, 12, 3, 1][i % 4], last: Date.now() - (i + 1) * 40 * 60e3, trigger: { ...e.trigger }, steps: e.steps.map((s) => ({ ...s })) }));
+  const runs = Array.from({ length: 14 }, (_, i) => {
+    const a = automations[i % automations.length];
+    const bad = i === 2 || i === 8;
+    const fail = bad ? a.steps.length - 1 : -1;
+    return { id: `run_s${i}`, autoId: a.id, name: a.name, at: Date.now() - (i * 37 + 5) * 60e3, status: bad ? 'errored' : 'success', source: 'Live', trigger: a.trigger,
+      steps: a.steps.map((s, k) => ({ ...s, status: fail < 0 || k < fail ? 'success' : k === fail ? 'errored' : 'skipped' })), error: bad ? `${a.steps[fail].app} took too long to answer` : '' };
+  });
+  return { automations, runs, connections: {}, editing: null };
+}
+
+/** A Guided program starts two steps in, with a 3-day streak, one badge, one answered check-in and the coach's members. @param {any} bp @param {any} data */
+export function programSeed(bp, data) {
+  const P = bp.program;
+  const steps = P.units.flatMap((u) => u.steps);
+  const me = data.me.customer;
+  const others = data.users.filter((u) => u.id !== me && u.id !== data.me.provider);
+  const lines = ['Felt strong this week', 'Missed two days, back on track', 'The last step was hard', 'Loving the routine', 'Need help with the task'];
+  return {
+    progress: { done: steps.slice(0, 2).map((s) => s.id), days: [3, 2, 1].map((k) => Date.now() - k * 86400e3), badges: P.badges.slice(0, 1) },
+    checkins: [{ id: 'ci0', userId: me, at: Date.now() - 6 * 86400e3, answers: P.checkin.map((q, i) => ({ q: q.q, a: q.type === 'scale' ? '4' : q.type === 'number' ? String(3 + i) : 'Finding the time' })),
+      reply: { by: P.coach, text: 'Great start. Pick a fixed time of day for your steps, it makes the streak easy.', at: Date.now() - 6 * 86400e3 + 3600e3 } }],
+    members: (others.length >= 4 ? others.map((u) => u.name) : ['Avi Levi', 'Noa Cohen', 'Yossi Ben-David', 'Maya Katz', 'Lior Adler']).slice(0, 5).map((name, i) => ({ userId: `m${i + 1}`, name, done: Math.min(steps.length, [7, 4, 2, 9, 1][i % 5]), streak: [12, 3, 0, 21, 1][i % 5], last: lines[i % lines.length] })),
+    joined: [], addedSteps: {},
+  };
+}
+
+/** A Developer console starts with requests in its log, two keys and one webhook endpoint with deliveries. @param {any} bp */
+export function devSeed(bp) {
+  const api = bp.api;
+  const rnd = (n) => Math.floor(Math.random() * n);
+  const pick = (a) => a[rnd(a.length)];
+  const statuses = [200, 200, 200, 201, 200, 200, 400, 200, 429, 200, 401, 200, 500, 200];
+  const apiLogs = Array.from({ length: 24 }, (_, i) => {
+    const e = api.endpoints[i % api.endpoints.length];
+    const params = Object.fromEntries(e.params.map((p) => [p.name, p.example]));
+    const status = e.method === 'POST' && statuses[i % statuses.length] === 200 ? 201 : statuses[i % statuses.length];
+    const path = e.path.replace(/\{(\w+)\}/g, (_, k) => params[k] || k);
+    const body = status < 400 ? JSON.stringify(e.response, null, 2) : JSON.stringify({ error: { type: status === 429 ? 'rate_limited' : status === 401 ? 'unauthorized' : status === 500 ? 'server_error' : 'invalid_request', message: status === 429 ? 'Too many requests, slow down' : status === 401 ? 'The API key is not valid' : status === 500 ? 'Something went wrong on our side' : 'A parameter is missing' } }, null, 2);
+    return { id: `req_${i}${rnd(9999)}`, method: e.method, path, status, ms: 40 + rnd(400), at: Date.now() - (i * 22 + rnd(20)) * 60e3, params, body, source: pick(['API', 'API', 'SDK']) };
+  }).sort((a, b) => b.at - a.at);
+  const key = (mode) => `${api.keyPrefix}_${mode}_${Array.from({ length: 24 }, () => 'abcdefghijkmnopqrstuvwxyz0123456789'[rnd(35)]).join('')}`;
+  const apiKeys = [{ id: 'key_test', name: 'Sandbox key', secret: key('test'), created: Date.now() - 20 * 86400e3, used: Date.now() - 12 * 60e3 },
+    { id: 'key_live', name: 'Production', secret: key('live'), created: Date.now() - 9 * 86400e3, used: Date.now() - 3 * 60e3 }];
+  const webhooks = [{ id: 'wh_1', url: `https://hooks.${bp.names.app.toLowerCase().replace(/[^a-z0-9]+/g, '') || 'myapp'}-customer.com/events`, events: api.events.slice(0, 3),
+    deliveries: api.events.slice(0, 3).concat(api.events.slice(0, 2)).map((e, i) => ({ id: `evt_${i}`, event: e, status: i === 3 ? 500 : 200, at: Date.now() - (i + 1) * 47 * 60e3 })) }];
+  return { apiLogs, apiKeys, webhooks };
+}
+
+/** A Data dashboard starts with two alerts (one already triggered) and its sources connected. @param {any} bp */
+export function dataSeed(bp) {
+  const m = bp.data.metrics;
+  const alerts = [
+    { id: uid('al'), metric: 0, op: m[0].good === 'down' ? 'above' : 'below', value: Math.round(m[0].typical * (m[0].good === 'down' ? 1.6 : 0.5)), channel: 'email', on: true },
+    m[2] ? { id: uid('al'), metric: 2, op: m[2].good === 'down' ? 'above' : 'below', value: Math.round(m[2].typical * (m[2].good === 'down' ? 0.9 : 1.1) * 10) / 10, channel: 'sms', on: true } : null,
+  ].filter(Boolean);
+  return { alerts, sources: bp.data.sources.map((name, i) => ({ name, connected: true, synced: Date.now() - (i + 1) * 7 * 60e3 })) };
 }
 
 /** Demos saved by v0.2 (no Blueprint) are turned into v0.3 demos, keeping their data. @param {any} d */

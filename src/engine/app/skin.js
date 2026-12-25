@@ -76,6 +76,12 @@ export function brandOf(demo) {
     'base.team': [`${app} for teams`, 'Work as one.', 'Ship it together.', `Everyone sees the same ${items}, who owns what, and what is next.`, `See the board`],
     'base.community': [`The ${app} community`, 'Meet your people.', 'Share what you love.', `Post, react and connect with people who care about the same things.`, 'Join the talk'],
     'base.ai': [`${app} · AI`, 'Give it anything.', 'Get it done.', bp.ai?.task || 'Type, upload or paste, and get a result in seconds.', 'Try it now'],
+    'base.data': [`${app} analytics`, 'Your numbers.', 'At a glance.', 'See what changed, why, and what is happening right now.', 'Open the dashboard'],
+    'base.devtool': [`${app} for developers`, 'Build with it.', 'In minutes.', 'Try the API, read the docs and ship your first call today.', 'Try a request'],
+    'base.program': [`The ${app} program`, 'One step a day.', 'Real progress.', 'Follow the path, keep your streak and check in with your coach.', 'Start the path'],
+    'base.automation': [`${app} automations`, 'Set it up once.', 'It runs itself.', 'Connect your apps and let the steps run every time something happens.', 'Create an automation'],
+    'base.widget': [`${app} for your site`, 'Add it in a minute.', 'Visitors love it.', 'Paste one line and it shows on every page.', 'See it live'],
+    'base.publication': [`${app}`, 'Read it first.', 'Every week.', bp.publication?.tagline || 'New posts straight to your inbox.', 'Subscribe'],
   }[bp.base] || [app, `${app}.`, '', '', 'Start'];
   const fromParts = { 'f.payment': 'Secure payment', 'f.reviews': 'Real reviews', 'f.capacity': 'Small groups', 'f.calendar': 'Pick a date', 'f.messages': 'Chat directly',
     'f.favorites': 'Save favorites', 'f.notifications': 'Instant updates', 'f.generate': 'AI powered', 'f.history': 'Saved history', 'f.share': 'Easy sharing',

@@ -40,6 +40,37 @@ export const SECTIONS = [
   { id: 'model3d', name: '3D model you can turn', phase: 5, built: true, needs: {} },
   { id: 'map', name: 'Map', phase: 5, built: true, needs: { entity: true, field: 'place' } },
   { id: 'device', name: 'Readings from a device', phase: 5, built: true, needs: {} },
+  // ---- Data dashboard (25.12) ----
+  { id: 'metrics', name: 'Numbers dashboard: headline numbers with change, chart, breakdowns, live activity', phase: 6, built: true, needs: {} },
+  { id: 'alerts', name: 'Alerts when a number goes over or under a limit', phase: 6, built: true, needs: {} },
+  { id: 'sources', name: 'Where the data comes from', phase: 6, built: true, needs: {} },
+  // ---- Developer console (25.12) ----
+  { id: 'playground', name: 'API playground: pick an endpoint, send, see the response and code', phase: 6, built: true, needs: {} },
+  { id: 'apilogs', name: 'Request logs with filters and details', phase: 6, built: true, needs: {} },
+  { id: 'apikeys', name: 'API keys: create, reveal, revoke', phase: 6, built: true, needs: {} },
+  { id: 'webhooks', name: 'Webhook endpoints and deliveries', phase: 6, built: true, needs: {} },
+  { id: 'apidocs', name: 'API reference of the endpoints', phase: 6, built: true, needs: {} },
+  // ---- Guided program (25.12) ----
+  { id: 'path', name: 'Path of steps with the next step to do', phase: 6, built: true, needs: {} },
+  { id: 'progress', name: 'Streak, progress and badges', phase: 6, built: true, needs: {} },
+  { id: 'checkin', name: 'Weekly check-in with the coach', phase: 6, built: true, needs: {} },
+  { id: 'challenges', name: 'Challenges to join', phase: 6, built: true, needs: {} },
+  { id: 'builder', name: 'Program builder for the coach', phase: 6, built: true, needs: {} },
+  { id: 'participants', name: 'Participants and their progress, for the coach', phase: 6, built: true, needs: {} },
+  // ---- Automation builder (25.12) ----
+  { id: 'automations', name: 'Automations list and the step editor', phase: 6, built: true, needs: {} },
+  { id: 'runs', name: 'Run history with step details and replay', phase: 6, built: true, needs: {} },
+  { id: 'templates', name: 'Automation templates', phase: 6, built: true, needs: {} },
+  { id: 'connections', name: 'Connected apps', phase: 6, built: true, needs: {} },
+  // ---- Widget on a site (25.12) ----
+  { id: 'widgetpreview', name: 'The widget live on a sample site, with its settings', phase: 6, built: true, needs: {} },
+  { id: 'install', name: 'How to install: code snippet or extension', phase: 6, built: true, needs: {} },
+  // ---- Publication (25.12) ----
+  { id: 'pubhome', name: 'Publication home: pinned post, latest posts, subscribe', phase: 6, built: true, needs: {} },
+  { id: 'archive', name: 'All posts with tags and search', phase: 6, built: true, needs: {} },
+  { id: 'pubabout', name: 'About the publication and the writer', phase: 6, built: true, needs: {} },
+  { id: 'pubposts', name: 'The writer\'s posts, editor and stats', phase: 6, built: true, needs: {} },
+  { id: 'subscribers', name: 'Subscribers and growth', phase: 6, built: true, needs: {} },
 ];
 
 const BY_ID = new Map(SECTIONS.map((s) => [s.id, s]));

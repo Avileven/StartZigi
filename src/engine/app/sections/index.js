@@ -28,12 +28,32 @@ import Voice from "./Voice";
 import Model3D from "./Model3D";
 import MapSection from "./MapSection";
 import Device from "./Device";
+import Metrics from "./Metrics";
+import Alerts from "./Alerts";
+import Sources from "./Sources";
+import { Playground, ApiLogs, ApiKeys, Webhooks, ApiDocs } from "./DevConsole";
+import { Path, Progress, Checkin, Challenges, Builder, Participants } from "./Program";
+import { Automations, Runs, Templates, Connections } from "./Automation";
+import { WidgetPreview, Install } from "./Widget";
+import { PubHome, Archive, PubAbout, PubPosts, Subscribers } from "./Publication";
 
 export const SECTION_VIEWS = {
   hero: Hero, collection: Collection, board: Board, calendar: CalendarSection, detail: DetailSection, form: FormSection,
   stats: Stats, feed: Feed, conversation: Conversation, notifications: Notifications, profile: Profile, action: ActionSection, generate: Generate,
   // phase 5 (22.12): for the ideas the 774-idea test could not build
   canvas: Canvas, desktop: Desktop, live: Live, game: Game, code: CodeBox, voice: Voice, model3d: Model3D, map: MapSection, device: Device,
+  // Data dashboard (25.12)
+  metrics: Metrics, alerts: Alerts, sources: Sources,
+  // Developer console (25.12)
+  playground: Playground, apilogs: ApiLogs, apikeys: ApiKeys, webhooks: Webhooks, apidocs: ApiDocs,
+  // Guided program (25.12)
+  path: Path, progress: Progress, checkin: Checkin, challenges: Challenges, builder: Builder, participants: Participants,
+  // Automation builder (25.12)
+  automations: Automations, runs: Runs, templates: Templates, connections: Connections,
+  // Widget on a site (25.12)
+  widgetpreview: WidgetPreview, install: Install,
+  // Publication (25.12)
+  pubhome: PubHome, archive: Archive, pubabout: PubAbout, pubposts: PubPosts, subscribers: Subscribers,
   // not a Blueprint section: the pages that features bring (Cart, Orders, Applications, Matches, Plans, Approvals)
   feature: FeatureSection,
 };

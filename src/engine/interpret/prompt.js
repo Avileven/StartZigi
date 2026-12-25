@@ -165,6 +165,18 @@ A tool or API that takes an input and returns a result (look up, check, convert,
 If the main thing the product does is AI turning an input into a result, use base.ai, with form:
   one = give an input, get one result; chat = talk with an assistant; agent = it does tasks, showing each step.
 If another base fits but the idea has one AI step, keep that base and add the feature f.generate.
+base.data when the main thing the person does is WATCH NUMBERS about something (web or app analytics, revenue and subscriptions,
+  monitoring and uptime, rankings, prices of competitors, followers). Fill "data" for it.
+base.devtool when the product is used by DEVELOPERS through an API, SDK or developer service (an API, infrastructure, a library,
+  agent tooling). Fill "api" for it. A tool that only gives a result for an input a non-developer types stays base.ai.
+base.program when people FOLLOW A PROGRAM step by step: a course, lessons, coaching or training plans, practice, missions or
+  challenges the venture gives them (also a club whose members do missions). Fill "program" for it; roles = the member, then the coach.
+base.automation when people BUILD AUTOMATIONS or workflows: connect apps, no-code or low-code builders, agents that run steps,
+  "when this happens do that". Fill "automation" for it.
+base.widget when the product LIVES INSIDE OTHER SITES OR APPS: a widget, popup, chat bubble, banner, browser extension, plugin,
+  home-screen widget. Fill "widget" for it.
+base.publication when the product is WRITING OR CONTENT a writer publishes to readers: a newsletter, blog, digest, reports,
+  paid posts. Fill "publication" for it; roles = the reader, then the writer.
 
 SECTIONS (a page is a list of sections; use only these types)
 ${SECTIONS.filter((s) => s.built).map(sectionLine).join('\n')}
@@ -210,10 +222,40 @@ RULES
    with a short, concrete answer (one or two sentences). "contact" = { "email" (at the app's own name), "phone", "hours" }.
 13. "community": 4 short posts that real users of THIS app would write in its community, each { "about", "text" }:
    "about" is the exact title of one of your sample records (or "" for a general post), "text" one or two sentences.
-14. Answer with one JSON object only. No text before or after it, no code fences.
+14. Only for base.data, "data": "metrics" = the 4 headline numbers of THIS product, each { "name", "unit" one of number|money|percent|time|level
+   (number and money are added up over days, like visitors or revenue; level is a measured value that is not added up, like
+   response time in ms, followers, a price or a rank; time is seconds),
+   "good" up|down (is a rise good?), "typical" = a normal day's value as a number (time in seconds) }; "breakdowns" = 2 lists that explain
+   the numbers, each { "name" like "Top sources", "items" = 5 real-looking names }; "events" = 4 short lines of live activity, they may use
+   {item} for a breakdown item; "sources" = 2 to 4 places the data comes from; "live" = what the live counter counts, like "visitors now".
+   Do not write the numbers of days: the demo makes them. The first entity is what the table lists (pages, customers, monitors).
+15. Only for base.devtool, "api": 3 to 5 real endpoints of THIS product, each { "method", "path" starting with /v1,
+   "name" (2 to 4 words), "about" (one line), "params" (1 to 4, each { "name", "example" }), "response" (a short realistic JSON object
+   the endpoint returns for the example) }; "events" = 3 to 5 webhook event names like "message.delivered". No host or web address.
+16. Only for base.program, "program": "coach" = the coach's name; "units" = 3 units of 3 steps of THIS program, each step
+   { "title", "minutes", "content" (2 or 3 sentences that teach or explain), "task" (one thing to do now) }; "checkin" = 3 weekly
+   questions { "q", "type" scale|number|text }; "badges" = 4 short badge names; "challenges" = 0 to 4 challenges or missions people
+   can join { "name", "days", "about" } (fill them when the idea has challenges, missions or events).
+17. Only for base.automation, "automation": "apps" = 5 or 6 apps THIS product connects (the product itself can be one), each with
+   2 or 3 "triggers" (things that happen) and 2 or 3 "actions" (things it can do); "examples" = 3 automations the person already has,
+   "templates" = 4 ready ones { "name", "about" } with a "trigger" { "app", "event" } and 1 to 3 "steps" { "app", "action" } that use
+   ONLY those apps, triggers and actions.
+18. Only for base.widget, "widget": "kind" one of popup|bubble|bar|sidebar|inline|extension; "host" the kind of site it shows on,
+   one of store|blog|saas|news; "items" = 4 things the widget shows to visitors, each { "title", "text" }, real-looking for THIS
+   product; "cta" = its button words, or ""; "settings" = 3 or 4 things the owner can change, each { "name", "type" text|color|toggle|choice,
+   "options" (choice only), "value" }.
+19. Only for base.publication, "publication": "tagline" (one line), "author" (the writer's name), "about" (2 or 3 sentences),
+   "tags" (3 or 4), "posts" = 5 posts of THIS publication, each { "title", "subtitle", "tag", "paid" (true for 1 or 2),
+   "body" = 3 short paragraphs that read like the real post }.
+20. "actions": what the person mainly DOES in this product, 1 to 3 ids from this list, the main one first:
+   find_book, buy, post_discuss, team_track, personal_log, run_tool, watch_numbers, use_api, follow_program, automate,
+   widget, publish, play, compare_calc, device, edit_media, system_utility. Choose "base" to match the main action.
+   Fill only the base-specific key of the base you chose (data, api, program, automation, widget or publication) and leave the others out.
+21. Answer with one JSON object only. No text before or after it, no code fences.
 
 ANSWER FORMAT
 {
+  "actions": ["<1 to 3 action ids, the main one first>"],
   "base": "<base id>",
   "form": "<one|chat|agent, only for base.ai>",
   "design": "<design id>",
@@ -229,6 +271,12 @@ ANSWER FORMAT
   "community": [ { "about": "", "text": "" } ],
   "content": { "<Entity name>": [ { "<Field>": "<value>" } ] },
   "ai": { "task": "", "input": ["text"], "output": "text", "resultName": "", "examples": [ { "input": "", "label": "", "result": "" } ] },
+  "api": { "endpoints": [ { "method": "GET", "path": "/v1/...", "name": "", "about": "", "params": [ { "name": "", "example": "" } ], "response": {} } ], "events": [""] },
+  "program": { "coach": "", "units": [ { "name": "", "steps": [ { "title": "", "minutes": 10, "content": "", "task": "" } ] } ], "checkin": [ { "q": "", "type": "scale" } ], "badges": [""], "challenges": [ { "name": "", "days": 7, "about": "" } ] },
+  "automation": { "apps": [ { "name": "", "triggers": [""], "actions": [""] } ], "examples": [ { "name": "", "trigger": { "app": "", "event": "" }, "steps": [ { "app": "", "action": "" } ] } ], "templates": [ { "name": "", "about": "", "trigger": { "app": "", "event": "" }, "steps": [ { "app": "", "action": "" } ] } ] },
+  "widget": { "kind": "popup", "host": "store", "cta": "", "items": [ { "title": "", "text": "" } ], "settings": [ { "name": "", "type": "text", "options": [""], "value": "" } ] },
+  "publication": { "tagline": "", "author": "", "about": "", "tags": [""], "posts": [ { "title": "", "subtitle": "", "tag": "", "paid": false, "body": ["", ""] } ] },
+  "data": { "live": "", "metrics": [ { "name": "", "unit": "number", "good": "up", "typical": 0 } ], "breakdowns": [ { "name": "", "items": [""] } ], "events": [""], "sources": [""] },
   "gaps": ["<what the lists do not have, in words>"]
 }
 
