@@ -82,6 +82,18 @@ export default function UsagePage() {
               </table>
             </div>
 
+            <div className={box + " mb-6"} data-share-box>
+              <div className="font-bold mb-1">Shared demos</div>
+              <div className="text-xs text-zinc-500 mb-3">Links people made from their demos, how many times they were opened, the feedback sent, and how many people joined StartZig through a link.</div>
+              {data.sharing ? (
+                <div className="flex flex-wrap gap-2 text-sm">
+                  {[["Links", data.sharing.links], ["Links on", data.sharing.on], ["Views", data.sharing.views], ["Answers", data.sharing.answers], ["Answers (30 days)", data.sharing.answers30], ["Joined through a link", data.sharing.joined]].map(([l, v]) => (
+                    <span key={l} className="rounded-full px-3 py-1 font-semibold bg-zinc-100 text-zinc-700">{l}: {num(v)}</span>
+                  ))}
+                </div>
+              ) : <div className="text-sm text-zinc-500">Nothing yet. The numbers appear after sql/lab_sharing.sql is run.</div>}
+            </div>
+
             <div className={box} data-fit-box>
               <div className="font-bold mb-1">Template fit of demo builds (30 days)</div>
               <div className="text-xs text-zinc-500 mb-3">Which template the engine chose for each build. "No matching template" = no template does what the person mainly does: the demo used the nearest one.</div>

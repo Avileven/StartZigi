@@ -2,6 +2,7 @@
 // Created: 2026-12-21. Changed 2026-12-22: the idea becomes a Blueprint (composeIdea); the AI tool section of a demo uses ask.
 // Changed 2026-12-24: the demo is built through app/api/gemini-stream, so the build screen shows real progress.
 // Changed 2026-12-24 evening: "Request a feature" (app/api/feature-request) and the features the founder approved.
+// Changed 2026-12-25: Share a demo (app/api/lab-share, lab-invite); the shared page is app/d/[code].
 // Target path in the project: app/lab/page.jsx  ->  startzig.com/lab
 "use client";
 import Studio from "@/engine/app/Studio";
@@ -25,6 +26,24 @@ const loadApproved = async () => {
   return res.ok ? out.list || [] : [];
 };
 
+// sharing a demo (25.12); every call answers the server's JSON, an error as { error }
+const call = async (url, method, body) => {
+  try {
+    const res = await fetch(url, { method, headers: { ...(body ? { "Content-Type": "application/json" } : {}), ...(await authHeader()) }, ...(body ? { body: JSON.stringify(body) } : {}), cache: "no-store" });
+    const out = await res.json().catch(() => ({}));
+    return res.ok ? out : { error: out.error || "FAILED" };
+  } catch { return { error: "FAILED" }; }
+};
+const share = {
+  get: (demoId) => call(`/api/lab-share?demo=${encodeURIComponent(demoId)}`, "GET"),
+  save: (demoId, demo, meta) => call("/api/lab-share", "POST", { demoId, demo, meta }),
+  set: (demoId, change) => call("/api/lab-share", "PATCH", { demoId, ...change }),
+  invite: (demoId, email) => call("/api/lab-invite", "POST", { demoId, email }),
+  remove: (id) => call(`/api/lab-share?feedback=${encodeURIComponent(id)}`, "DELETE"),
+  linkOf: (code) => `${typeof window !== "undefined" ? window.location.origin : "https://www.startzig.com"}/d/${code}`,
+  signInHref: "/login?next=/lab",
+};
+
 const ask = async (prompt) => {
   const res = await InvokeLLM({ prompt, creditType: "sys" });
   return res && res.response;
@@ -39,6 +58,7 @@ export default function LabPage() {
       examples={SITE_EXAMPLES}
       requestFeature={requestFeature}
       loadApproved={loadApproved}
+      share={share}
     />
   );
 }

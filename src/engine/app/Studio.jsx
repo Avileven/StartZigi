@@ -1,6 +1,7 @@
 "use client";
 // StartZig Language - Studio v0.3 (the user screen)
-// Created: 2026-12-21. Rewritten 2026-12-22 (approved fixes of 22.12):
+// Created: 2026-12-21. Changed 2026-12-25: Share (a link, the owner's question, email invites, the feedback that came in).
+// Rewritten 2026-12-22 (approved fixes of 22.12):
 //   - from the idea straight to the demo; no "This is what we understood" screen, no templates shown
 //   - a small "What we understood" link: the words, every fix the validator made, and the gaps
 //   - the panel: icon tiles, first what is in the demo, then what can be added; no basic parts, no "Coming later"
@@ -14,6 +15,8 @@
 //                   site has no streaming route yet (error STREAM_UNAVAILABLE) the Studio falls back to interpret.
 //   ask(prompt)     -> Promise<string>                       optional, for the AI tool section of a demo
 //   examples        optional [{ label, idea }]                shortcuts under the idea box
+//   share           optional, sharing a demo (25.12): { get, save, set, invite, remove, linkOf, signInHref } (see SharePanel.jsx).
+//                   Once a demo has a link (demo.share.code), every save also updates the shared copy, a few seconds later.
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -32,6 +35,8 @@ import DemoApp from "./DemoApp";
 import { applyRecipe, removeRecipe, recipeFromText, recipeFits, demoSummary } from "../compose/recipe.js";
 import { DESIGNS, getDesign } from "../library/designs.js";
 import { loadFonts } from "./skin.js";
+import SharePanel from "./SharePanel";
+import { shareMeta } from "./shareMeta.js";
 
 /* ---------------- storage (this browser) ---------------- */
 let dbp = null;
@@ -59,7 +64,7 @@ const nameOf = (id) => (getEntry(id) && getEntry(id).name) || id;
 
 // requestFeature({ text, summary, ready }) -> { id, use, recipe }   (the server: app/api/feature-request)
 // loadApproved() -> [{ id, recipe }]   (recipes the founder approved for the library)
-export default function Studio({ interpret, interpretStream = null, ask = null, examples = [], requestFeature = null, loadApproved = null }) {
+export default function Studio({ interpret, interpretStream = null, ask = null, examples = [], requestFeature = null, loadApproved = null, share = null }) {
   const [screen, setScreen] = useState("loading");
   const [demos, setDemos] = useState([]);
   const [idea, setIdea] = useState("");
@@ -69,6 +74,7 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
   const [demo, setDemoState] = useState(null);
   const demoRef = useRef(null);
   const saveTimer = useRef(null);
+  const shareTimer = useRef(null);
   const [mode, setMode] = useState("edit");
   const [side, setSide] = useState("customer");
   const [tab, setTab] = useState("features");
@@ -93,6 +99,11 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
     demoRef.current = next; setDemoState(next);
     clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => saveDemo({ ...next, updatedAt: Date.now() }), 250);
+    // a shared demo: the link shows the latest version (25.12)
+    if (share && next && next.share && next.share.code) {
+      clearTimeout(shareTimer.current);
+      shareTimer.current = setTimeout(() => { const d = demoRef.current; if (d && d.id === next.id) share.save(d.id, d, shareMeta(d)).catch(() => {}); }, 2500);
+    }
   };
   const mutate = (fn) => {
     const next = typeof structuredClone === "function" ? structuredClone(demoRef.current) : JSON.parse(JSON.stringify(demoRef.current));
@@ -405,7 +416,9 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
         <div className="flex-1" />
         <Seg value={mode} onChange={setMode} options={[["edit", "Edit"], ["try", "Preview"]]} />
         <div className="flex-1" />
-        <button type="button" onClick={() => say("Sharing is coming soon")} className="h-10 px-4 rounded-xl border border-zinc-300 bg-white font-semibold text-sm flex items-center gap-2">Share <Soon /></button>
+        {share
+          ? <button type="button" onClick={() => setDrawer("share")} className="h-10 px-4 rounded-xl border border-zinc-300 bg-white font-semibold text-sm flex items-center gap-2"><Share2 size={16} />Share</button>
+          : <button type="button" onClick={() => say("Sharing is coming soon")} className="h-10 px-4 rounded-xl border border-zinc-300 bg-white font-semibold text-sm flex items-center gap-2">Share <Soon /></button>}
         <button type="button" onClick={() => setDrawer("design")} className="h-10 px-4 rounded-xl bg-zinc-900 text-white font-semibold text-sm flex items-center gap-2"><Palette size={16} />Design · {getDesign(demo.blueprint.design).name}</button>
       </header>
 
@@ -434,8 +447,10 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
       {drawer && (
         <div className="fixed inset-0 z-50 bg-black/40 flex justify-end" onClick={() => setDrawer(null)}>
           <div className="w-[480px] h-full bg-white p-5 overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between mb-1"><h2 className="text-xl font-extrabold">{drawer === "outbox" ? "Outbox" : drawer === "design" ? "Design" : "What we understood"}</h2><button type="button" aria-label="Close" onClick={() => setDrawer(null)}><X size={20} /></button></div>
-            {drawer === "design" ? (
+            <div className="flex items-center justify-between mb-1"><h2 className="text-xl font-extrabold">{drawer === "outbox" ? "Outbox" : drawer === "design" ? "Design" : drawer === "share" ? "Share your demo" : "What we understood"}</h2><button type="button" aria-label="Close" onClick={() => setDrawer(null)}><X size={20} /></button></div>
+            {drawer === "share" ? (
+              <div className="mt-4"><SharePanel demo={demo} api={share} say={say} onShared={(code) => mutate((x) => { x.share = { code }; })} /></div>
+            ) : drawer === "design" ? (
               <>
                 <div className="text-xs text-zinc-500 mb-4">A starting look for the whole demo. Switch any time; your content stays.</div>
                 {DESIGNS.map((x) => <DesignCard key={x.id} d={x} on={getDesign(demo.blueprint.design).id === x.id} pick={() => { mutate((y) => { y.blueprint.design = x.id; y.changes = (y.changes || 0) + 1; }); say(`Design changed to ${x.name}`); }} />)}

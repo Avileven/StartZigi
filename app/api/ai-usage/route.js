@@ -3,6 +3,7 @@
 // Created: 2026-12-24
 //
 // The numbers for the founder's usage page (/lab/usage): how many Gemini calls, and what they cost.
+// Changed 2026-12-25: also the numbers of shared demos (sharing).
 // Only the owner's emails can read it. Reads the table ai_call_log with the server key.
 // ============================================================
 import { NextResponse } from "next/server";
@@ -66,7 +67,22 @@ export async function GET(req) {
     x.tokens_in += r.tokens_in || 0; x.tokens_out += r.tokens_out || 0; x.tokens_thinking += r.tokens_thinking || 0;
   }
 
+  // sharing demos (25.12): links, views, answers and people who joined through a link. Empty until sql/lab_sharing.sql is run.
+  const H = { headers: { apikey: service, Authorization: `Bearer ${service}` }, cache: "no-store" };
+  let sharing = null;
+  try {
+    const [sh, fb] = await Promise.all([
+      fetch(`${url}/rest/v1/lab_shares?select=is_on,views&limit=10000`, H),
+      fetch(`${url}/rest/v1/lab_feedback?select=joined_via_link,created_at&limit=20000`, H),
+    ]);
+    if (sh.ok && fb.ok) {
+      const S = await sh.json(), F = await fb.json();
+      sharing = { links: S.length, on: S.filter((x) => x.is_on).length, views: S.reduce((a, x) => a + (x.views || 0), 0), answers: F.length, answers30: F.filter((x) => x.created_at >= since).length, joined: F.filter((x) => x.joined_via_link).length };
+    }
+  } catch {}
+
   return NextResponse.json({
+    sharing,
     today: sum(after(dayStart)),
     week: sum(after(now.getTime() - 7 * 86400e3)),
     month: sum(rows),
