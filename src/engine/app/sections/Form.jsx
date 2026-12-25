@@ -25,10 +25,12 @@ export function RecordForm({ entityId, id, embedded = false }) {
   const { data: d, A, go, bp } = c;
   const entity = entityOf(bp, entityId) || mainEntity(bp);
   const R = roles(entity);
-  const market = bp.base === "base.marketplace";
+  // a tab from a feature request is a plain list, also in a marketplace (no spots, dates or "Publish")
+  const market = bp.base === "base.marketplace" && !entity.custom;
   const found = id ? findRecord(d, id) : null;
   const rec = found ? found.rec : null;
-  const blank = () => Object.fromEntries(entity.fields.map((f) => [f.id, f.type === "choice" ? (f.options || [])[0] : f.type === "bool" ? false : ""]));
+  const meName = (d.users.find((u) => u.id === c.meId) || {}).name || "";
+  const blank = () => Object.fromEntries(entity.fields.map((f) => [f.id, f.type === "choice" ? (f.options || [])[0] : f.type === "bool" ? false : f.type === "person" && entity.custom ? meName : ""]));
   const [v, setV] = useState(() => (rec ? { ...rec.v } : blank()));
   const [ext, setExt] = useState(() => (rec ? { spots: rec.spots, unit: rec.unit, dates: rec.dates.map((x) => ({ ...x })), bring: [...rec.bring] } : { spots: 6, unit: "", dates: [], bring: [] }));
   const [pic, setPic] = useState(null);
@@ -63,7 +65,7 @@ export function RecordForm({ entityId, id, embedded = false }) {
             {f === R.price && market && <label className="block text-sm font-semibold mt-3">Per<input value={ext.unit} onChange={(e) => setExt({ ...ext, unit: e.target.value })} placeholder="per person" className={input} /></label>}
           </div>
         ))}
-        {(R.image || c.has("f.images")) && (
+        {(R.image || (c.has("f.images") && !entity.custom)) && (
           <div>
             <div className="text-sm font-semibold mb-1">Picture</div>
             <div className="flex items-center gap-3">
@@ -80,11 +82,11 @@ export function RecordForm({ entityId, id, embedded = false }) {
             <div className="flex gap-2"><input value={newDate} onChange={(e) => setNewDate(e.target.value)} placeholder="e.g. Fri 20:00" className="h-10 rounded-xl border border-zinc-200 px-3 text-sm" /><Btn kind="ghost" onClick={() => { if (newDate.trim()) { setExt({ ...ext, dates: [...ext.dates, { id: uid("d"), label: newDate.trim() }] }); setNewDate(""); } }}>Add date</Btn></div>
           </Zone>
         )}
-        <Zone f="f.checklist">
+        {!entity.custom && <Zone f="f.checklist">
           <div className="text-sm font-semibold mb-1">What to bring</div>
           <div className="flex flex-wrap gap-2 mb-2">{ext.bring.map((x, i) => <span key={i} className="flex items-center gap-1 rounded-lg bg-zinc-100 px-2 py-1 text-sm">{x}<button type="button" aria-label={`Remove ${x}`} onClick={() => setExt({ ...ext, bring: ext.bring.filter((_, j) => j !== i) })}><X size={12} /></button></span>)}</div>
           <div className="flex gap-2"><input value={newBring} onChange={(e) => setNewBring(e.target.value)} placeholder="e.g. Comfortable shoes" className="h-10 rounded-xl border border-zinc-200 px-3 text-sm" /><Btn kind="ghost" onClick={() => { if (newBring.trim()) { setExt({ ...ext, bring: [...ext.bring, newBring.trim()] }); setNewBring(""); } }}>Add</Btn></div>
-        </Zone>
+        </Zone>}
         <div className="flex gap-2 pt-2 items-center"><Btn type="submit">{rec ? "Save changes" : market ? "Publish" : "Add"}</Btn>{!embedded && <Btn kind="ghost" onClick={() => c.back()}>Cancel</Btn>}{saved && <span className="text-sm text-emerald-700">Added</span>}</div>
       </form>
     </div>

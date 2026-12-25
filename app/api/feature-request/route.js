@@ -1,0 +1,109 @@
+// ============================================================
+// FILE DESTINATION: app/api/feature-request/route.js  (NEW file)
+// Created: 2026-12-24
+//
+// "Request a feature" in the lab (approved 24.12).
+//   POST  { text, summary, ready }  -> one Gemini call; the answer is checked by the engine (src/engine/compose/recipe.js)
+//         and comes back as { id, use } or { id, recipe }. If the AI fails, the engine still builds a working
+//         recipe from the words (founder: never "doesn't exist"). Every request is kept in feature_requests.
+//   GET   ?list=approved            -> the recipes the founder approved (offered to demos that fit)
+//   GET   ?list=all                 -> every request (owners only, for /lab/features)
+//   PATCH { id, status, note }      -> approve or reject (owners only)
+// The cost of each call is written to ai_call_log like every other call.
+// ============================================================
+import { NextResponse } from "next/server";
+import { OWNERS, GOOGLE, USER_MONTH, GUEST_MONTH, whoIs, ownerOf, takeTicket, logCall, costOf, kindOf, answerText, db } from "../_ai/common.js";
+import { buildRecipePrompt, validateRecipe, recipeFromText } from "@/engine/compose/recipe.js";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+// the same model and settings as building a demo (app/api/gemini-stream, decided 24.12)
+const MODEL = "gemini-3.8-flash";
+const KEEP_TEXT = true;
+
+const fail = (status, error) => NextResponse.json({ error }, { status });
+const s = (v, n) => (typeof v === "string" ? v.trim().slice(0, n) : "");
+const list = (v, n, m) => (Array.isArray(v) ? v.slice(0, n).map((x) => s(x, m)).filter(Boolean) : []);
+
+export async function POST(req) {
+  let body = {};
+  try { body = await req.json(); } catch {}
+  const text = s(body.text, 300);
+  if (!text) return fail(400, "Empty request.");
+  const sum = body.summary && typeof body.summary === "object" ? body.summary : {};
+  const x = {
+    text, app: s(sum.app, 60) || "My app", idea: s(sum.idea, 400), base: s(sum.base, 20) || "personal",
+    entities: list(sum.entities, 8, 200), tabs: list(sum.tabs, 12, 40),
+    ready: (Array.isArray(body.ready) ? body.ready : []).slice(0, 30).map((f) => ({ id: s(f && f.id, 30), name: s(f && f.name, 40), blurb: s(f && f.blurb, 140) })).filter((f) => /^f\.[a-z]+$/.test(f.id)),
+  };
+  const readyIds = x.ready.map((f) => f.id);
+  const user = await whoIs(req);
+  const key = process.env.GEMINI_API_KEY;
+
+  let use = null, recipe = null, source = "ai";
+  if (key && !(user && OWNERS.includes(user.email))) {
+    const t = await takeTicket(user ? `user:${user.id}` : "guests", user ? USER_MONTH : GUEST_MONTH);
+    if (t === "LIMIT") return fail(429, "AI_LIMIT");
+  }
+  if (key) {
+    const prompt = buildRecipePrompt(x);
+    const started = Date.now();
+    const base = { user_id: user ? user.id : null, email: user ? user.email : null, kind: kindOf(prompt), model: MODEL, search: false, variant: "feature" };
+    try {
+      const res = await fetch(`${GOOGLE}/v1beta/models/${MODEL}:generateContent`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { thinkingConfig: { thinkingLevel: "low" }, responseMimeType: "application/json" } }),
+        cache: "no-store",
+        signal: AbortSignal.timeout(45000),
+      });
+      const data = await res.json().catch(() => ({}));
+      const used = data.modelVersion || MODEL;
+      const c = costOf(used, data.usageMetadata || {}, false);
+      const answer = res.ok ? answerText(data) : "";
+      await logCall({ ...base, ...(KEEP_TEXT ? { prompt, answer: answer || JSON.stringify(data.error || data).slice(0, 2000) } : {}), model: used, duration_ms: Date.now() - started,
+        tokens_in: c.tin, tokens_out: c.tout, tokens_thinking: c.think, cost_usd: c.usd, ok: res.ok });
+      if (res.ok && answer) {
+        const v = validateRecipe(answer, { ready: readyIds });
+        use = v.use; recipe = v.recipe;
+      }
+    } catch {
+      await logCall({ ...base, ...(KEEP_TEXT ? { prompt } : {}), duration_ms: Date.now() - started, ok: false });
+    }
+  }
+  if (!use && !recipe) { recipe = recipeFromText(text); source = "local"; }
+  if (recipe) recipe.source = source;
+
+  const row = { user_id: user ? user.id : null, email: user ? user.email : null, idea: x.idea, app: x.app, base: x.base, request: text,
+    recipe, use_feature: use, source, status: use ? "ready" : "new" };
+  const saved = await db("feature_requests", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(row) });
+  const id = saved.ok && Array.isArray(saved.data) && saved.data[0] ? saved.data[0].id : null;
+  return NextResponse.json({ id, use, recipe });
+}
+
+export async function GET(req) {
+  const which = new URL(req.url).searchParams.get("list");
+  if (which === "approved") {
+    const r = await db("feature_requests?status=eq.approved&select=id,recipe&order=decided_at.desc&limit=200");
+    return NextResponse.json({ list: r.ok && Array.isArray(r.data) ? r.data.filter((x) => x.recipe) : [] });
+  }
+  if (!(await ownerOf(req))) return fail(403, "Not allowed.");
+  const r = await db("feature_requests?select=*&order=created_at.desc&limit=500");
+  if (!r.ok) return fail(502, "Could not read the requests. Was the table created?");
+  return NextResponse.json({ list: r.data || [] });
+}
+
+export async function PATCH(req) {
+  if (!(await ownerOf(req))) return fail(403, "Not allowed.");
+  let body = {};
+  try { body = await req.json(); } catch {}
+  const id = s(body.id, 40);
+  const status = ["approved", "rejected", "new"].includes(body.status) ? body.status : null;
+  if (!id || !status) return fail(400, "Missing id or status.");
+  const patch = { status, decided_at: status === "new" ? null : new Date().toISOString() };
+  if (typeof body.note === "string") patch.note = body.note.slice(0, 500);
+  const r = await db(`feature_requests?id=eq.${encodeURIComponent(id)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify(patch) });
+  if (!r.ok) return fail(502, "Could not save.");
+  return NextResponse.json({ ok: true });
+}

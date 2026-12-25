@@ -64,7 +64,8 @@ function Records({ entity, section, mine = false }) {
   if (has("f.follow") && following) list = list.filter((r) => d.follows.some((f) => f.userId === c.meId && f.providerId === r.ownerId));
   const places = R.place ? [...new Set((d.records[entity.id] || []).map((r) => val(r, R.place)).filter(Boolean))] : [];
   const view = section.view || "grid";
-  const canAdd = !market || c.side === "provider";
+  const own = !!entity.custom; // a tab from a feature request: everyone adds to it, also in a marketplace
+  const canAdd = !market || own || c.side === "provider";
   return (
     <div className="mb-6">
       {section.title && <div className="font-bold mb-3">{section.title}</div>}
@@ -83,7 +84,7 @@ function Records({ entity, section, mine = false }) {
       ) : has("f.follow") ? (
         <div className="flex flex-wrap gap-2 mb-5"><Zone f="f.follow" inline><button type="button" onClick={() => setFollowing(!following)} className={"rounded-full px-4 h-9 text-sm font-semibold border " + (following ? "bg-rose-600 text-white border-rose-600" : "bg-white border-zinc-200")}>Following</button></Zone></div>
       ) : null}
-      {!market && canAdd && <div className="mb-3 flex gap-2"><Btn kind="dark" onClick={() => go({ screen: "edit", entity: entity.id })}><Plus size={16} />New {entity.name.toLowerCase()}</Btn><ExportButton entity={entity} list={list} /></div>}
+      {(!market || own) && canAdd && <div className="mb-3 flex gap-2"><Btn kind="dark" onClick={() => go({ screen: "edit", entity: entity.id })}><Plus size={16} />New {entity.name.toLowerCase()}</Btn><ExportButton entity={entity} list={list} /></div>}
       {!list.length ? <Empty>{mine ? `You have no ${entity.plural.toLowerCase()} yet.` : `No ${entity.plural.toLowerCase()} match.`}</Empty>
         : view === "table" ? <Table entity={entity} list={list} />
         : view === "list" ? <div className="space-y-2">{list.map((r) => <Row key={r.id} entity={entity} rec={r} />)}</div>

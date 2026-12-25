@@ -26,8 +26,8 @@ const Bars = ({ title, rows }) => {
 export default function Stats({ section }) {
   const c = useDemo();
   const entity = entityOf(c.bp, section.entity) || mainEntity(c.bp);
-  if (c.bp.base === "base.marketplace") return c.side === "provider" ? <ProviderStats entity={entity} /> : null;
-  return <PlainStats entity={entity} mine={section.scope !== "all"} />;
+  if (c.bp.base === "base.marketplace" && !entity.custom) return c.side === "provider" ? <ProviderStats entity={entity} /> : null;
+  return <PlainStats entity={entity} mine={section.scope !== "all"} by={section.by} />;
 }
 
 function ProviderStats({ entity }) {
@@ -49,7 +49,7 @@ function ProviderStats({ entity }) {
   );
 }
 
-function PlainStats({ entity, mine }) {
+function PlainStats({ entity, mine, by }) {
   const c = useDemo();
   const d = c.data;
   const R = roles(entity);
@@ -65,7 +65,9 @@ function PlainStats({ entity, mine }) {
   return (
     <div className="mb-6">
       <div className={"grid gap-4 " + (tiles.length >= 4 ? "grid-cols-4" : tiles.length === 3 ? "grid-cols-3" : "grid-cols-2")}>{tiles.slice(0, 4).map(([l, v]) => <Tile key={l} label={l} value={v} />)}</div>
-      {choice && <Zone f="f.stats"><Bars title={`By ${choice.name.toLowerCase()}`} rows={choice.options.map((o) => [o, list.filter((r) => val(r, choice) === o).length])} /></Zone>}
+      {by === "person" && R.person && sums[0] && <Bars title={`${sums[0].name} by ${R.person.name.toLowerCase()}`} rows={[...new Set(list.map((r) => val(r, R.person)).filter(Boolean))].map((p) => [p, list.filter((r) => val(r, R.person) === p).reduce((s, r) => s + (Number(val(r, sums[0])) || 0), 0)])} />}
+      {choice && entity.custom && by !== "person" && <Bars title={`By ${choice.name.toLowerCase()}`} rows={choice.options.map((o) => [o, list.filter((r) => val(r, choice) === o).length])} />}
+      {choice && !entity.custom && <Zone f="f.stats"><Bars title={`By ${choice.name.toLowerCase()}`} rows={choice.options.map((o) => [o, list.filter((r) => val(r, choice) === o).length])} /></Zone>}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 // ============================================================
 // FILE DESTINATION: app/api/_ai/common.js  (NEW file)
-// Created: 2026-12-24
+// Created: 2026-12-24. Changed 2026-12-24 evening: the kind "lab: feature request" and the owner check ownerOf.
 //
 // What the two Gemini routes share (app/api/gemini and app/api/gemini-stream):
 // who is calling, the monthly limit, the price list, and writing one row to ai_call_log.
@@ -57,6 +57,7 @@ export function costOf(model, usage, search) {
 export function kindOf(prompt, creditType) {
   if (prompt.startsWith("You turn an app idea into a Blueprint")) return "lab: build demo";
   if (prompt.startsWith("You are the AI inside the app")) return "lab: AI tool run";
+  if (prompt.startsWith("You add one feature to an existing app demo")) return "lab: feature request";
   return creditType ? `app: ${creditType}` : "app: other";
 }
 
@@ -114,3 +115,28 @@ export async function logCall(row) {
 export const answerText = (data) => {
   try { return (data.candidates || []).map((c) => ((c.content && c.content.parts) || []).map((p) => p.text || "").join("")).join("\n"); } catch { return ""; }
 };
+
+// Is the caller one of the owners? Returns the user or null.
+export async function ownerOf(req) {
+  const u = await whoIs(req);
+  return u && OWNERS.includes(u.email) ? u : null;
+}
+
+// A small Supabase REST call with the server key. Returns { ok, data }.
+export async function db(path, init = {}) {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !service) return { ok: false, data: null };
+  try {
+    const res = await fetch(`${url}/rest/v1/${path}`, {
+      ...init,
+      headers: { apikey: service, Authorization: `Bearer ${service}`, "Content-Type": "application/json", ...(init.headers || {}) },
+      cache: "no-store",
+      signal: AbortSignal.timeout(8000),
+    });
+    const data = await res.json().catch(() => null);
+    return { ok: res.ok, data };
+  } catch {
+    return { ok: false, data: null };
+  }
+}

@@ -21,7 +21,7 @@ import {
   User, List, LayoutGrid, Tags, Image, CalendarCheck, Search, Heart, Star, MessageSquareText, UserPlus, MessageCircle, Bell, CalendarDays,
   Users, CreditCard, Receipt, BarChart3, ListChecks, StickyNote, Share2, ShoppingCart, BadgeCheck, Repeat, Package, UserCheck, AlarmClock,
   Newspaper, ThumbsUp, GraduationCap, Wallet, HeartHandshake, FileSignature, Split, Sparkles, History, Download, Bookmark, ShieldCheck,
-  KeyRound, HardDrive, Map, RefreshCw, Bot, Palette, Lock, UsersRound,
+  KeyRound, HardDrive, Map, RefreshCw, Bot, Palette, Lock, UsersRound, Wand2,
 } from "lucide-react";
 import { RETIRED, FEATURES, MODULES, getPart, levelOf, addPart, removePart, blurbOf } from "../library/library.js";
 import { getEntry } from "../dictionary/dictionary.js";
@@ -29,6 +29,7 @@ import { STEPS } from "../interpret/progress.js";
 import { setIdeaContext } from "../interpret/interpret.js";
 import { blueprintFromContent, newDemo, migrateDemo, tools, sidesOf, pagesFor, IMPLEMENTED, focusTarget, offered as fits } from "./runtime.js";
 import DemoApp from "./DemoApp";
+import { applyRecipe, removeRecipe, recipeFromText, recipeFits, demoSummary } from "../compose/recipe.js";
 import { DESIGNS, getDesign } from "../library/designs.js";
 import { loadFonts } from "./skin.js";
 
@@ -56,7 +57,9 @@ const ICONS = {
 };
 const nameOf = (id) => (getEntry(id) && getEntry(id).name) || id;
 
-export default function Studio({ interpret, interpretStream = null, ask = null, examples = [] }) {
+// requestFeature({ text, summary, ready }) -> { id, use, recipe }   (the server: app/api/feature-request)
+// loadApproved() -> [{ id, recipe }]   (recipes the founder approved for the library)
+export default function Studio({ interpret, interpretStream = null, ask = null, examples = [], requestFeature = null, loadApproved = null }) {
   const [screen, setScreen] = useState("loading");
   const [demos, setDemos] = useState([]);
   const [idea, setIdea] = useState("");
@@ -75,11 +78,15 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
   const [confirmDel, setConfirmDel] = useState(null);
   const [focus, setFocus] = useState(null); // { link, n }
   const [flashF, setFlashF] = useState(null);
+  const [reqText, setReqText] = useState("");
+  const [reqBusy, setReqBusy] = useState(false);
+  const [approved, setApproved] = useState([]);
   const sideRef = useRef("customer");
   const timers = useRef({});
   sideRef.current = side;
 
   useEffect(() => { loadFonts(); (async () => { const list = await loadDemos(); setDemos(list); setScreen(list.length ? "demos" : "idea"); })(); }, []);
+  useEffect(() => { if (loadApproved) loadApproved().then((l) => setApproved(Array.isArray(l) ? l.filter((x) => x && x.recipe && x.recipe.id) : [])).catch(() => {}); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const say = (m) => { setToast(m); clearTimeout(timers.current.toast); timers.current.toast = setTimeout(() => setToast(""), 2000); };
   const setDemo = (next) => {
@@ -140,7 +147,7 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
     if (r.error) { say(r.error); return; }
     if (!r.added.length) { show(id); return; }
     mutate((x) => {
-      x.parts = r.list.filter((p) => IMPLEMENTED.has(p)); x.changes = (x.changes || 0) + 1;
+      x.parts = r.list.filter((p) => IMPLEMENTED.has(p) || p.startsWith("c.")); x.changes = (x.changes || 0) + 1;
       // Email / SMS: everyone in the demo gets a first message at once, so the inbox has something real in it
       if (id === "mod.email" || id === "mod.sms") {
         const app = x.texts["app.name"] || x.blueprint.names.app;
@@ -158,6 +165,27 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
     const r = removePart(d.parts, id, d.base);
     if (r.error) { say(`${getPart(id).name}: ${r.error}`); return; }
     mutate((x) => { x.parts = r.list; if (x.why) delete x.why[id]; x.changes = (x.changes || 0) + 1; });
+  }
+
+  /* ---------------- features the person asked for (24.12) ---------------- */
+  function addRecipe(recipe) {
+    const kept = mutate((x) => { const k = applyRecipe(x, recipe); x.changes = (x.changes || 0) + 1; return k; });
+    say(`Added: ${kept.name}`);
+    show(kept.id);
+  }
+  function removeCustom(id) { mutate((x) => { removeRecipe(x, id); x.changes = (x.changes || 0) + 1; }); }
+  async function requestNew() {
+    const text = reqText.trim();
+    if (!text || reqBusy) return;
+    const d = demoRef.current;
+    const ready = FEATURES.filter((p) => levelOf(p.id, d.base) === "advanced" && fits(d, p.id) && !d.parts.includes(p.id)).map((p) => ({ id: p.id, name: p.name, blurb: blurbOf(p.id, d.base) }));
+    setReqBusy(true);
+    let out = null;
+    try { if (requestFeature) out = await requestFeature({ text, summary: demoSummary(d, pagesFor(d, "customer")), ready }); } catch { out = null; }
+    setReqBusy(false); setReqText("");
+    if (out && out.use && ready.some((p) => p.id === out.use)) { add(out.use); say(`Added: ${getPart(out.use).name}`); return; }
+    // no answer from the AI: still a working tab, never "doesn't exist"
+    addRecipe(out && out.recipe ? out.recipe : recipeFromText(text));
   }
 
   /* ---------------- the context the demo app runs with ---------------- */
@@ -319,10 +347,46 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
       <Lock size={10} className="absolute top-1.5 right-1.5 text-zinc-400" />
     </div>
   );
+  const customTile = (r, on) => (
+    <div key={r.id} title={r.blurb} data-tile={r.id} data-custom
+      className={"relative group rounded-xl border p-3 flex flex-col items-center text-center gap-1.5 " + (on ? "border-emerald-300 bg-emerald-50" : "border-zinc-200 bg-white hover:border-zinc-900")}>
+      <button type="button" aria-label={on ? `Show ${r.name}` : `Add ${r.name}`} onClick={() => (on ? show(r.id) : addRecipe(r))} className="flex flex-col items-center gap-1.5 w-full">
+        <span className={"w-10 h-10 rounded-xl flex items-center justify-center " + (on ? "bg-emerald-600 text-white" : "bg-zinc-100 text-zinc-700")}><Wand2 size={20} /></span>
+        <span className="text-xs font-semibold leading-tight">{r.name}</span>
+      </button>
+      <span className="text-[9px] font-bold tracking-wide text-violet-600 -mt-1">CUSTOM</span>
+      {on && <button type="button" aria-label={`Remove ${r.name}`} onClick={() => removeCustom(r.id)} className="absolute top-1 right-1 w-5 h-5 rounded-full bg-white border border-zinc-200 text-zinc-500 hover:text-rose-600 opacity-0 group-hover:opacity-100 focus:opacity-100 flex items-center justify-center"><X size={12} /></button>}
+    </div>
+  );
+  const mineCustom = demo.custom || [];
+  const customOn = mineCustom.filter((r) => demo.parts.includes(r.id));
+  const customOff = [...mineCustom.filter((r) => !demo.parts.includes(r.id)), ...approved.map((a) => a.recipe).filter((r) => !mineCustom.some((m) => m.id === r.id || m.name.toLowerCase() === r.name.toLowerCase()) && recipeFits(demo, r))];
+  const requestBox = (
+    <div data-request className="mt-6 rounded-2xl border border-dashed border-zinc-300 p-3">
+      <div className="text-xs font-bold text-zinc-500 uppercase tracking-wide mb-1">Missing something?</div>
+      <div className="text-xs text-zinc-500 mb-2">Describe the feature and it is built into your demo.</div>
+      <form onSubmit={(e) => { e.preventDefault(); requestNew(); }}>
+        <textarea value={reqText} onChange={(e) => setReqText(e.target.value.slice(0, 300))} disabled={reqBusy} rows={3} placeholder="e.g. Let friends split the costs of a trip"
+          className="w-full rounded-xl border border-zinc-200 p-2 text-sm resize-none outline-none focus:border-zinc-900" />
+        <button type="submit" disabled={!reqText.trim() || reqBusy} className="mt-2 w-full h-10 rounded-xl bg-zinc-900 text-white text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-40">
+          {reqBusy ? <><span className="w-4 h-4 rounded-full border-2 border-white/30 border-t-white animate-spin" />Building your feature…</> : <><Wand2 size={16} />Add feature</>}
+        </button>
+      </form>
+    </div>
+  );
   const panel = (all, withCore = false) => {
     const list = offered(all);
     const on = list.filter((p) => demo.parts.includes(p.id));
     const off = list.filter((p) => !demo.parts.includes(p.id));
+    if (withCore) return (
+      <>
+        <div className="text-xs font-bold text-zinc-500 uppercase tracking-wide mb-2">In your demo</div>
+        <div className="grid grid-cols-3 gap-2 mb-5">{core.map(coreTile)}{on.map((p) => tile(p, true))}{customOn.map((r) => customTile(r, true))}</div>
+        <div className="text-xs font-bold text-zinc-500 uppercase tracking-wide mb-2">Add · drag or click</div>
+        {off.length || customOff.length ? <div className="grid grid-cols-3 gap-2">{off.map((p) => tile(p, false))}{customOff.map((r) => customTile(r, false))}</div> : <div className="text-sm text-zinc-500">Everything is in your demo.</div>}
+        {requestBox}
+      </>
+    );
     return (
       <>
         {(on.length > 0 || withCore) && <><div className="text-xs font-bold text-zinc-500 uppercase tracking-wide mb-2">In your demo</div><div className="grid grid-cols-3 gap-2 mb-5">{withCore && core.map(coreTile)}{on.map((p) => tile(p, true))}</div></>}

@@ -14,6 +14,7 @@
 //   me       { customer: userId, provider: userId }
 
 import { validateBlueprint } from '../compose/blueprint.js';
+import { customPages } from '../compose/recipe.js';
 import { uid, normalizeContent } from '../library/content.js';
 
 export const SIDES = ['customer', 'provider'];
@@ -130,6 +131,8 @@ export function pagesFor(demo, side) {
   if (has('f.generate') && !types.has('generate')) extra.push({ id: 'ai', name: 'AI', roles: [], feature: 'f.generate', sections: [{ type: 'generate' }] });
   fp('approvals', 'Approvals', 'f.approval', sidesOf(bp).length > 1 ? 'provider' : null);
   const at = mine.findIndex((p) => p.id === 'profile' || p.id === 'account');
+  // tabs built from the person's own feature requests (compose/recipe.js, 24.12)
+  extra.push(...customPages(demo));
   const list = at < 0 ? [...mine, ...extra] : [...mine.slice(0, at), ...extra, ...mine.slice(at)];
   // a page that only shows a feature's section is hidden while that feature is off
   return list.filter((p) => p.sections.some((s) => sectionOn(demo, s)));
@@ -138,6 +141,7 @@ export function pagesFor(demo, side) {
 /** A section shows only when the features it stands on are in the demo. @param {any} demo @param {any} s */
 export function sectionOn(demo, s) {
   const has = (id) => demo.parts.includes(id);
+  if (s.own) return true;
   if (s.type === 'conversation') return has('f.messages');
   if (s.type === 'notifications') return has('f.notifications');
   if (s.type === 'generate') return has('f.generate');
@@ -654,6 +658,7 @@ const ON_FEED = ['f.posts', 'f.reactions'];
 export function focusTarget(demo, f, side) {
   if (f === 'mod.email' || f === 'mod.sms') return { side, link: { screen: 'inbox', tab: f === 'mod.sms' ? 'sms' : 'email' } };
   if (f.startsWith('mod.')) return null;
+  if (f.startsWith('c.')) { const p = pagesFor(demo, side).find((x) => x.feature === f); return p ? { side, link: { page: p.id } } : null; }
   const sides = [side, ...sidesOf(demo.blueprint).filter((s) => s !== side)];
   const find = (test) => { for (const s of sides) { const p = pagesFor(demo, s).find(test); if (p) return { side: s, link: { page: p.id } }; } return null; };
   if (f === 'f.notifications') return { side, link: { screen: 'notifications' } };
