@@ -101,14 +101,17 @@ export async function logCall(row) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !service) return;
+  const send = (r) => fetch(`${url}/rest/v1/ai_call_log`, {
+    method: "POST",
+    headers: { apikey: service, Authorization: `Bearer ${service}`, "Content-Type": "application/json", Prefer: "return=minimal" },
+    body: JSON.stringify(r),
+    cache: "no-store",
+    signal: AbortSignal.timeout(5000),
+  });
   try {
-    await fetch(`${url}/rest/v1/ai_call_log`, {
-      method: "POST",
-      headers: { apikey: service, Authorization: `Bearer ${service}`, "Content-Type": "application/json", Prefer: "return=minimal" },
-      body: JSON.stringify(row),
-      cache: "no-store",
-      signal: AbortSignal.timeout(5000),
-    });
+    const res = await send(row);
+    // 25.12: before the "fit" column exists (sql/ai_call_log_fit.sql), keep logging without it
+    if (!res.ok && row.fit !== undefined) { const { fit, ...rest } = row; await send(rest); }
   } catch {}
 }
 

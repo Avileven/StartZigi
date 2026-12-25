@@ -82,6 +82,26 @@ export default function UsagePage() {
               </table>
             </div>
 
+            <div className={box} data-fit-box>
+              <div className="font-bold mb-1">Template fit of demo builds (30 days)</div>
+              <div className="text-xs text-zinc-500 mb-3">Which template the engine chose for each build. "No matching template" = no template does what the person mainly does: the demo used the nearest one.</div>
+              <div className="flex flex-wrap gap-2 mb-4 text-sm">
+                {[["template", "Template fits", "bg-emerald-50 text-emerald-800"], ["template+additions", "Template + additions", "bg-sky-50 text-sky-800"], ["nearest", "No matching template", "bg-amber-50 text-amber-900"], ["unknown", "Not known", "bg-zinc-100 text-zinc-600"]].map(([k, l, cl]) => (
+                  <span key={k} className={"rounded-full px-3 py-1 font-semibold " + cl}>{l}: {(data.fits && data.fits[k]) || 0}</span>
+                ))}
+              </div>
+              {data.nofit && data.nofit.length > 0 ? (
+                <table className="w-full text-sm" data-nofit>
+                  <thead className="text-left text-zinc-500"><tr><th className="py-2">When</th><th>App</th><th>What the person does</th><th>Template used</th></tr></thead>
+                  <tbody>{data.nofit.map((r) => (
+                    <tr key={r.id} onClick={() => show(r.id)} className="border-t border-zinc-100 cursor-pointer hover:bg-zinc-50">
+                      <td className="py-2 whitespace-nowrap">{new Date(r.created_at).toLocaleString("en-GB", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</td>
+                      <td>{r.fit.app}</td><td>{(r.fit.actions || []).join(", ").replace(/_/g, " ")}</td><td>{String(r.fit.base || "").replace("base.", "")}</td>
+                    </tr>))}</tbody>
+                </table>
+              ) : <div className="text-sm text-zinc-500">No builds without a matching template yet.</div>}
+            </div>
+
             <div className={box}>
               <div className="font-bold mb-1">Last 50 calls</div>
               <div className="text-xs text-zinc-500 mb-3">Click a call to read what was sent to Gemini and what it answered.</div>

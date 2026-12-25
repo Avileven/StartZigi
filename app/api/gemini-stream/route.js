@@ -1,6 +1,6 @@
 // ============================================================
 // FILE DESTINATION: app/api/gemini-stream/route.js  (NEW file)
-// Created: 2026-12-24
+// Created: 2026-12-24. Changed 2026-12-25: each build also records which template fit (column "fit").
 //
 // The lab's Gemini call, sent back in pieces while Gemini writes, so the build screen can show real progress
 // ("Matching a template… Marketplace"). Same checks as app/api/gemini: the key stays on the server, prompt length,
@@ -17,6 +17,8 @@
 //   json     true = ask Gemini to answer in JSON only
 //   variant  a short name for the test, written to the log
 // ============================================================
+import { validateBlueprint } from "@/engine/compose/blueprint.js";
+import { parseJson } from "@/engine/compose/recipe.js";
 import { OWNERS, MAX_PROMPT, GUEST_MONTH, USER_MONTH, GOOGLE, TRY_MODELS, whoIs, takeTicket, logCall, costOf, kindOf } from "../_ai/common.js";
 
 export const dynamic = "force-dynamic";
@@ -31,6 +33,18 @@ const KEEP_TEXT = true;
 
 const line = (o) => JSON.stringify(o) + "\n";
 const fail = (status, error) => new Response(line({ error }), { status, headers: { "Content-Type": "application/x-ndjson" } });
+
+// 25.12: which template the engine chose for this answer and how well it fit (the same check the browser runs),
+// so the owner sees the ideas no template covers (/lab/usage, "No matching template").
+function fitOf(answer) {
+  try {
+    const raw = parseJson(answer);
+    if (!raw || !(raw.base || raw.actions)) return {};
+    const { blueprint } = validateBlueprint(raw);
+    const f = blueprint.fit || {};
+    return { fit: { asked: String(raw.base || ""), base: blueprint.base, actions: f.actions || [], decision: f.decision || "unknown", missing: f.missing || [], app: blueprint.names.app } };
+  } catch { return {}; }
+}
 
 export async function POST(req) {
   const key = process.env.GEMINI_API_KEY;
@@ -116,7 +130,7 @@ export async function POST(req) {
         if (buf.trim().startsWith("data:")) { try { take(JSON.parse(buf.trim().slice(5).trim())); } catch {} }
         const ms = Date.now() - started;
         const c = costOf(used, usage, false);
-        await logCall({ ...base, ...(KEEP_TEXT ? { prompt, answer: all } : {}), model: used, duration_ms: ms, first_ms: firstMs, tokens_in: c.tin, tokens_out: c.tout, tokens_thinking: c.think, cost_usd: c.usd, ok: true });
+        await logCall({ ...base, ...(KEEP_TEXT ? { prompt, answer: all } : {}), model: used, duration_ms: ms, first_ms: firstMs, tokens_in: c.tin, tokens_out: c.tout, tokens_thinking: c.think, cost_usd: c.usd, ok: true, ...fitOf(all) });
         controller.enqueue(enc.encode(line({ done: true, model: used, ms, firstMs, usage: { in: c.tin, out: c.tout, thinking: c.think }, cost: c.usd })));
       } catch {
         await logCall({ ...base, ...(KEEP_TEXT ? { prompt, answer: all } : {}), model: used, duration_ms: Date.now() - started, ok: false });

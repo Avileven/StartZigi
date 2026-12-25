@@ -43,10 +43,11 @@ export async function GET(req) {
   }
 
   const since = new Date(Date.now() - 30 * 86400e3).toISOString();
-  const res = await fetch(`${url}/rest/v1/ai_call_log?select=id,created_at,email,kind,model,variant,search,tokens_in,tokens_out,tokens_thinking,cost_usd,duration_ms,ok&created_at=gte.${since}&order=created_at.desc&limit=5000`, {
-    headers: { apikey: service, Authorization: `Bearer ${service}` },
-    cache: "no-store",
-  });
+  const cols = "id,created_at,email,kind,model,variant,search,tokens_in,tokens_out,tokens_thinking,cost_usd,duration_ms,ok";
+  const get = (c) => fetch(`${url}/rest/v1/ai_call_log?select=${c}&created_at=gte.${since}&order=created_at.desc&limit=5000`, { headers: { apikey: service, Authorization: `Bearer ${service}` }, cache: "no-store" });
+  // 25.12: read the template decision too; before sql/ai_call_log_fit.sql is run, read without it
+  let res = await get(`${cols},fit`);
+  if (!res.ok) res = await get(cols);
   if (!res.ok) return NextResponse.json({ error: "Could not read ai_call_log. Was sql/ai_call_log.sql run?" }, { status: 500 });
   const rows = await res.json();
 
@@ -71,5 +72,8 @@ export async function GET(req) {
     month: sum(rows),
     kinds: Object.values(kinds).sort((a, b) => b.usd - a.usd),
     recent: rows.slice(0, 50),
+    // builds where no template does the main action, newest first (25.12)
+    nofit: rows.filter((r) => r.fit && r.fit.decision === "nearest").slice(0, 100),
+    fits: rows.reduce((a, r) => { if (r.fit && r.fit.decision) a[r.fit.decision] = (a[r.fit.decision] || 0) + 1; return a; }, {}),
   });
 }
