@@ -1,6 +1,7 @@
 // @ts-check
 // StartZig Language - Demo runtime v0.3
 // Created: 2026-12-22
+// Changed: 2026-12-26: features the lexicon brings into another template start with one record (orders, applications, approval).
 // Target path in the project: src/engine/app/runtime.js
 //
 // Everything the demo needs that is not a screen: turning a checked Blueprint into starting data,
@@ -295,6 +296,17 @@ export function seedData(bp, samples = []) {
   if (notMine[0]) data.matches.push({ userId: dana.id, targetId: notMine[0].id, like: true, mutual: true });
   // approvals (teams): one record waiting for the lead
   if (bp.base === 'base.team' && list[0]) list[0].approval = 'waiting';
+  // 26.12: features the lexicon brought into another template start with one record too, so no tab is empty
+  const F = new Set(bp.features || []);
+  if (!market && list[0]) {
+    const amount = Number(R.price ? list[0].v[R.price.id] : 0) || 0;
+    // one for each person the demo is seen as (the user and, on two-sided demos, the admin side)
+    for (const id of [...new Set([dana.id, data.me.provider])]) {
+      if (F.has('f.order')) data.orders.push({ id: uid('o'), itemId: list[0].id, customerId: id, qty: 1, amount, paid: amount > 0, status: 'placed', createdAt: Date.now() - 86400e3 });
+      if (F.has('f.apply')) data.applications.push({ id: uid('ap'), itemId: list[0].id, userId: id, text: 'I would love to take part.', status: 'sent', createdAt: Date.now() - 3600e3 });
+    }
+    if (F.has('f.approval') && bp.base !== 'base.team') list[0].approval = 'waiting';
+  }
 
   return data;
 }

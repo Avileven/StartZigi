@@ -1,6 +1,7 @@
 // @ts-check
 // StartZig Language - Interpreter prompt and response schema v0.1
 // Created: 2026-12-21
+// Changed: 2026-12-26: the AI also names the phrases of the idea (lexicon) and may fill one more template's content block.
 // Target path in the project: src/engine/interpret/prompt.js
 //
 // Built from the dictionary every time, so new words reach the AI with no code change.
@@ -129,6 +130,7 @@ import { SECTIONS } from '../library/sections.js';
 import { FIELD_TYPES } from '../library/fields.js';
 import { DESIGNS } from '../library/designs.js';
 import { levelOf, blurbOf, partsOf } from '../library/library.js';
+import { phraseList } from '../lexicon/lexicon.js';
 
 const sectionLine = (s) => {
   const need = [s.needs.entity ? 'needs "entity"' : '', s.needs.field ? `the entity needs a ${s.needs.field} field` : ''].filter(Boolean).join(', ');
@@ -250,12 +252,22 @@ RULES
 20. "actions": what the person mainly DOES in this product, 1 to 3 ids from this list, the main one first:
    find_book, buy, post_discuss, team_track, personal_log, run_tool, watch_numbers, use_api, follow_program, automate,
    widget, publish, play, compare_calc, device, edit_media, system_utility. Choose "base" to match the main action.
-   Fill only the base-specific key of the base you chose (data, api, program, automation, widget or publication) and leave the others out.
-21. Answer with one JSON object only. No text before or after it, no code fences.
+   Fill the base-specific key of the base you chose (data, api, program, automation, widget or publication).
+   Also fill another of these keys when THIS idea clearly needs that part too, with content for THIS idea: a budget app connects to
+   the bank (automation, with the bank among the apps), a SaaS tool shows its numbers (data), a translation tool also offers an API to developers (api),
+   a coaching app has a step-by-step plan (program), a newsletter tool has posts and subscribers (publication). Usually 0 or 1 extra key.
+21. "phrases": 1 to 5 things this idea MEANS, each { "phrase": an id from the PHRASES list, "words": the exact words of the idea
+   that say it }. Read the meaning, not single words: a family meal planner is about a catalog of recipes and a weekly plan, not about
+   selling, even if it says "grocery list". Use only ids from the list; leave out what the idea does not say.
+22. Answer with one JSON object only. No text before or after it, no code fences.
+
+PHRASES (what an idea can mean)
+${phraseList().join('\n')}
 
 ANSWER FORMAT
 {
   "actions": ["<1 to 3 action ids, the main one first>"],
+  "phrases": [ { "phrase": "<phrase id>", "words": "<the idea's own words>" } ],
   "base": "<base id>",
   "form": "<one|chat|agent, only for base.ai>",
   "design": "<design id>",

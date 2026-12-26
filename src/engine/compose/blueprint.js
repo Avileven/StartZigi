@@ -1,6 +1,7 @@
 // @ts-check
 // StartZig Language - Blueprint validator v0.3
 // Created: 2026-12-22
+// Changed: 2026-12-26: lexicon features may pass the template list (B015); other templates' screens bring their data; up to 14 pages.
 // Target path in the project: src/engine/compose/blueprint.js
 //
 // The AI writes a Blueprint (spec v0.3) using only library ids. This file checks it and ALWAYS returns
@@ -30,7 +31,7 @@ export const BLUEPRINT_VERSION = '0.3';
 /** Records that a feature keeps (not written by the AI). A section may show them: entity "@booking". */
 const FEATURE_ENTITY = { booking: { id: '@booking', name: 'Booking', plural: 'Bookings', fields: [], feature: true } };
 
-const LIMITS = { entities: 6, fields: 12, pages: 8, sections: 6, samples: 8, examples: 3, options: 8, gaps: 10, text: 400 };
+const LIMITS = { entities: 6, fields: 12, pages: 14, sections: 6, samples: 8, examples: 3, options: 8, gaps: 10, text: 400 };
 
 /** @param {unknown} v */
 const str = (v) => (typeof v === 'string' ? v.trim().slice(0, LIMITS.text) : typeof v === 'number' ? String(v) : '');
@@ -267,12 +268,15 @@ export function validateBlueprint(input, hint = {}) {
   for (const p of pages) for (const s of p.sections) if (s.entity === undefined) delete s.entity;
 
   // ---------- features (B001, B005) ----------
+  const open = new Set(Array.isArray(hint.open) ? hint.open : []);
   const start = startSet(base, hint);
   const features = new Set(start.on);
   for (const id of arr(raw.features).map(str)) {
     const part = getPart(id);
     if (!part) { note('B001', 'dropped', `features.${id}`, `Feature "${id}" is not in the library`); continue; }
     const lv = levelOf(id, base);
+    // 26.12: a feature the lexicon brought for THIS idea may go past the template's list (never one with no screens)
+    if (lv === 'none' && open.has(id)) { features.add(id); note('B015', 'added', `features.${id}`, `${part.name} is not usual in ${B.name}, added because the idea asks for it`); continue; }
     if (lv === 'none' || lv === 'later') { note('B005', 'dropped', `features.${id}`, `${part.name} is not offered in ${B.name}`); continue; }
     features.add(id);
   }
@@ -282,7 +286,7 @@ export function validateBlueprint(input, hint = {}) {
   for (const [sec, fid] of Object.entries(bySection)) {
     if (!used.has(sec) || features.has(fid)) continue;
     const lv = levelOf(fid, base);
-    if (lv === 'core' || lv === 'advanced') { features.add(fid); note('B005', 'added', `features.${fid}`, `The ${sec} section needs ${getPart(fid)?.name}, added it`); }
+    if (lv === 'core' || lv === 'advanced' || (lv === 'none' && open.has(fid))) { features.add(fid); note('B005', 'added', `features.${fid}`, `The ${sec} section needs ${getPart(fid)?.name}, added it`); }
   }
   for (const id of [...features]) for (const n of needsOf(id)) {
     if (features.has(n)) continue;
@@ -376,12 +380,15 @@ export function validateBlueprint(input, hint = {}) {
   const extraNames = {};
   if (str(names.action)) extraNames.action = str(names.action);
   // ---------- data (25.12): what the Data dashboard shows (only base.data) ----------
-  const api = base === 'base.devtool' ? cleanApi(obj(raw.api), app, note) : null;
-  const program = base === 'base.program' ? cleanProgram(obj(raw.program), roles, note) : null;
-  const automation = base === 'base.automation' ? cleanAutomation(obj(raw.automation), note) : null;
-  const widget = base === 'base.widget' ? cleanWidget(obj(raw.widget), app, note) : null;
-  const publication = base === 'base.publication' ? cleanPublication(obj(raw.publication), app, roles, note) : null;
-  const data = base === 'base.data' ? cleanData(obj(raw.data), entities, content, note) : base === 'base.devtool' ? dataOfApi(api) : base === 'base.widget' ? dataOfWidget(widget) : null;
+  // 26.12: a page of another template's screen (the lexicon adds them) brings that template's data too, with working defaults
+  const uses = (...t) => pages.some((p) => p.sections.some((x) => t.includes(x.type)));
+  const api = base === 'base.devtool' || uses('playground', 'apilogs', 'apikeys', 'webhooks', 'apidocs') ? cleanApi(obj(raw.api), app, note) : null;
+  const program = base === 'base.program' || uses('path', 'progress', 'checkin', 'challenges', 'builder', 'participants') ? cleanProgram(obj(raw.program), roles, note) : null;
+  const automation = base === 'base.automation' || uses('automations', 'runs', 'templates', 'connections') ? cleanAutomation(obj(raw.automation), note) : null;
+  const widget = base === 'base.widget' || uses('widgetpreview', 'install') ? cleanWidget(obj(raw.widget), app, note) : null;
+  const publication = base === 'base.publication' || uses('pubhome', 'archive', 'pubabout', 'pubposts', 'subscribers') ? cleanPublication(obj(raw.publication), app, roles, note) : null;
+  const data = base === 'base.data' ? cleanData(obj(raw.data), entities, content, note) : base === 'base.devtool' ? dataOfApi(api) : base === 'base.widget' ? dataOfWidget(widget)
+    : uses('metrics', 'alerts', 'sources') ? cleanData(obj(raw.data), entities, content, note) : null;
 
   const blueprint = { version: BLUEPRINT_VERSION, base, design, brand, names: { app, roles, ...extraNames }, entities, pages, features: [...features], offer, pricing, site, community, content, ai, data, api, program, automation, widget, publication, fit, gaps };
   if (base === 'base.ai') blueprint.form = form;

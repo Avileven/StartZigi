@@ -1,6 +1,7 @@
 // @ts-check
 // StartZig Language - Interpreter call v0.3
 // Created: 2026-12-21
+// Changed: 2026-12-26: readBlueprint fits the template to the idea (compose/adapt.js).
 // Target path in the project: src/engine/interpret/interpret.js
 //
 // The ONLY place the language uses AI: one call per idea. The caller passes the AI function
@@ -41,6 +42,7 @@ export async function interpretIdea(invoke, idea) {
 /* ------------------------------------------------------------------ */
 import { buildBlueprintPromptText } from './prompt.js';
 import { validateBlueprint } from '../compose/blueprint.js';
+import { adaptBlueprint } from '../compose/adapt.js';
 import { isKnownId } from '../dictionary/dictionary.js';
 
 /** Keeps only dictionary words that exist. @param {any} w */
@@ -54,10 +56,14 @@ export function cleanWords(w) {
   };
 }
 
-/** Reads an AI answer into { blueprint, log, words }. @param {unknown} raw */
-export function readBlueprint(raw) {
+/**
+ * Reads an AI answer into { blueprint, log, words }. 26.12: the template is then fitted to the idea
+ * (compose/adapt.js: phrases + the person's own words add screens and features from existing parts).
+ * @param {unknown} raw @param {string} [idea]
+ */
+export function readBlueprint(raw, idea = '') {
   const words = cleanWords(raw && /** @type {any} */ (raw).words);
-  const { blueprint, log } = validateBlueprint(raw, words);
+  const { blueprint, log } = adaptBlueprint(raw, { idea, words });
   return { blueprint, log, words };
 }
 
@@ -66,7 +72,7 @@ export async function composeIdea(invoke, idea) {
   const res = await invoke({ prompt: buildBlueprintPromptText(idea), creditType: 'sys' });
   const raw = parseJsonAnswer(res && res.response);
   if (!raw) throw new Error('The AI answer could not be read. Try again.');
-  return readBlueprint(raw);
+  return readBlueprint(raw, idea);
 }
 
 /* ------------------------------------------------------------------ */
@@ -94,5 +100,5 @@ export async function composeIdeaStream(stream, idea, onProgress) {
   });
   const raw = parseJsonAnswer(text);
   if (!raw) throw new Error('The AI answer could not be read. Try again.');
-  return { ...readBlueprint(raw), meta, text };
+  return { ...readBlueprint(raw, idea), meta, text };
 }
