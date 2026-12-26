@@ -1,6 +1,7 @@
 "use client";
 // ============================================================
 // FILE DESTINATION: app/lab/features/page.jsx  (NEW file)
+// Changed: 2026-12-26: requests answered with a new AI screen are shown as such (no approve: decided later).
 // Created: 2026-12-24
 //
 // The founder's page: every feature people asked for in the lab ("Missing something?"), what was built,
@@ -86,7 +87,14 @@ export default function FeaturesPage() {
                         <div className="text-sm mt-1">“{r.request}”</div>
                         <div className="text-xs text-zinc-500 mt-1">{r.app || "App"} · {r.base} · {r.email || "guest"} · {when(r.created_at)}</div>
                         {r.idea && <div className="text-xs text-zinc-500 mt-1 line-clamp-2">Idea: {r.idea}</div>}
-                        {rc && (
+                        {rc && rc.kind === "screen" && (
+                          <div className="mt-3 text-sm">
+                            <span className="rounded-lg bg-violet-100 text-violet-800 px-2 py-1 text-xs font-semibold">New screen built by the AI</span>
+                            <div className="text-zinc-600 mt-2">{rc.blurb}</div>
+                            <div className="text-xs text-zinc-500 mt-1">{rc.what}</div>
+                          </div>
+                        )}
+                        {rc && rc.kind !== "screen" && (
                           <div className="mt-3 text-sm">
                             <div className="text-zinc-600">{rc.blurb}</div>
                             <div className="mt-2 flex flex-wrap gap-1.5">
@@ -98,7 +106,7 @@ export default function FeaturesPage() {
                           </div>
                         )}
                       </div>
-                      {rc && (
+                      {rc && rc.kind !== "screen" && (
                         <div className="flex flex-col gap-2 shrink-0 w-36">
                           <button type="button" onClick={() => setOpen(r)} className="h-9 rounded-xl border border-zinc-300 bg-white text-sm font-semibold">Open the tab</button>
                           {r.status !== "approved" && <button type="button" disabled={busy === r.id} onClick={() => decide(r, "approved")} className="h-9 rounded-xl bg-emerald-600 text-white text-sm font-semibold disabled:opacity-50">Approve</button>}

@@ -65,7 +65,7 @@ export const PHRASES = {
   device: { label: 'readings from a device', screens: ['device'], features: [], usual: [] },
   desktop: { label: 'a computer program', screens: ['desktop'], features: [], usual: [] },
   voice: { label: 'talk and listen', screens: ['voice'], features: [], usual: ['generate', 'collection'] },
-  interview: { label: 'interviews', screens: ['code', 'calendar', 'conversation'], features: ['f.calendar', 'f.messages'], usual: ['collection', 'live'] },
+  interview: { label: 'job interviews (hiring, or practice for a job interview)', screens: ['code', 'calendar', 'conversation'], features: ['f.calendar', 'f.messages'], usual: ['collection', 'live'] },
   remind: { label: 'remind people', screens: [], features: ['f.reminders'], usual: [] },
 };
 

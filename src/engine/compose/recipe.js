@@ -1,6 +1,7 @@
 // @ts-check
 // StartZig Language - Feature recipes v0.1
 // Created: 2026-12-24
+// Changed: 2026-12-26: the existing parts only when they really fit; otherwise the AI answers a screen to build (founder).
 // Target path in the project: src/engine/compose/recipe.js
 //
 // "Request a feature" (approved 24.12): the person writes what is missing, the AI answers with a RECIPE in our
@@ -23,6 +24,7 @@
 
 import { toFieldType } from '../library/fields.js';
 import { humanize } from './blueprint.js';
+import { screenPage } from './screen.js';
 
 export const RECIPE_VIEWS = ['list', 'grid', 'table', 'board', 'calendar', 'map', 'feed'];
 export const RECIPE_SUMMARIES = ['none', 'totals', 'by_person'];
@@ -56,10 +58,12 @@ Its tabs: ${x.tabs.join(', ') || 'none'}.
 
 The person asked for: "${x.text}"
 
+Use the app's existing parts ONLY if they really fit: the person would look and say "yes, that is exactly what I asked".
+
 1. If one of these ready features does exactly what was asked, answer {"use": "<id>"}:
 ${ready}
 
-2. Otherwise answer a new tab of the app:
+2. If a simple tab of records (a list, grid, table, board, calendar, map or feed of items with fields) is truly what was asked, answer:
 {
   "name": "tab name, 1-3 words",
   "blurb": "one short line: what the person can do there",
@@ -71,7 +75,11 @@ ${ready}
   "samples": [ { "<field name>": "value" } ],
   "fits": ["3-6 lowercase words: what kind of apps need this feature"]
 }
-Rules:
+3. In every other case (something to draw, play, time, score, watch, drag, animate, simulate or see in a special way,
+   or anything a list of records would only pretend to be) answer a new screen that will be built for it:
+{"screen": {"name": "tab name, 1-3 words", "blurb": "one short line", "what": "2-4 sentences: what the screen shows, what the person can do on it, and what sample data it shows for THIS app"}}
+
+Rules for 2:
 - 3 to 6 fields. The first field is the item's name (type text).
 - board needs a choice field, calendar a date field, map a place field.
 - summary "totals" shows sums of money and number fields; "by_person" shows a total per person (needs a person field and a money or number field).
@@ -93,7 +101,10 @@ export function validateRecipe(input, opts = {}) {
   const note = (rule, act, path, message) => log.push({ rule, act, path, message });
   const raw = obj(typeof input === 'string' ? parseJson(input) : input);
   const use = str(raw.use);
-  if (use && (opts.ready || []).includes(use)) return { use, recipe: null, log };
+  if (use && (opts.ready || []).includes(use)) return { use, recipe: null, screen: null, log };
+  // 26.12: nothing in the app really fits -> a screen the AI builds for this request (compose/screen.js)
+  const sc = obj(raw.screen);
+  if (str(sc.name) && str(sc.what)) return { use: null, recipe: null, log, screen: { name: str(sc.name).slice(0, LIMITS.name), blurb: str(sc.blurb).slice(0, 140), what: str(sc.what).slice(0, 700) } };
   if (use) note('R001', 'dropped', 'use', `"${use}" is not a ready feature here, built a new tab instead`);
 
   const name = (str(raw.name) || 'New feature').slice(0, LIMITS.name);
@@ -293,7 +304,7 @@ export function recipePage(recipe) {
 }
 
 /** The pages of the recipes that are on. @param {any} demo */
-export const customPages = (demo) => (demo.custom || []).filter((c) => demo.parts.includes(c.id)).map(recipePage);
+export const customPages = (demo) => (demo.custom || []).filter((c) => demo.parts.includes(c.id)).map((c) => (c.kind === 'screen' ? screenPage(c) : recipePage(c)));
 
 /** Is this approved recipe a fit for this demo? Its words against the idea and the names in the demo. @param {any} demo @param {any} recipe */
 export function recipeFits(demo, recipe) {

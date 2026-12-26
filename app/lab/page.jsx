@@ -1,6 +1,7 @@
 // StartZig Language - Lab page v0.4
 // Created: 2026-12-21. Changed 2026-12-22: the idea becomes a Blueprint (composeIdea); the AI tool section of a demo uses ask.
 // Changed 2026-12-24: the demo is built through app/api/gemini-stream, so the build screen shows real progress.
+// Changed 2026-12-26: generateScreen (app/api/feature-screen).
 // Changed 2026-12-24 evening: "Request a feature" (app/api/feature-request) and the features the founder approved.
 // Changed 2026-12-25: Share a demo (app/api/lab-share, lab-invite); the shared page is app/d/[code].
 // Target path in the project: app/lab/page.jsx  ->  startzig.com/lab
@@ -18,6 +19,12 @@ const authHeader = async () => {
 const requestFeature = async (payload) => {
   const res = await fetch("/api/feature-request", { method: "POST", headers: { "Content-Type": "application/json", ...(await authHeader()) }, body: JSON.stringify(payload) });
   if (!res.ok) throw new Error("FEATURE_REQUEST_FAILED");
+  return res.json();
+};
+// 26.12: a screen the AI builds when nothing in the app really fits (and changes to it)
+const generateScreen = async (payload) => {
+  const res = await fetch("/api/feature-screen", { method: "POST", headers: { "Content-Type": "application/json", ...(await authHeader()) }, body: JSON.stringify(payload) });
+  if (!res.ok) throw new Error("FEATURE_SCREEN_FAILED");
   return res.json();
 };
 const loadApproved = async () => {
@@ -57,6 +64,7 @@ export default function LabPage() {
       ask={ask}
       examples={SITE_EXAMPLES}
       requestFeature={requestFeature}
+      generateScreen={generateScreen}
       loadApproved={loadApproved}
       share={share}
     />

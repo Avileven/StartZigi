@@ -750,7 +750,7 @@ const ON_FEED = ['f.posts', 'f.reactions'];
 export function focusTarget(demo, f, side) {
   if (f === 'mod.email' || f === 'mod.sms') return { side, link: { screen: 'inbox', tab: f === 'mod.sms' ? 'sms' : 'email' } };
   if (f.startsWith('mod.')) return null;
-  if (f.startsWith('c.')) { const p = pagesFor(demo, side).find((x) => x.feature === f); return p ? { side, link: { page: p.id } } : null; }
+  if (f.startsWith('c.') || f.startsWith('s.')) { const p = pagesFor(demo, side).find((x) => x.feature === f); return p ? { side, link: { page: p.id } } : null; }
   const sides = [side, ...sidesOf(demo.blueprint).filter((s) => s !== side)];
   const find = (test) => { for (const s of sides) { const p = pagesFor(demo, s).find(test); if (p) return { side: s, link: { page: p.id } }; } return null; };
   if (f === 'f.notifications') return { side, link: { screen: 'notifications' } };

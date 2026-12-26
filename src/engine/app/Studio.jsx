@@ -1,5 +1,6 @@
 "use client";
 // StartZig Language - Studio v0.3 (the user screen)
+// Changed: 2026-12-26: a request that nothing in the app really fits gets a screen the AI builds (and can change on request).
 // Created: 2026-12-21. Changed 2026-12-25: Share (a link, the owner's question, email invites, the feedback that came in).
 // Rewritten 2026-12-22 (approved fixes of 22.12):
 //   - from the idea straight to the demo; no "This is what we understood" screen, no templates shown
@@ -33,6 +34,8 @@ import { setIdeaContext } from "../interpret/interpret.js";
 import { blueprintFromContent, newDemo, migrateDemo, tools, sidesOf, pagesFor, IMPLEMENTED, focusTarget, offered as fits } from "./runtime.js";
 import DemoApp from "./DemoApp";
 import { applyRecipe, removeRecipe, recipeFromText, recipeFits, demoSummary } from "../compose/recipe.js";
+import { applyScreen, screenData, validateScreen } from "../compose/screen.js";
+import { checkScreen } from "./sections/AiScreen";
 import { DESIGNS, getDesign } from "../library/designs.js";
 import { loadFonts } from "./skin.js";
 import SharePanel from "./SharePanel";
@@ -62,9 +65,10 @@ const ICONS = {
 };
 const nameOf = (id) => (getEntry(id) && getEntry(id).name) || id;
 
-// requestFeature({ text, summary, ready }) -> { id, use, recipe }   (the server: app/api/feature-request)
+// requestFeature({ text, summary, ready }) -> { id, use, recipe, screen }   (the server: app/api/feature-request)
+// generateScreen({ spec, summary, look, data, html?, instruction?, error? }) -> { html } (the server: app/api/feature-screen, 26.12)
 // loadApproved() -> [{ id, recipe }]   (recipes the founder approved for the library)
-export default function Studio({ interpret, interpretStream = null, ask = null, examples = [], requestFeature = null, loadApproved = null, share = null }) {
+export default function Studio({ interpret, interpretStream = null, ask = null, examples = [], requestFeature = null, generateScreen = null, loadApproved = null, share = null }) {
   const [screen, setScreen] = useState("loading");
   const [demos, setDemos] = useState([]);
   const [idea, setIdea] = useState("");
@@ -86,6 +90,7 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
   const [flashF, setFlashF] = useState(null);
   const [reqText, setReqText] = useState("");
   const [reqBusy, setReqBusy] = useState(false);
+  const [reqNote, setReqNote] = useState("");
   const [approved, setApproved] = useState([]);
   const sideRef = useRef("customer");
   const timers = useRef({});
@@ -158,7 +163,7 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
     if (r.error) { say(r.error); return; }
     if (!r.added.length) { show(id); return; }
     mutate((x) => {
-      x.parts = r.list.filter((p) => IMPLEMENTED.has(p) || p.startsWith("c.")); x.changes = (x.changes || 0) + 1;
+      x.parts = r.list.filter((p) => IMPLEMENTED.has(p) || p.startsWith("c.") || p.startsWith("s.")); x.changes = (x.changes || 0) + 1;
       // Email / SMS: everyone in the demo gets a first message at once, so the inbox has something real in it
       if (id === "mod.email" || id === "mod.sms") {
         const app = x.texts["app.name"] || x.blueprint.names.app;
@@ -195,8 +200,46 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
     try { if (requestFeature) out = await requestFeature({ text, summary: demoSummary(d, pagesFor(d, "customer")), ready }); } catch { out = null; }
     setReqBusy(false); setReqText("");
     if (out && out.use && ready.some((p) => p.id === out.use)) { add(out.use); say(`Added: ${getPart(out.use).name}`); return; }
+    // 26.12: nothing in the app really fits -> the AI builds this screen (founder: after the first build, it makes it itself)
+    if (out && out.screen && generateScreen) {
+      setReqBusy(true); setReqNote("Building a new screen for it – this can take up to a minute…");
+      const made = await makeScreen({ spec: out.screen });
+      setReqBusy(false); setReqNote("");
+      if (made) {
+        const kept = mutate((x) => { const k = applyScreen(x, { ...out.screen, html: made, request: text }); x.changes = (x.changes || 0) + 1; return k; });
+        say(`Added: ${kept.name}`); show(kept.id); return;
+      }
+    }
     // no answer from the AI: still a working tab, never "doesn't exist"
     addRecipe(out && out.recipe ? out.recipe : recipeFromText(text));
+  }
+  /** Asks the AI for a screen, checks it loads in the box, and gives it one more try with the error. html or null. */
+  async function makeScreen({ spec, html = "", instruction = "" }) {
+    const d = demoRef.current;
+    const look = getDesign(d.blueprint.design).c;
+    const data = screenData(d, look);
+    const summary = demoSummary(d, pagesFor(d, "customer"));
+    let ask = { spec, summary, look, data, html, instruction };
+    for (let i = 0; i < 2; i++) {
+      let out = null;
+      try { out = await generateScreen(ask); } catch { out = null; }
+      const v = validateScreen(out && out.html);
+      if (!v.html) { ask = { ...ask, error: v.error || "No answer" }; continue; }
+      const st = await checkScreen(v.html, data);
+      if (st.ok) return v.html;
+      // it came back but failed in the box: the second try fixes that page
+      ask = { spec, summary, look, data, html: v.html, instruction: "", error: st.message || "It did not load" };
+    }
+    return null;
+  }
+  async function changeScreen(id, instruction) {
+    const d = demoRef.current;
+    const sc = (d.custom || []).find((x) => x.id === id);
+    if (!sc || !generateScreen) return;
+    const made = await makeScreen({ spec: { name: sc.name, blurb: sc.blurb, what: sc.what }, html: sc.html, instruction });
+    if (!made) { say("Could not change it – the screen stays as it was"); return; }
+    mutate((x) => { applyScreen(x, { id, name: sc.name, what: sc.what, html: made, request: instruction }); x.changes = (x.changes || 0) + 1; });
+    say("Changed");
   }
 
   /* ---------------- the context the demo app runs with ---------------- */
@@ -218,6 +261,7 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
         x.changes = (x.changes || 0) + 1;
       }); },
       removePart: remove,
+      changeScreen: generateScreen ? changeScreen : null,
       setSide,
     };
   }, [demo, mode, side, focus, flashF]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -361,7 +405,7 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
   const customTile = (r, on) => (
     <div key={r.id} title={r.blurb} data-tile={r.id} data-custom
       className={"relative group rounded-xl border p-3 flex flex-col items-center text-center gap-1.5 " + (on ? "border-emerald-300 bg-emerald-50" : "border-zinc-200 bg-white hover:border-zinc-900")}>
-      <button type="button" aria-label={on ? `Show ${r.name}` : `Add ${r.name}`} onClick={() => (on ? show(r.id) : addRecipe(r))} className="flex flex-col items-center gap-1.5 w-full">
+      <button type="button" aria-label={on ? `Show ${r.name}` : `Add ${r.name}`} onClick={() => (on ? show(r.id) : r.kind === "screen" ? (mutate((x) => { if (!x.parts.includes(r.id)) x.parts.push(r.id); x.changes = (x.changes || 0) + 1; }), show(r.id)) : addRecipe(r))} className="flex flex-col items-center gap-1.5 w-full">
         <span className={"w-10 h-10 rounded-xl flex items-center justify-center " + (on ? "bg-emerald-600 text-white" : "bg-zinc-100 text-zinc-700")}><Wand2 size={20} /></span>
         <span className="text-xs font-semibold leading-tight">{r.name}</span>
       </button>
@@ -382,6 +426,7 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
         <button type="submit" disabled={!reqText.trim() || reqBusy} className="mt-2 w-full h-10 rounded-xl bg-zinc-900 text-white text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-40">
           {reqBusy ? <><span className="w-4 h-4 rounded-full border-2 border-white/30 border-t-white animate-spin" />Building your feature…</> : <><Wand2 size={16} />Add feature</>}
         </button>
+        {reqNote && <div data-req-note className="mt-2 text-xs text-zinc-500">{reqNote}</div>}
       </form>
     </div>
   );

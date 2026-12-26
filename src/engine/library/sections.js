@@ -33,6 +33,7 @@ export const SECTIONS = [
   // ---- for the ideas the test could not build (approved 22.12, built in phase 5) ----
   { id: 'canvas', name: 'Drag board for text, pictures, shapes and blocks', phase: 5, built: true, needs: {} },
   { id: 'desktop', name: 'Computer window that shows what the tool does', phase: 5, built: true, needs: {} },
+  { id: 'aiscreen', name: 'A screen the AI built for one request (26.12)', phase: 5, built: true, needs: {}, custom: true },
   { id: 'live', name: 'Live room: camera, people and messages', phase: 5, built: true, needs: {} },
   { id: 'game', name: 'Simple game', phase: 5, built: true, needs: {}, options: { kind: ['quiz', 'guess', 'wheel', 'cards'] } },
   { id: 'code', name: 'Code box with run and result', phase: 5, built: true, needs: {} },

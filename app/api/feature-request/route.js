@@ -1,6 +1,7 @@
 // ============================================================
 // FILE DESTINATION: app/api/feature-request/route.js  (NEW file)
 // Created: 2026-12-24
+// Changed: 2026-12-26: the answer can be { screen } when nothing in the app really fits; the Studio then asks app/api/feature-screen to build it.
 //
 // "Request a feature" in the lab (approved 24.12).
 //   POST  { text, summary, ready }  -> one Gemini call; the answer is checked by the engine (src/engine/compose/recipe.js)
@@ -41,7 +42,7 @@ export async function POST(req) {
   const user = await whoIs(req);
   const key = process.env.GEMINI_API_KEY;
 
-  let use = null, recipe = null, source = "ai";
+  let use = null, recipe = null, screen = null, source = "ai";
   if (key && !(user && OWNERS.includes(user.email))) {
     const t = await takeTicket(user ? `user:${user.id}` : "guests", user ? USER_MONTH : GUEST_MONTH);
     if (t === "LIMIT") return fail(429, "AI_LIMIT");
@@ -66,27 +67,28 @@ export async function POST(req) {
         tokens_in: c.tin, tokens_out: c.tout, tokens_thinking: c.think, cost_usd: c.usd, ok: res.ok });
       if (res.ok && answer) {
         const v = validateRecipe(answer, { ready: readyIds });
-        use = v.use; recipe = v.recipe;
+        use = v.use; recipe = v.recipe; screen = v.screen || null;
       }
     } catch {
       await logCall({ ...base, ...(KEEP_TEXT ? { prompt } : {}), duration_ms: Date.now() - started, ok: false });
     }
   }
-  if (!use && !recipe) { recipe = recipeFromText(text); source = "local"; }
+  if (!use && !recipe && !screen) { recipe = recipeFromText(text); source = "local"; }
   if (recipe) recipe.source = source;
 
+  // a screen the AI will build is kept in the same column, marked kind "screen" (no table change)
   const row = { user_id: user ? user.id : null, email: user ? user.email : null, idea: x.idea, app: x.app, base: x.base, request: text,
-    recipe, use_feature: use, source, status: use ? "ready" : "new" };
+    recipe: screen ? { kind: "screen", ...screen } : recipe, use_feature: use, source, status: use ? "ready" : "new" };
   const saved = await db("feature_requests", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(row) });
   const id = saved.ok && Array.isArray(saved.data) && saved.data[0] ? saved.data[0].id : null;
-  return NextResponse.json({ id, use, recipe });
+  return NextResponse.json({ id, use, recipe, screen });
 }
 
 export async function GET(req) {
   const which = new URL(req.url).searchParams.get("list");
   if (which === "approved") {
     const r = await db("feature_requests?status=eq.approved&select=id,recipe&order=decided_at.desc&limit=200");
-    return NextResponse.json({ list: r.ok && Array.isArray(r.data) ? r.data.filter((x) => x.recipe) : [] });
+    return NextResponse.json({ list: r.ok && Array.isArray(r.data) ? r.data.filter((x) => x.recipe && x.recipe.kind !== "screen") : [] });
   }
   if (!(await ownerOf(req))) return fail(403, "Not allowed.");
   const r = await db("feature_requests?select=*&order=created_at.desc&limit=500");

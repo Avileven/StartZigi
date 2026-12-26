@@ -21,6 +21,7 @@ import Generate from "./Generate";
 import FeatureSection from "./Features";
 import Canvas from "./Canvas";
 import Desktop from "./Desktop";
+import AiScreen from "./AiScreen";
 import Live from "./Live";
 import Game from "./Game";
 import CodeBox from "./CodeBox";
@@ -41,7 +42,7 @@ export const SECTION_VIEWS = {
   hero: Hero, collection: Collection, board: Board, calendar: CalendarSection, detail: DetailSection, form: FormSection,
   stats: Stats, feed: Feed, conversation: Conversation, notifications: Notifications, profile: Profile, action: ActionSection, generate: Generate,
   // phase 5 (22.12): for the ideas the 774-idea test could not build
-  canvas: Canvas, desktop: Desktop, live: Live, game: Game, code: CodeBox, voice: Voice, model3d: Model3D, map: MapSection, device: Device,
+  canvas: Canvas, desktop: Desktop, aiscreen: AiScreen, live: Live, game: Game, code: CodeBox, voice: Voice, model3d: Model3D, map: MapSection, device: Device,
   // Data dashboard (25.12)
   metrics: Metrics, alerts: Alerts, sources: Sources,
   // Developer console (25.12)

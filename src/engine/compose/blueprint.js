@@ -203,6 +203,7 @@ export function validateBlueprint(input, hint = {}) {
       const at = `pages.${pname}.sections[${j}]`;
       if (!spec) { note('B001', 'dropped', at, `Section "${type || 'none'}" is not in the library`); return; }
       if (!spec.built) { note('B001', 'dropped', at, `Section "${type}" has no screens yet (planned for a later step)`); return; }
+      if (spec.custom) { note('B001', 'dropped', at, `Section "${type}" is only added after the first build, on request`); return; }
       if (sections.length >= LIMITS.sections) { note('B007', 'dropped', at, `More than ${LIMITS.sections} sections on a page`); return; }
       const out = { type };
       if (spec.needs.entity) {
