@@ -57,7 +57,7 @@ export const PHRASES = {
   publish: { label: 'publish posts to readers', screens: ['pubhome', 'pubposts', 'archive', 'subscribers'], features: ['f.subscriptions'], usual: ['metrics', 'generate'] },
   subscribe: { label: 'paid membership', screens: [], features: ['f.subscriptions'], usual: [] },
   service: { label: 'a service people order', screens: ['hero', 'form'], features: ['f.subscriptions', 'f.order'], usual: ['board', 'collection'] },
-  widget: { label: 'a widget on a website', screens: ['widgetpreview', 'install'], features: [], usual: ['metrics'] },
+  widget: { label: 'a widget on a website', screens: ['widgetpreview', 'install'], features: [], usual: ['metrics', 'connections'] },
   canvas: { label: 'design on a canvas', screens: ['canvas'], features: [], usual: ['collection', 'generate', 'connections', 'f.comments'] },
   code: { label: 'write and run code', screens: ['code'], features: [], usual: ['collection', 'live', 'calendar'] },
   game: { label: 'a game', screens: ['game'], features: [], usual: [] },
@@ -88,6 +88,7 @@ export const WORDS = [
   { re: /\bcopy\b|copywrit|marketing text|ads? copy/i, word: 'copywriting', parts: ['templates', 'f.history'] },
   { re: /referral|affiliate/i, word: 'referrals', parts: ['stats', 'collection', 'automations'] },
   { re: /social media|tweets?|twitter|\bposts? to\b|schedul\w* posts/i, word: 'social media', parts: ['calendar', 'connections', 'collection', 'metrics', 'generate'] },
+  { re: /user behaviou?r|heatmap|session record|ux research/i, word: 'user behavior', parts: ['form', 'widgetpreview', 'connections', 'install'] },
   { re: /analytics|traffic|visitors/i, word: 'analytics', parts: ['metrics', 'sources', 'alerts', 'install'] },
   { re: /uptime|monitor|status/i, word: 'monitoring', parts: ['alerts', 'metrics', 'notifications'] },
   { re: /\bhr\b|employee|time.off|people ops/i, word: 'employees', parts: ['calendar', 'f.approval', 'form', 'collection'] },
@@ -103,7 +104,7 @@ export const WORDS = [
   { re: /travel|flight|hotel|\btrip/i, word: 'travel', parts: ['f.search', 'f.booking', 'f.payment', 'collection'] },
   { re: /\bcity\b|cities|nomad|remote workers/i, word: 'cities', parts: ['collection', 'f.search', 'calendar', 'conversation', 'feed'] },
   { re: /podcast/i, word: 'podcast', parts: ['voice', 'subscribers', 'metrics', 'pubposts'] },
-  { re: /\bblog|publish|writers?|creators?/i, word: 'publishing', parts: ['pubposts', 'subscribers', 'f.subscriptions', 'metrics'] },
+  { re: /\bblog|publish|writers?\b|newsletter writers/i, word: 'publishing', parts: ['pubposts', 'subscribers', 'f.subscriptions', 'metrics'] },
   { re: /digital products?|sell (?:online|products)|storefront|e-?commerce/i, word: 'online store', parts: ['collection', 'f.payment', 'f.order', 'stats'] },
   { re: /no.?code|website builder|app builder|build (?:apps|websites)/i, word: 'no-code builder', parts: ['canvas', 'collection', 'automations', 'connections', 'generate'] },
   { re: /design tool|graphic|templates/i, word: 'design', parts: ['canvas', 'collection', 'generate'] },
@@ -124,6 +125,8 @@ export const ACTION_PHRASES = {
 
 /** The section types a demo may show at most (25.12 test: 10 loses nothing, under 8 loses a lot). */
 export const MAX_SCREENS = 10;
+/** The tabs one side of a demo may show at most (26.12 real test: 15 tabs were too many). */
+export const MAX_TABS = 10;
 
 /** Tab names for screens the adapter adds. */
 export const SCREEN_NAMES = {
