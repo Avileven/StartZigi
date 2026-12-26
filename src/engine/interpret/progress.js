@@ -6,6 +6,7 @@
 // While Gemini writes the Blueprint, its answer arrives in pieces. The answer is written in a fixed order
 // (base, brand, names, entities, features, pricing, FAQ, content), so the part written so far tells which
 // step is done and what was chosen. No AI and no guessing: only what is already in the text.
+// Changed: 2026-12-26: also returns `live` – what the live builder draws (template, design, name, things, features, sample titles).
 
 import { FEATURES } from '../library/library.js';
 
@@ -51,31 +52,38 @@ const listAfter = (text, key) => {
 /**
  * Reads the answer written so far.
  * @param {string} text
- * @returns {{ at: number, details: Record<string, string> }} at = index of the step now running
+ * @returns {{ at: number, details: Record<string, string>, live: any }} at = index of the step now running
  */
 export function readProgress(text) {
   const t = String(text || '');
   const details = {};
   let at = 0;
+  // what the live builder draws; only values that are written in full
+  const live = { base: '', design: '', app: '', headline: '', entities: [], features: [], items: [] };
 
   const base = str(t, 'base');
-  if (base) { details.template = BASE_NAMES[base] || base.replace('base.', ''); at = 1; }
+  if (base) { details.template = BASE_NAMES[base] || base.replace('base.', ''); at = 1; live.base = base; }
+  live.design = str(t, 'design');
+  const brandAt = t.indexOf('"brand"');
+  if (brandAt >= 0) live.headline = str(t.slice(brandAt), 'headline');
 
   const namesAt = t.indexOf('"names"');
   const app = namesAt >= 0 ? str(t.slice(namesAt), 'app') : '';
-  if (app) { details.name = app; at = 2; }
+  if (app) { details.name = app; at = 2; live.app = app; }
 
   const entAt = t.indexOf('"entities"');
   if (entAt >= 0) {
     const part = t.slice(entAt, t.indexOf('"pages"') > entAt ? t.indexOf('"pages"') : undefined);
     const things = [...part.matchAll(/"plural"\s*:\s*"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]);
     if (things.length) details.data = things.join(', ');
+    live.entities = [...part.matchAll(/"name"\s*:\s*"((?:[^"\\]|\\.)*)"\s*,\s*"plural"\s*:\s*"((?:[^"\\]|\\.)*)"/g)].map((m) => ({ name: m[1], plural: m[2] }));
     if (t.indexOf('"features"', entAt) >= 0) at = 3;
   }
 
   const feats = listAfter(t, 'features');
   const offer = listAfter(t, 'offer');
   const ids = [...((feats && feats.items) || []), ...((offer && offer.items) || [])];
+  live.features = ((feats && feats.items) || []).filter((id) => FEATURES.some((f) => f.id === id));
   if (ids.length) {
     const names = [...new Set(ids.map((id) => (FEATURES.find((f) => f.id === id) || {}).name).filter(Boolean))];
     if (names.length) details.features = names.slice(0, 6).join(', ') + (names.length > 6 ? ` +${names.length - 6}` : '');
@@ -94,6 +102,7 @@ export function readProgress(text) {
     const part = t.slice(contentAt);
     const shown = [...part.matchAll(/\{\s*"[^"]+"\s*:\s*"((?:[^"\\]|\\.){2,60})"/g)].map((m) => m[1]);
     if (shown.length) details.content = shown.slice(-3).join(' · ');
+    live.items = shown.slice(0, 6);
   }
-  return { at, details };
+  return { at, details, live };
 }

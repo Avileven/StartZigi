@@ -1,6 +1,7 @@
 "use client";
 // StartZig Language - Studio v0.3 (the user screen)
 // Changed: 2026-12-26: a request that nothing in the app really fits gets a screen the AI builds (and can change on request).
+// Changed: 2026-12-26: the live builder – while the demo is built, the app is drawn as it is decided (BuildPreview.jsx).
 // Created: 2026-12-21. Changed 2026-12-25: Share (a link, the owner's question, email invites, the feedback that came in).
 // Rewritten 2026-12-22 (approved fixes of 22.12):
 //   - from the idea straight to the demo; no "This is what we understood" screen, no templates shown
@@ -39,6 +40,7 @@ import { checkScreen } from "./sections/AiScreen";
 import { DESIGNS, getDesign } from "../library/designs.js";
 import { loadFonts } from "./skin.js";
 import SharePanel from "./SharePanel";
+import BuildPreview, { addedLines } from "./BuildPreview";
 import { shareMeta } from "./shareMeta.js";
 
 /* ---------------- storage (this browser) ---------------- */
@@ -125,20 +127,25 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
     // the AI is told the names of the other demos, so it does not give this one the same name
     setIdeaContext({ avoidNames: demos.map((d) => (d.texts && d.texts["app.name"]) || (d.blueprint && d.blueprint.names && d.blueprint.names.app)).filter(Boolean) });
     try {
-      let r;
+      let r; let streamed = false;
       if (interpretStream) {
         try {
           r = await interpretStream(text, (p) => setProgress(p));
+          streamed = true;
         } catch (e) {
           if (!(e && e.message === "STREAM_UNAVAILABLE")) throw e;
           setProgress(null);
           r = await interpret(text);
         }
-        setProgress((p) => (p ? { ...p, at: STEPS.length - 1 } : p));
-        await new Promise((ok) => setTimeout(ok, 450));
       } else r = await interpret(text);
       const built = r.blueprint ? r : { ...blueprintFromContent(r.content, r.words), words: r.words };
       const d = newDemo({ ...built, idea: text });
+      if (streamed) {
+        // the live builder's last step (26.12): the real tabs, and what the engine added, one line at a time
+        const fin = { tabs: pagesFor(d, "customer").map((p) => p.name), added: addedLines(d.blueprint) };
+        setProgress((p) => (p ? { ...p, at: STEPS.length - 1, final: fin } : p));
+        await new Promise((ok) => setTimeout(ok, Math.min(2800, 1000 + fin.added.length * 350)));
+      }
       setFocus(null); setFlashF(null);
       setDemo(d); setMode("edit"); setSide("customer"); setTab("features"); setScreen("editor");
     } catch (e) {
@@ -306,16 +313,18 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
   if (screen === "idea" && busy && progress) {
     return (
       <Frame>
-        <div className="flex flex-col items-center pt-28 px-6">
-          <h1 className="text-4xl font-extrabold tracking-tight">Building your demo</h1>
-          <p className="text-zinc-500 mt-2 max-w-xl text-center truncate">{idea}</p>
-          <ol className="mt-10 w-full max-w-xl space-y-3" data-progress>
+        <div className="flex flex-col items-center pt-12 md:pt-16 px-4 md:px-6 pb-10">
+          <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight">Building your demo</h1>
+          <p className="text-zinc-500 mt-2 max-w-xl text-center truncate w-full">{idea}</p>
+          <div className="mt-8 w-full max-w-6xl grid grid-cols-1 md:grid-cols-[320px_minmax(0,1fr)] gap-6 md:gap-8 items-start">
+          <div className="md:order-2 min-w-0"><BuildPreview live={progress.live} final={progress.final} /></div>
+          <ol className="md:order-1 w-full space-y-2.5" data-progress>
             {STEPS.map((st, i) => {
               const state = i < progress.at ? "done" : i === progress.at ? "now" : "wait";
               const detail = progress.details[st.id];
               return (
                 <li key={st.id} data-step={st.id} data-state={state}
-                  className={"flex items-center gap-4 rounded-2xl border px-5 py-4 transition-colors duration-300 " + (state === "wait" ? "border-zinc-100 bg-white opacity-40" : state === "now" ? "border-zinc-900 bg-white shadow-sm" : "border-emerald-200 bg-emerald-50/50")}>
+                  className={"flex items-center gap-3 rounded-2xl border px-4 py-3 transition-colors duration-300 " + (state === "wait" ? "border-zinc-100 bg-white opacity-40" : state === "now" ? "border-zinc-900 bg-white shadow-sm" : "border-emerald-200 bg-emerald-50/50")}>
                   <span className="w-8 h-8 shrink-0 flex items-center justify-center">
                     {state === "done" ? <span className="w-7 h-7 rounded-full bg-emerald-500 text-white flex items-center justify-center sz-pop"><Check size={16} strokeWidth={3} /></span>
                       : state === "now" ? <span className="w-6 h-6 rounded-full border-[3px] border-zinc-200 border-t-zinc-900 animate-spin" />
@@ -329,6 +338,7 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
               );
             })}
           </ol>
+          </div>
           <style>{`
             @keyframes szPop { 0% { transform: scale(0.4); opacity: 0 } 70% { transform: scale(1.15) } 100% { transform: scale(1); opacity: 1 } }
             .sz-pop { animation: szPop 0.35s ease-out }

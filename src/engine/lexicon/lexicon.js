@@ -148,7 +148,8 @@ export const SCREEN_FEATURE = { conversation: 'f.messages', notifications: 'f.no
 /** Which phrases the person's own text shows, by the WORDS rules. @param {string} text */
 export function wordsIn(text) {
   const t = String(text || '');
-  return WORDS.filter((w) => w.re.test(t)).map((w) => ({ word: w.word, parts: w.parts }));
+  // the word as the person wrote it (26.12: the live builder shows it as the reason)
+  return WORDS.filter((w) => w.re.test(t)).map((w) => { const m = t.match(w.re); return { word: m ? m[0].trim().toLowerCase() : w.word, parts: w.parts }; });
 }
 
 /** For the prompt (stage 2): the phrase list in short. */
