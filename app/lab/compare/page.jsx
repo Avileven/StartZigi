@@ -1,6 +1,7 @@
 // ============================================================
 // FILE DESTINATION: app/lab/compare/page.jsx  (NEW file)
-// Created: 2026-12-27
+// Created: 2026-12-27. Changed 2026-12-27 evening: "Same app" – the AI gets exactly what our engine built (screens, data, features,
+// working editing, two roles, orders between them, saving) and builds the same; cost and time are measured.
 //
 // Owner page: our way against building with the AI directly, on 5 fresh ideas (founder, 27.12: "show that our app reaches results
 // no worse than the AI directly, much faster and much cheaper – also for a second request").
@@ -18,7 +19,9 @@ import { buildBlueprintPromptText } from "@/engine/interpret/prompt.js";
 import { parseJsonAnswer, readBlueprint } from "@/engine/interpret/interpret.js";
 import { newDemo, pagesFor, offered } from "@/engine/app/runtime.js";
 import { demoSummary } from "@/engine/compose/recipe.js";
-import { FEATURES, levelOf, blurbOf } from "@/engine/library/library.js";
+import { FEATURES, levelOf, blurbOf, getPart } from "@/engine/library/library.js";
+import { getSection } from "@/engine/library/sections.js";
+import { sidesOf, roleName, titleOf } from "@/engine/app/runtime.js";
 import { streamLLM } from "../streamLLM";
 
 const IDEAS = [
@@ -51,6 +54,39 @@ Change the file to add exactly that. Answer ONLY with the changes, as one or mor
 (the new lines)
 >>>>>>> REPLACE
 Keep everything that works as it is.`;
+
+// ---- same app (27.12 evening, founder: "tomato against tomato"): the AI gets exactly what our engine built and builds the same ----
+function specOf(d) {
+  const bp = d.blueprint; const L = [];
+  L.push(`App name: ${bp.names.app}. Idea: ${d.idea}`);
+  L.push(`Roles: ${sidesOf(bp).map((s) => roleName(bp, s)).join(" and ")}.`);
+  for (const side of sidesOf(bp)) {
+    L.push(`\nScreens of the ${roleName(bp, side)}:`);
+    for (const p of pagesFor(d, side)) L.push(`- ${p.name}: ${p.sections.map((x) => x.type === "feature" ? (getPart(x.feature) || {}).name || x.feature : ((getSection(x.type) || {}).name || x.type) + (x.entity ? ` (${(bp.entities.find((e) => e.id === x.entity) || {}).plural || ""})` : "")).join("; ")}`);
+  }
+  L.push("\nData (with these sample records):");
+  for (const e of bp.entities.filter((x) => x.id !== "run")) {
+    L.push(`- ${e.plural}: fields ${e.fields.map((f) => `${f.name} (${f.type}${f.options ? ": " + f.options.join("/") : ""})`).join(", ")}`);
+    for (const r of (d.data.records[e.id] || []).slice(0, 4)) L.push(`    • ${e.fields.slice(0, 5).map((f) => `${f.name}: ${r.v[f.id] ?? ""}`).join(" | ")}`);
+  }
+  L.push(`\nFeatures that work: ${d.parts.map((id) => (getPart(id) || {}).name).filter(Boolean).join(", ")}.`);
+  return L.join("\n");
+}
+const SAME = (spec) => `Build this web app demo exactly as described. Same screens, same data, same features.
+
+${spec}
+
+It must really work, like a product:
+- Every text on screen (titles, labels, button words) can be edited in place (double-click, type, Enter).
+- Records can be added, edited and deleted with a form; lists can be searched and filtered.
+- A switch at the top moves between the roles; each role sees its own screens.
+- What one role does reaches the other (an order, booking or request shows on the other side, with approve or decline, and a
+  notification).
+- Everything is kept after a page reload (localStorage).
+
+Answer with ONE complete HTML document and nothing else (no markdown fences). Plain HTML, CSS and JavaScript in that file.
+No external files, libraries, fonts, images or web addresses. English. Modern, clean design.`;
+const SAME_IDEAS = ["Upvoty", "Fimvory", "KAE KING Studio"];
 
 const strip = (t) => String(t || "").replace(/^```[a-z]*\s*/i, "").replace(/```\s*$/, "").trim();
 function applyEdits(html, text) {
@@ -118,6 +154,24 @@ export default function Compare() {
     }
     setNow(""); setRunning(false);
   }
+  async function runSame() {
+    setRunning(true); const list = IDEAS.filter((x) => SAME_IDEAS.includes(x.name)); setRows(list.map((x) => ({ name: x.name, same: true })));
+    for (let i = 0; i < list.length; i++) {
+      const x = list[i];
+      try {
+        setNow(`${x.name}: our build`);
+        const b = await call(buildBlueprintPromptText(x.idea), "same-ours");
+        const d = newDemo({ ...readBlueprint(parseJsonAnswer(b.text), x.idea), idea: x.idea });
+        const spec = specOf(d);
+        put(i, { ours: { build: { cost: b.cost, seconds: b.seconds }, answer: b.text, request: { cost: 0, seconds: 0, parts: [] }, screens: { cost: 0, seconds: 0, list: [] } }, spec });
+        setNow(`${x.name}: the AI builds the same app`);
+        const s1 = await call(SAME(spec), "same-direct", true);
+        const html1 = strip(s1.text);
+        put(i, { direct: { build1: { cost: s1.cost, seconds: s1.seconds, chars: html1.length, html: html1 }, build2: { cost: 0, seconds: 0, chars: 0, html: "" }, edit: { cost: 0, seconds: 0, blocks: 0, applied: 0, missed: 0, answer: "", html: "" } } });
+      } catch (err) { put(i, { error: String(err && err.message || err) }); }
+    }
+    setNow(""); setRunning(false);
+  }
   function download() {
     const blob = new Blob([JSON.stringify({ when: new Date().toISOString(), ideas: IDEAS, rows }, null, 1)], { type: "application/json" });
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `compare-${new Date().toISOString().slice(0, 16).replace(":", "-")}.json`; a.click();
@@ -133,6 +187,7 @@ export default function Compare() {
       <p className="text-zinc-600 mt-1">5 fresh ideas, same model. Ours: build + one feature request. Direct: two builds + the same request as changes. Takes about 15–20 minutes; keep this page open.</p>
       <div className="flex gap-3 mt-5">
         <button type="button" onClick={run} disabled={running} className="rounded-xl bg-zinc-900 text-white px-5 py-2 disabled:opacity-40">{running ? "Running…" : "Run the comparison"}</button>
+        <button type="button" onClick={runSame} disabled={running} className="rounded-xl bg-emerald-700 text-white px-5 py-2 disabled:opacity-40" data-run-same>Same app: the AI builds exactly our demo (3 ideas)</button>
         {rows.length > 0 && !running && <button type="button" onClick={download} className="rounded-xl border px-4 py-2">Download results</button>}
         {now && <span className="self-center text-sm text-zinc-500">{now}</span>}
       </div>

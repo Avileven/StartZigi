@@ -23,7 +23,7 @@ import { parseJson } from "@/engine/compose/recipe.js";
 import { OWNERS, MAX_PROMPT, GUEST_MONTH, USER_MONTH, GOOGLE, TRY_MODELS, whoIs, takeTicket, logCall, costOf, kindOf } from "../_ai/common.js";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 120;
+export const maxDuration = 300; // 27.12: the owner's "same app" comparison lets the AI write a whole working app
 
 // 24.12, from the test page (/lab/bench, 3 ideas): 3.8 Flash with thinking "low" and JSON-only answers gave the same
 // quality as 3.6 Flash with thinking, 30% faster, 40% cheaper, and the first text after 1.4 s instead of 9.4 s.
