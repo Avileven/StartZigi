@@ -26,7 +26,7 @@ export function RecordForm({ entityId, id, embedded = false }) {
   const entity = entityOf(bp, entityId) || mainEntity(bp);
   const R = roles(entity);
   // a tab from a feature request is a plain list, also in a marketplace (no spots, dates or "Publish")
-  const market = bp.base === "base.marketplace" && !entity.custom;
+  const market = bp.base === "base.marketplace" && !entity.custom && entity.id === mainEntity(bp).id; // 27.12: only the listings are listings (not a second thing)
   const found = id ? findRecord(d, id) : null;
   const rec = found ? found.rec : null;
   const meName = (d.users.find((u) => u.id === c.meId) || {}).name || "";

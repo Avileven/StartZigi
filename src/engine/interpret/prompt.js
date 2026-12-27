@@ -1,6 +1,7 @@
 // @ts-check
 // StartZig Language - Interpreter prompt and response schema v0.1
 // Created: 2026-12-21
+// Changed: 2026-12-27: one entity for each kind of thing in the main story; extra entities get their own tab ("for" = the role that keeps it).
 // Changed: 2026-12-26: the AI also names the phrases of the idea (lexicon) and may fill one more template's content block.
 // Target path in the project: src/engine/interpret/prompt.js
 //
@@ -191,10 +192,14 @@ ${DESIGNS.map((d) => `${d.id}: ${d.mood}`).join('\n')}
 
 RULES
 1. Use only ids from the lists. If the idea needs something the lists do not have, write it in plain words in "gaps". Never invent an id.
-2. entities: the things the person sees as lists in this app. Usually 1, at most 3. Each with 3 to 7 fields. A "choice" field needs "options".
+2. entities: the kinds of things people keep or browse in this app, one for each kind in the MAIN STORY of the idea (usually 1 or 2,
+   at most 3). When the story has two kinds of things, make both: a CRM has clients AND invoices, an email tool has campaigns AND
+   contacts, a business that sells a maker's products under its own brand has the maker's products AND its own branded products.
+   Each with 3 to 7 fields. A "choice" field needs "options".
    The demo already keeps bookings, orders, reviews and ratings, messages, comments, payments, users and profiles by itself:
    never make an entity or a field for these (no "rating" field, no "Booking" entity).
-   When "pages" is "base", only the first entity is shown. Add a second entity only if you also list pages that show it.
+   When "pages" is "base", the first entity fills the base's pages and every other entity gets a tab of its own.
+   With two roles, give every entity after the first "for": the role that keeps and adds it (one of "roles"); leave it out when both do.
    Field names are plain English words as a person reads them, like "Duration (minutes)" or "Body part", never like code (duration_minutes, bodyPart).
 3. pages: either the word "base" (the starting pages of the base) or a list of pages, each { "name", "roles": [], "sections": [...] }.
    "roles": [] means everyone. Every section that needs an entity names it by the entity name.
@@ -274,7 +279,7 @@ ANSWER FORMAT
   "brand": { "eyebrow": "", "headline": "", "accent": "", "subline": "", "cta": "", "highlights": ["", "", "", ""] },
   "names": { "app": "<name>", "roles": ["<role>"] },
   "words": { "structure": "<id>", "jobs": ["<id>"], "traits": ["<id>"] },
-  "entities": [ { "name": "<Name>", "plural": "<Names>", "fields": [ { "name": "<Field>", "type": "<type>", "options": ["<only for choice>"] } ] } ],
+  "entities": [ { "name": "<Name>", "plural": "<Names>", "for": "<only for an entity after the first, with two roles: the role that keeps it>", "fields": [ { "name": "<Field>", "type": "<type>", "options": ["<only for choice>"] } ] } ],
   "pages": "base",
   "features": ["<feature id>"],
   "offer": ["<feature id>"],

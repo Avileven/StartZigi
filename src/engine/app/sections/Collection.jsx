@@ -64,7 +64,8 @@ function Records({ entity, section, mine = false }) {
   if (has("f.follow") && following) list = list.filter((r) => d.follows.some((f) => f.userId === c.meId && f.providerId === r.ownerId));
   const places = R.place ? [...new Set((d.records[entity.id] || []).map((r) => val(r, R.place)).filter(Boolean))] : [];
   const view = section.view || "grid";
-  const own = !!entity.custom; // a tab from a feature request: everyone adds to it, also in a marketplace
+  // a tab from a feature request, or a thing kept by this side (27.12, "for"): people add to it, also in a marketplace
+  const own = !!entity.custom || entity.side === c.side || (market && entity.id !== mainEntity(c.bp).id && !entity.side);
   const canAdd = !market || own || c.side === "provider";
   return (
     <div className="mb-6">

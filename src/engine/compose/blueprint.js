@@ -1,6 +1,7 @@
 // @ts-check
 // StartZig Language - Blueprint validator v0.3
 // Created: 2026-12-22
+// Changed: 2026-12-27: every thing of the idea is shown – extra entities get their own tab, on the side of the role in "for".
 // Changed: 2026-12-26: lexicon features may pass the template list (B015); other templates' screens bring their data; up to 14 pages.
 // Target path in the project: src/engine/compose/blueprint.js
 //
@@ -147,7 +148,15 @@ export function validateBlueprint(input, hint = {}) {
       fields.unshift({ id: 'title', name: 'Title', type: 'text' });
       note('B004', 'added', `${id}.title`, `Entity "${name}" had no text field to show as its name, added "Title"`);
     }
-    entities.push({ id, name, plural: str(E.plural) || `${name}s`, fields });
+    const ent = { id, name, plural: str(E.plural) || `${name}s`, fields };
+    // 27.12: who keeps this thing, when there are two roles ("for": one of the roles)
+    const who = str(E.for);
+    if (who && roles.length > 1 && entities.length) {
+      if (who === roles[1]) ent.side = 'provider';
+      else if (who === roles[0]) ent.side = 'customer';
+      else note('B003', 'dropped', `entities[${i}].for`, `"${who}" is not one of the roles, the ${name} tab is for everyone`);
+    }
+    entities.push(ent);
   });
 
   // Team: records belong to people, so the main entity needs a person field (for "Assign to people")
@@ -244,6 +253,20 @@ export function validateBlueprint(input, hint = {}) {
     if (!sections.length) { note('B007', 'dropped', `pages.${pname}`, 'Page with no valid sections'); return; }
     pages.push({ id: slug(pname), name: pname, roles: okRoles, sections });
   });
+
+  // 27.12: with the base's pages, every other thing of the idea gets its own tab (before: only the first was shown,
+  // so the answers made one thing only and the story broke, e.g. a CRM without invoices). On the side of the role that keeps it.
+  if (raw.pages === 'base' || !Array.isArray(raw.pages)) {
+    const shownIds = new Set(pages.flatMap((p) => p.sections.map((x) => x.entity)));
+    for (const e of entities) {
+      if (e.id === mainId || e.id === 'run' || shownIds.has(e.id)) continue;
+      const r = e.side === 'provider' ? [roles[1]] : e.side === 'customer' ? [roles[0]] : [];
+      const id = pages.some((p) => p.id === slug(e.plural)) ? `${slug(e.plural)}_2` : slug(e.plural);
+      const at = Math.max(1, pages.findIndex((p) => p.id === 'profile' || p.id === 'account'));
+      pages.splice(at < 1 ? pages.length : at, 0, { id, name: e.plural, roles: r.filter(Boolean), sections: [{ type: 'collection', entity: e.id, view: 'list', scope: 'all' }] });
+      note('B006', 'added', `pages.${e.plural}`, `"${e.name}" is a thing of the idea too, gave it its own tab${r[0] ? ` for ${r[0]}` : ''}`);
+    }
+  }
 
   // B006: at least one collection
   if (!B.noList && !pages.some((p) => p.sections.some((s) => s.type === 'collection'))) {
