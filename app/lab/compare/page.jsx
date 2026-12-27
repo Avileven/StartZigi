@@ -1,0 +1,164 @@
+// ============================================================
+// FILE DESTINATION: app/lab/compare/page.jsx  (NEW file)
+// Created: 2026-12-27
+//
+// Owner page: our way against building with the AI directly, on 5 fresh ideas (founder, 27.12: "show that our app reaches results
+// no worse than the AI directly, much faster and much cheaper – also for a second request").
+// Same model (gemini-3.8-flash) both ways. For each idea:
+//   ours    one Blueprint call → the engine builds the demo; then one feature request (+ a screen call if the AI must build one)
+//   direct  the AI writes the whole demo as one HTML file – twice, to see if it comes out the same; then it gets that file and
+//           the same feature request and answers only the changes (SEARCH/REPLACE blocks, like code tools do)
+// Cost and time of every call are measured (and written to ai_call_log). "Download results" gives a file with everything,
+// including the direct demos, for the story check (stories written before: story100/holdout_stories.locked.json).
+// ============================================================
+"use client";
+import { useEffect, useState } from "react";
+import { supabase } from "@/lib/supabase";
+import { buildBlueprintPromptText } from "@/engine/interpret/prompt.js";
+import { parseJsonAnswer, readBlueprint } from "@/engine/interpret/interpret.js";
+import { newDemo, pagesFor, offered } from "@/engine/app/runtime.js";
+import { demoSummary } from "@/engine/compose/recipe.js";
+import { FEATURES, levelOf, blurbOf } from "@/engine/library/library.js";
+import { streamLLM } from "../streamLLM";
+
+const IDEAS = [
+  { name: "Upvoty", idea: "A SaaS for gathering and managing user feedback with an upvoting and comment system.", ask: "Add a public roadmap page my customers can see" },
+  { name: "Jour Cards", idea: "Buy and exchange digital gift cards with crypto.", ask: "Add seller ratings and a ranking of the best sellers" },
+  { name: "Fimvory", idea: "An app that turns daily tasks into quests with XP, streaks and rewards.", ask: "Add a leaderboard with my friends" },
+  { name: "Inframail LLC", idea: "Send high volume cold emails at scale with many mailboxes.", ask: "Add a warm-up calendar for each mailbox" },
+  { name: "KAE KING Studio", idea: "Turns a short phone vocal into a song and a music video.", ask: "Add a player to listen to my song and a share button" },
+];
+
+const DIRECT = (idea) => `Build a clickable demo of a web app for this startup idea:
+"${idea}"
+
+Answer with ONE complete HTML document and nothing else (no markdown fences).
+- Plain HTML, CSS and JavaScript in that one file. No external files, libraries, fonts, images or web addresses.
+- Several screens with a menu to move between them, realistic sample data for THIS idea, and buttons that really work
+  (add, edit, filter, buy, book – whatever the idea needs). If the idea has two kinds of users, show both sides.
+- English. Modern, clean design. At most 40,000 characters.`;
+
+const EDIT = (html, ask) => `Here is a demo web app (one HTML file):
+
+${html}
+
+The person asked: "${ask}"
+
+Change the file to add exactly that. Answer ONLY with the changes, as one or more blocks in this form (nothing else):
+<<<<<<< SEARCH
+(exact lines from the current file)
+=======
+(the new lines)
+>>>>>>> REPLACE
+Keep everything that works as it is.`;
+
+const strip = (t) => String(t || "").replace(/^```[a-z]*\s*/i, "").replace(/```\s*$/, "").trim();
+function applyEdits(html, text) {
+  const blocks = [...String(text).matchAll(/<<<<<<< SEARCH\n([\s\S]*?)\n=======\n([\s\S]*?)\n>>>>>>> REPLACE/g)];
+  let out = html, ok = 0, miss = 0;
+  for (const [, a, b] of blocks) { if (out.includes(a)) { out = out.replace(a, b); ok++; } else miss++; }
+  return { html: out, blocks: blocks.length, ok, miss };
+}
+const usd = (n) => "$" + Number(n || 0).toFixed(4);
+async function authHeader() { try { const { data } = await supabase.auth.getSession(); const t = data && data.session && data.session.access_token; return t ? { Authorization: `Bearer ${t}` } : {}; } catch { return {}; } }
+async function call(prompt, variant, plain) {
+  let text = ""; const t0 = Date.now();
+  const end = await streamLLM({ prompt, creditType: "sys" }, (t) => { text += t; }, plain ? { variant, model: "gemini-3.8-flash", thinking: "low", json: false } : { variant });
+  return { text, cost: end.cost || 0, seconds: (end.ms || Date.now() - t0) / 1000 };
+}
+async function post(url, body) {
+  const t0 = Date.now();
+  const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", ...(await authHeader()) }, body: JSON.stringify(body) });
+  const j = await res.json().catch(() => ({}));
+  return { ...j, seconds: (Date.now() - t0) / 1000, ok: res.ok };
+}
+
+export default function Compare() {
+  const [me, setMe] = useState(null);
+  const [rows, setRows] = useState([]);
+  const [running, setRunning] = useState(false);
+  const [now, setNow] = useState("");
+  // the owner only (same check as the lexicon test page)
+  useEffect(() => { (async () => { const h = await authHeader(); if (!h.Authorization) { setMe(false); return; } const r = await fetch("/api/ai-usage", { headers: h, cache: "no-store" }); setMe(r.ok); })(); }, []);
+  const put = (i, part) => setRows((r) => { const n = [...r]; n[i] = { ...n[i], ...part }; return n; });
+
+  async function run() {
+    setRunning(true); setRows(IDEAS.map((x) => ({ name: x.name })));
+    for (let i = 0; i < IDEAS.length; i++) {
+      const x = IDEAS[i];
+      try {
+        // ---- ours ----
+        setNow(`${x.name}: our build`);
+        const b = await call(buildBlueprintPromptText(x.idea), "compare-ours");
+        const raw = parseJsonAnswer(b.text);
+        const built = readBlueprint(raw, x.idea);
+        const d = newDemo({ ...built, idea: x.idea });
+        const ready = FEATURES.filter((p) => levelOf(p.id, d.base) === "advanced" && offered(d, p.id) && !d.parts.includes(p.id)).map((p) => ({ id: p.id, name: p.name, blurb: blurbOf(p.id, d.base) }));
+        setNow(`${x.name}: our feature request`);
+        const rq = await post("/api/feature-request", { text: x.ask, summary: demoSummary(d, pagesFor(d, "customer")), ready });
+        let screenCost = 0, screenSec = 0, screens = [];
+        for (const p of (rq.parts || []).filter((q) => q.kind === "screen")) {
+          setNow(`${x.name}: our new screen "${p.screen.name}"`);
+          const sc = await post("/api/feature-screen", { spec: p.screen, summary: demoSummary(d, pagesFor(d, "customer")) });
+          screenCost += sc.cost || 0; screenSec += sc.seconds; screens.push({ name: p.screen.name, html: sc.html || "" });
+        }
+        put(i, { ours: { build: { cost: b.cost, seconds: b.seconds }, answer: b.text, request: { cost: rq.cost || 0, seconds: rq.seconds, parts: rq.parts || [] }, screens: { cost: screenCost, seconds: screenSec, list: screens } } });
+        // ---- direct, twice ----
+        setNow(`${x.name}: direct build 1`);
+        const d1 = await call(DIRECT(x.idea), "compare-direct", true);
+        setNow(`${x.name}: direct build 2`);
+        const d2 = await call(DIRECT(x.idea), "compare-direct", true);
+        const html1 = strip(d1.text);
+        setNow(`${x.name}: direct feature request`);
+        const e = await call(EDIT(html1, x.ask), "compare-direct-edit", true);
+        const applied = applyEdits(html1, e.text);
+        put(i, { direct: { build1: { cost: d1.cost, seconds: d1.seconds, chars: html1.length, html: html1 }, build2: { cost: d2.cost, seconds: d2.seconds, chars: strip(d2.text).length, html: strip(d2.text) },
+          edit: { cost: e.cost, seconds: e.seconds, blocks: applied.blocks, applied: applied.ok, missed: applied.miss, answer: e.text, html: applied.html } } });
+      } catch (err) { put(i, { error: String(err && err.message || err) }); }
+    }
+    setNow(""); setRunning(false);
+  }
+  function download() {
+    const blob = new Blob([JSON.stringify({ when: new Date().toISOString(), ideas: IDEAS, rows }, null, 1)], { type: "application/json" });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `compare-${new Date().toISOString().slice(0, 16).replace(":", "-")}.json`; a.click();
+  }
+  if (me === null) return <div className="p-10">Loading…</div>;
+  if (!me) return <div className="p-10">Sign in as the owner to use this page.</div>;
+  const sum = (f) => rows.reduce((n, r) => n + (f(r) || 0), 0);
+  const oursCost = sum((r) => r.ours && r.ours.build.cost + r.ours.request.cost + r.ours.screens.cost);
+  const directCost = sum((r) => r.direct && r.direct.build1.cost + r.direct.build2.cost + r.direct.edit.cost);
+  return (
+    <div className="max-w-6xl mx-auto p-8" dir="ltr">
+      <h1 className="text-3xl font-extrabold">Our way vs. the AI directly</h1>
+      <p className="text-zinc-600 mt-1">5 fresh ideas, same model. Ours: build + one feature request. Direct: two builds + the same request as changes. Takes about 15–20 minutes; keep this page open.</p>
+      <div className="flex gap-3 mt-5">
+        <button type="button" onClick={run} disabled={running} className="rounded-xl bg-zinc-900 text-white px-5 py-2 disabled:opacity-40">{running ? "Running…" : "Run the comparison"}</button>
+        {rows.length > 0 && !running && <button type="button" onClick={download} className="rounded-xl border px-4 py-2">Download results</button>}
+        {now && <span className="self-center text-sm text-zinc-500">{now}</span>}
+      </div>
+      {rows.length > 0 && (
+        <>
+          <div className="grid grid-cols-2 gap-4 mt-6">
+            <div className="rounded-2xl border p-4"><div className="text-sm text-zinc-500">Ours, all ideas</div><div className="text-2xl font-bold">{usd(oursCost)}</div></div>
+            <div className="rounded-2xl border p-4"><div className="text-sm text-zinc-500">Direct, all ideas (2 builds + change)</div><div className="text-2xl font-bold">{usd(directCost)}</div></div>
+          </div>
+          <table className="w-full mt-6 text-sm">
+            <thead><tr className="text-left text-zinc-500"><th className="py-2">Idea</th><th>Ours: build</th><th>Ours: request</th><th>Direct: build</th><th>Direct: build again</th><th>Direct: request</th></tr></thead>
+            <tbody>
+              {rows.map((r, i) => (
+                <tr key={i} className="border-t align-top">
+                  <td className="py-2 font-semibold">{r.name}{r.error && <div className="text-rose-600 font-normal">{r.error}</div>}</td>
+                  <td>{r.ours ? `${usd(r.ours.build.cost)} · ${r.ours.build.seconds.toFixed(0)}s` : "…"}</td>
+                  <td>{r.ours ? `${usd(r.ours.request.cost + r.ours.screens.cost)} · ${(r.ours.request.seconds + r.ours.screens.seconds).toFixed(0)}s · ${(r.ours.request.parts || []).map((p) => p.kind).join("+")}` : "…"}</td>
+                  <td>{r.direct ? `${usd(r.direct.build1.cost)} · ${r.direct.build1.seconds.toFixed(0)}s · ${Math.round(r.direct.build1.chars / 1000)}K chars` : "…"}</td>
+                  <td>{r.direct ? `${usd(r.direct.build2.cost)} · ${r.direct.build2.seconds.toFixed(0)}s` : "…"}</td>
+                  <td>{r.direct ? `${usd(r.direct.edit.cost)} · ${r.direct.edit.seconds.toFixed(0)}s · ${r.direct.edit.applied}/${r.direct.edit.blocks} changes applied` : "…"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+    </div>
+  );
+}

@@ -1,6 +1,7 @@
 // ============================================================
 // FILE DESTINATION: app/api/feature-request/route.js  (NEW file)
 // Created: 2026-12-24
+// Changed: 2026-12-27 evening: returns the call's cost too (the owner's comparison page).
 // Changed: 2026-12-27: the answer has "parts" (up to 3, one per thing asked); the engine adds a screen for a piece left out. Returns { parts } too.
 // Changed: 2026-12-26: the answer can be { screen } when nothing in the app really fits; the Studio then asks app/api/feature-screen to build it.
 //
@@ -43,7 +44,7 @@ export async function POST(req) {
   const user = await whoIs(req);
   const key = process.env.GEMINI_API_KEY;
 
-  let use = null, recipe = null, screen = null, parts = [], source = "ai";
+  let use = null, recipe = null, screen = null, parts = [], source = "ai", cost = 0;
   if (key && !(user && OWNERS.includes(user.email))) {
     const t = await takeTicket(user ? `user:${user.id}` : "guests", user ? USER_MONTH : GUEST_MONTH);
     if (t === "LIMIT") return fail(429, "AI_LIMIT");
@@ -62,7 +63,7 @@ export async function POST(req) {
       });
       const data = await res.json().catch(() => ({}));
       const used = data.modelVersion || MODEL;
-      const c = costOf(used, data.usageMetadata || {}, false);
+      const c = costOf(used, data.usageMetadata || {}, false); cost = c.usd || 0;
       const answer = res.ok ? answerText(data) : "";
       await logCall({ ...base, ...(KEEP_TEXT ? { prompt, answer: answer || JSON.stringify(data.error || data).slice(0, 2000) } : {}), model: used, duration_ms: Date.now() - started,
         tokens_in: c.tin, tokens_out: c.tout, tokens_thinking: c.think, cost_usd: c.usd, ok: res.ok });
@@ -83,7 +84,7 @@ export async function POST(req) {
     use_feature: use, source, status: use && !recipe && !screen ? "ready" : "new" };
   const saved = await db("feature_requests", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(row) });
   const id = saved.ok && Array.isArray(saved.data) && saved.data[0] ? saved.data[0].id : null;
-  return NextResponse.json({ id, use, recipe, screen, parts });
+  return NextResponse.json({ id, use, recipe, screen, parts, cost });
 }
 
 export async function GET(req) {

@@ -1,5 +1,6 @@
 // ============================================================
 // FILE DESTINATION: app/api/gemini-stream/route.js  (NEW file)
+// Changed: 2026-12-27: the owner may send longer prompts (up to 200K characters) for the comparison page.
 // Created: 2026-12-24. Changed 2026-12-25: each build also records which template fit (column "fit").
 //
 // The lab's Gemini call, sent back in pieces while Gemini writes, so the build screen can show real progress
@@ -54,10 +55,10 @@ export async function POST(req) {
   try { body = await req.json(); } catch {}
   const prompt = typeof body.prompt === "string" ? body.prompt : "";
   if (!prompt.trim()) return fail(400, "Empty request.");
-  if (prompt.length > MAX_PROMPT) return fail(413, "The request is too long.");
-
   const user = await whoIs(req);
   const owner = !!(user && OWNERS.includes(user.email));
+  // 27.12: the owner's comparison page sends a whole app back to the AI to change it (longer than a Blueprint prompt)
+  if (prompt.length > (owner ? 200000 : MAX_PROMPT)) return fail(413, "The request is too long.");
   if (!owner) {
     const t = await takeTicket(user ? `user:${user.id}` : "guests", user ? USER_MONTH : GUEST_MONTH);
     if (t === "LIMIT") return fail(429, "AI_LIMIT");
