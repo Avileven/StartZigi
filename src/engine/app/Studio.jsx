@@ -33,7 +33,7 @@ import { RETIRED, FEATURES, MODULES, getPart, levelOf, addPart, removePart, blur
 import { getEntry } from "../dictionary/dictionary.js";
 import { STEPS } from "../interpret/progress.js";
 import { setIdeaContext } from "../interpret/interpret.js";
-import { blueprintFromContent, newDemo, migrateDemo, tools, sidesOf, pagesFor, IMPLEMENTED, focusTarget, offered as fits } from "./runtime.js";
+import { blueprintFromContent, newDemo, migrateDemo, tools, sidesOf, roleName, pagesFor, IMPLEMENTED, focusTarget, offered as fits } from "./runtime.js";
 import DemoApp from "./DemoApp";
 import { applyRecipe, removeRecipe, recipeFromText, recipeFits, demoSummary } from "../compose/recipe.js";
 import { applyScreen, screenData, validateScreen } from "../compose/screen.js";
@@ -424,7 +424,7 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
   const adminFirst = sidesOf(demo.blueprint).length > 1 ? pagesFor(demo, "provider").find((p) => !userIds.has(p.id) && !p.sections.some((x) => x.type === "profile")) : null;
   const core = [
     ...userPages.filter((p) => !p.feature).map((p) => ({ id: `page.${p.id}`, name: demo.texts[`nav.customer.${p.id}`] || p.name, side: "customer", page: p.id })),
-    ...(adminFirst ? [{ id: "page.admin", name: demo.texts["nav.admin"] || "Admin", side: "provider", page: adminFirst.id }] : []),
+    ...(adminFirst ? [{ id: "page.admin", name: demo.texts["nav.admin"] || `${roleName(demo.blueprint, "provider")} side`, side: "provider", page: adminFirst.id }] : []),
   ];
   const openPage = (x) => { setMode("edit"); if (x.side !== sideRef.current) setSide(x.side); setFocus((f) => ({ link: { page: x.page }, n: (f ? f.n : 0) + 1 })); };
   const coreTile = (x) => (

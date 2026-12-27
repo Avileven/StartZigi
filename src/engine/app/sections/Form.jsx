@@ -1,6 +1,7 @@
 "use client";
 // StartZig Language - Form section v0.3 (add or edit a record)
 // Created: 2026-12-22
+// Changed: 2026-12-27: a second thing is not a listing (no "per person", no Publish); "Based on" picks from the main list.
 // Target path in the project: src/engine/app/sections/Form.jsx
 //
 // One input per field, by its type. Features add their own inputs: Picture (f.images), Spots (f.capacity),
@@ -10,7 +11,7 @@ import { useState } from "react";
 import { X, ImagePlus } from "lucide-react";
 import { Zone, pickPicture, useDemo } from "../kit";
 import { Back, Btn, FieldInput } from "./ui";
-import { roles, findRecord, entityOf, mainEntity } from "../runtime.js";
+import { roles, findRecord, entityOf, mainEntity, titleOf } from "../runtime.js";
 import { uid } from "../../library/content.js";
 
 /** As a section on a page: an empty form that adds a record. */
@@ -53,6 +54,9 @@ export function RecordForm({ entityId, id, embedded = false }) {
     if (rec) c.back(); else go({ screen: "record", id: nid }, true);
   };
   const fields = entity.fields.filter((f) => f.type !== "image");
+  const mainE = mainEntity(bp);
+  const mainTitles = entity.id === mainE.id ? [] : (d.records[mainE.id] || []).map((r) => titleOf(mainE, r)).filter(Boolean);
+  const basedOn = (f) => f.type === "text" && mainTitles.length > 0 && /^based on$/i.test(f.name);
   return (
     <div className={embedded ? "" : "max-w-4xl"}>
       {!embedded && <Back />}
@@ -60,7 +64,12 @@ export function RecordForm({ entityId, id, embedded = false }) {
       <form className="grid md:grid-cols-2 gap-x-6 gap-y-4 rounded-2xl border border-zinc-200 bg-white p-6 [&>*]:md:col-span-2" onSubmit={submit}>
         {fields.map((f) => (
           <div key={f.id} className={f.type === "longtext" || f === R.title ? "" : "md:!col-span-1"}>
-            <label className="block text-sm font-semibold">{f.name}<FieldInput field={f} value={v[f.id]} onChange={set(f)} people={people} /></label>
+            <label className="block text-sm font-semibold">{f.name}{basedOn(f)
+              // 27.12: "Based on" a thing of the main list (a maker's product): pick it from that list
+              ? <select value={v[f.id] || ""} onChange={(e) => set(f)(e.target.value)} className="mt-1 w-full h-10 rounded-xl border border-zinc-200 px-3 font-normal bg-white" data-based-on>
+                  <option value="">Choose…</option>{mainTitles.map((t) => <option key={t}>{t}</option>)}
+                </select>
+              : <FieldInput field={f} value={v[f.id]} onChange={set(f)} people={people} />}</label>
             {f === R.title && err && <div className="text-sm text-rose-700 mt-1">{err}</div>}
             {f === R.price && market && <label className="block text-sm font-semibold mt-3">Per<input value={ext.unit} onChange={(e) => setExt({ ...ext, unit: e.target.value })} placeholder="per person" className={input} /></label>}
           </div>

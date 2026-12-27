@@ -1,6 +1,7 @@
 "use client";
 // StartZig Language - Hero section v0.4 (the top banner)
 // Created: 2026-12-22. Changed 2026-12-22 evening: five layouts, one per design, with the brand words
+// Changed 2026-12-27: in a marketplace, a second button "Join as a <the other role>" shows the demo from that side.
 // Target path in the project: src/engine/app/sections/Hero.jsx
 //
 // Every word is editable in place (Edit mode). The button takes the person to the main list of the page.
@@ -8,7 +9,7 @@
 
 import { ArrowRight, Sparkles, MapPin, Users, Star, Heart, Zap, ShieldCheck, Clock } from "lucide-react";
 import { Img, Text, useDemo } from "../kit";
-import { mainEntity } from "../runtime.js";
+import { mainEntity, sidesOf, roleName } from "../runtime.js";
 import { brandOf } from "../skin.js";
 import { getDesign } from "../../library/designs.js";
 
@@ -39,10 +40,19 @@ export default function Hero() {
     </h1>
   );
   const sub = (cls = "") => <p className={"mt-4 max-w-md opacity-90 " + cls}><Text as="span" p="hero.subtitle" d={b.subline} /></p>;
+  // 27.12: in a marketplace the other side joins from here ("Join as a Manufacturer"): it shows the demo from their side
+  const other = c.bp.base === "base.marketplace" && sidesOf(c.bp).length > 1 && c.switchTo ? roleName(c.bp, "provider") : "";
   const cta = (cls = "") => (
-    <button type="button" onClick={go} className={"mt-6 inline-flex items-center gap-2 h-12 px-6 font-semibold " + cls} style={{ background: "var(--primary)", color: "var(--primaryInk)", borderRadius: "var(--rb)" }}>
-      <Text as="span" p="hero.cta" d={b.cta} /><ArrowRight size={18} />
-    </button>
+    <span className="inline-flex flex-wrap items-center gap-3">
+      <button type="button" onClick={go} className={"mt-6 inline-flex items-center gap-2 h-12 px-6 font-semibold " + cls} style={{ background: "var(--primary)", color: "var(--primaryInk)", borderRadius: "var(--rb)" }}>
+        <Text as="span" p="hero.cta" d={b.cta} /><ArrowRight size={18} />
+      </button>
+      {other && (
+        <button type="button" data-join-other onClick={() => c.switchTo("provider", {})} className="mt-6 inline-flex items-center gap-2 h-12 px-5 font-semibold border-2" style={{ borderColor: "currentColor", borderRadius: "var(--rb)" }}>
+          <Text as="span" p="hero.join" d={`Join as a ${other}`} dbl />
+        </button>
+      )}
+    </span>
   );
   const strip = (
     <div className="sz-strip grid grid-cols-4 border-y mb-8 -mx-6" data-strip>

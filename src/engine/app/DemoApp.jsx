@@ -1,6 +1,8 @@
 "use client";
 // StartZig Language - Demo app v0.3
 // Created: 2026-12-22
+// Changed: 2026-12-27: a "Viewing as <role> | <role>" switch on top replaces the hidden "Admin" link; viewing as the other
+// side of a marketplace, the top menu is theirs; in a marketplace that side gets a clear "Add a <thing>" bar on its first page.
 // Target path in the project: src/engine/app/DemoApp.jsx
 //
 // One app for every base. The Blueprint says which pages there are and which sections each page has;
@@ -8,9 +10,9 @@
 // Every screen is real and every button works. No AI here, except the AI tool section (ctx.ask).
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Bell, Sparkles, LayoutGrid, Users, Wand2, Home, Mail, Shield, Flame, BookOpen } from "lucide-react";
+import { Bell, Sparkles, LayoutGrid, Users, Wand2, Home, Mail, Flame, BookOpen } from "lucide-react";
 import { DemoCtx, Text, Img, Zone, useDemo } from "./kit";
-import { makeActions, pagesFor, sidesOf } from "./runtime.js";
+import { makeActions, pagesFor, sidesOf, roleName, mainEntity } from "./runtime.js";
 import { SECTION_VIEWS } from "./sections/index.js";
 import { RecordView } from "./sections/Detail";
 import { RecordForm } from "./sections/Form";
@@ -68,6 +70,13 @@ function Shell() {
   const userIds = new Set(userPages.map((p) => p.id));
   const adminPages = sidesOf(bp).length > 1 ? pagesFor(demo, "provider").filter((p) => (!userIds.has(p.id) || ADMIN_TOO.includes(p.id)) && !p.sections.some((s) => s.type === "profile")) : [];
   const admin = side === "provider" && adminPages.length > 0;
+  // what the other side sees in its menu: its own pages first, then the pages both sides share (not the profile)
+  // (not the person's own pages: profile, saved items, messages – those are the user's)
+  const personal = (p) => p.sections.some((s) => ["profile", "conversation"].includes(s.type) || ["f.favorites", "f.messages"].includes(s.feature)) || ["f.favorites", "f.messages"].includes(p.feature);
+  // only in a marketplace: there the other side is a different business (the maker); in a team or program it is the manager
+  // of the same pages, who keeps the shared menu with their own pages under it
+  const swapMenu = admin && bp.base === "base.marketplace";
+  const provPages = swapMenu ? [...adminPages, ...pagesFor(demo, "provider").filter((p) => !adminPages.includes(p) && !personal(p))] : [];
   const me = d.users.find((u) => u.id === d.me.customer) || d.users[0];
   const unreadNotes = d.notes.filter((n) => n.userId === c.meId && !n.read).length;
   const unreadMsgs = d.messages.filter((m) => !m.readBy.includes(c.meId) && d.threads.some((t) => t.id === m.threadId && (t.customerId === c.meId || t.providerId === c.meId))).length;
@@ -93,13 +102,33 @@ function Shell() {
   return (
     <div data-skin={design.id} className="sz bg-white rounded-2xl border border-zinc-200 overflow-hidden min-h-[640px] flex flex-col" dir="ltr">
       <style>{skinCss(design.id)}</style>
+      {adminPages.length > 0 && (
+        // 27.12: the demo shows both sides of the idea; say so, with the roles' own names (before: a hidden "Admin" link)
+        <div className="flex items-center gap-2 px-6 py-2 bg-zinc-900 text-white text-xs" data-view-as>
+          <span className="opacity-70">Viewing as</span>
+          {[["customer", userPages[0]?.id], ["provider", adminPages[0].id]].map(([sd, pg]) => (
+            <button key={sd} type="button" data-side-btn={sd} onClick={() => switchTo(sd, { page: pg })}
+              className={"rounded-full px-3 h-7 font-semibold " + ((sd === "provider") === admin ? "bg-white text-zinc-900" : "text-white/80 hover:text-white")}>
+              {sd === "provider" ? <Text p="nav.admin" d={roleName(bp, "provider")} dbl /> : <Text p="nav.user" d={roleName(bp, "customer")} dbl />}
+            </button>
+          ))}
+          <span className="opacity-50 ml-1 hidden md:inline">· the demo shows both sides; switch any time</span>
+        </div>
+      )}
       <header className="sz-head flex items-center gap-6 px-6 h-16 border-b border-zinc-100">
         <button type="button" onClick={() => switchTo("customer", { page: userPages[0]?.id })} className="group flex items-center gap-2 whitespace-nowrap">
           <span className="sz-logo w-8 h-8 rounded-full flex items-center justify-center"><Logo size={16} /></span>
           <span className="sz-name text-xl font-extrabold"><Text p="app.name" d={bp.names.app} dbl /></span>
         </button>
-        <nav className="flex items-center gap-1 flex-1 overflow-x-auto">
-          {userPages.map((p) => {
+        <nav className="flex items-center gap-1 flex-1 overflow-x-auto" data-admin-tabs={swapMenu ? "" : undefined}>
+          {swapMenu && provPages.map((p) => (
+            // 27.12: viewing as the other side, the menu is theirs (before: the buyer's menu stayed, theirs was lower down)
+            <button key={p.id} type="button" data-feature={p.feature || undefined} onClick={() => go({ page: p.id })}
+              className={"group flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap " + (current === p.id && !nav.screen ? "bg-zinc-100 text-zinc-900" : "text-zinc-500 hover:text-zinc-900") + (p.feature && c.flash === p.feature ? " ring-4 ring-amber-400" : "")}>
+              <Text p={`nav.provider.${p.id}`} d={p.name} dbl />
+            </button>
+          ))}
+          {!swapMenu && userPages.map((p) => {
             const badge = !admin && p.sections.some((s) => s.type === "conversation") ? unreadMsgs : 0;
             return (
               <button key={p.id} type="button" data-feature={p.feature || undefined} onClick={() => switchTo("customer", { page: p.id })}
@@ -109,12 +138,6 @@ function Shell() {
               </button>
             );
           })}
-          {adminPages.length > 0 && (
-            <button type="button" onClick={() => switchTo("provider", { page: adminPages[0].id })}
-              className={"group flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap " + (admin ? "bg-zinc-100 text-zinc-900" : "text-zinc-500 hover:text-zinc-900")}>
-              <Shield size={14} /><Text p="nav.admin" d="Admin" dbl />
-            </button>
-          )}
         </nav>
         {(c.has("mod.email") || c.has("mod.sms")) && (
           <Zone f={c.has("mod.email") ? "mod.email" : "mod.sms"} inline>
@@ -136,7 +159,16 @@ function Shell() {
         </button>
       </header>
       <main className="flex-1 p-6 bg-zinc-50/50">
-        {admin && (
+        {admin && bp.base === "base.marketplace" && !nav.screen && current === adminPages[0].id && (() => {
+          const e = mainEntity(bp);
+          return (
+            <div className="mb-5 rounded-2xl border border-zinc-200 bg-white p-4 flex items-center gap-4" data-add-main>
+              <div className="flex-1"><div className="font-bold">Add your {e.plural.toLowerCase()}</div><div className="text-sm text-zinc-500">They show to every {roleName(bp, "customer").toLowerCase()} in Explore.</div></div>
+              <button type="button" onClick={() => go({ screen: "edit", entity: e.id })} className="h-10 px-5 rounded-xl font-semibold" style={{ background: "var(--primary)", color: "var(--primaryInk)" }}>+ Add a {e.name.toLowerCase()}</button>
+            </div>
+          );
+        })()}
+        {admin && !swapMenu && (
           <div className="flex items-center gap-1 mb-5 pb-3 border-b border-zinc-200" data-admin-tabs>
             {adminPages.map((p) => (
               <button key={p.id} type="button" data-feature={p.feature || undefined} onClick={() => go({ page: p.id })}

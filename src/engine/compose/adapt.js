@@ -62,6 +62,7 @@ export function adaptBlueprint(raw0, opts = {}) {
   // The answer often gives one thing only (BrandForge: the maker's products, never "my branded products"). The phrases and
   // the person's words know the second thing of this kind of product: it is added, with its own tab, on the side that keeps it.
   const thingsAdded = [];
+  let linked = false;
   {
     const wantThings = [];
     for (const p of phrases) for (const t of PHRASES[p.id].things || []) wantThings.push({ t, why: p.words ? `you wrote "${p.words}"` : PHRASES[p.id].label });
@@ -70,7 +71,21 @@ export function adaptBlueprint(raw0, opts = {}) {
     const roles0 = bp.names.roles;
     for (const { t, why: because } of wantThings) {
       if (thingsAdded.length >= 2 || thingsAdded.some((x) => x.t.name === t.name)) continue;
-      if (t.match.test(names())) continue; // already there
+      if (t.match.test(names())) {
+        // already there (the answer made it): make sure it says which of the main things it is based on, so that buying it
+        // reaches the one who makes it (27.12, BrandRelay: "Branded Line" had no link to the maker's product)
+        const link = t.fields.find((f) => f.from === 'main');
+        const have = (raw.entities || []).slice(1).find((e) => e && t.match.test(`${e.name} ${e.plural}`));
+        if (link && have && !(have.fields || []).some((f) => f && /based on|from|maker|source|base/i.test(String(f.name)))) {
+          have.fields = [...(have.fields || []).slice(0, 6), { name: link.name, type: 'text' }];
+          const mr = (raw.content && raw.content[raw.entities[0].name]) || [];
+          const tk = ((raw.entities[0].fields || []).find((f) => f && f.type === 'text') || {}).name;
+          const rows = (raw.content && raw.content[have.name]) || [];
+          if (tk && mr.length) raw.content = { ...raw.content, [have.name]: rows.map((r, i) => ({ ...r, [link.name]: mr[i % mr.length][tk] })) };
+          linked = true;
+        }
+        continue;
+      }
       const mainRec = (raw.content && raw.content[(raw.entities || [])[0] && raw.entities[0].name]) || [];
       const titleKey = ((raw.entities || [])[0] && (raw.entities[0].fields || []).find((f) => f && f.type === 'text') || {}).name;
       const ent = { name: t.name, plural: t.plural, fields: t.fields.map((f) => ({ name: f.name, type: f.type, ...(f.options ? { options: f.options } : {}) })) };
@@ -88,7 +103,7 @@ export function adaptBlueprint(raw0, opts = {}) {
       if (Array.isArray(raw.pages)) raw.pages = [...raw.pages, { name: t.plural, roles: ent.for ? [ent.for] : [], sections: [{ type: 'collection', entity: t.name, view: 'list', scope: 'all' }] }];
       thingsAdded.push({ t, why: because });
     }
-    if (thingsAdded.length) { first = validateBlueprint(clone(raw), words); bp = first.blueprint; }
+    if (thingsAdded.length || linked) { first = validateBlueprint(clone(raw), words); bp = first.blueprint; }
   }
 
   // ---------- rank the parts ----------
