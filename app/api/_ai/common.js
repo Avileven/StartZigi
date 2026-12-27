@@ -1,5 +1,6 @@
 // ============================================================
 // FILE DESTINATION: app/api/_ai/common.js  (NEW file)
+// Changed: 2026-12-27: labels for the new request prompt and for AI screens on the usage page.
 // Created: 2026-12-24. Changed 2026-12-24 evening: the kind "lab: feature request" and the owner check ownerOf.
 //
 // What the two Gemini routes share (app/api/gemini and app/api/gemini-stream):
@@ -57,7 +58,8 @@ export function costOf(model, usage, search) {
 export function kindOf(prompt, creditType) {
   if (prompt.startsWith("You turn an app idea into a Blueprint")) return "lab: build demo";
   if (prompt.startsWith("You are the AI inside the app")) return "lab: AI tool run";
-  if (prompt.startsWith("You add one feature to an existing app demo")) return "lab: feature request";
+  if (prompt.startsWith("You add one feature to an existing app demo") || prompt.startsWith("You add what the person asked for")) return "lab: feature request";
+  if (prompt.startsWith("You build one screen")) return "lab: new screen";
   return creditType ? `app: ${creditType}` : "app: other";
 }
 

@@ -1,6 +1,7 @@
 // @ts-check
 // StartZig Language - Feature recipes v0.1
 // Created: 2026-12-24
+// Changed: 2026-12-27: a request can have up to 3 parts ("parts"), a page others see is a screen, and the engine adds a screen for any piece of the request left without a part.
 // Changed: 2026-12-26: the existing parts only when they really fit; otherwise the AI answers a screen to build (founder).
 // Target path in the project: src/engine/compose/recipe.js
 //
@@ -50,7 +51,7 @@ const today = () => new Date().toISOString().slice(0, 10);
  */
 export function buildRecipePrompt(x) {
   const ready = x.ready.length ? x.ready.map((f) => `- ${f.id}: ${f.name}. ${f.blurb}`).join('\n') : '- none';
-  return `You add one feature to an existing app demo. Answer with JSON only.
+  return `You add what the person asked for to an existing app demo. Answer with JSON only.
 
 App: ${x.app}. Idea: ${x.idea || 'not given'}. Template: ${x.base}.
 Its data: ${x.entities.join('; ') || 'none'}.
@@ -58,13 +59,17 @@ Its tabs: ${x.tabs.join(', ') || 'none'}.
 
 The person asked for: "${x.text}"
 
+First split the request into the separate things it asks for (1 to 3). "Add my branded products and my own store page" is two things.
+Leave nothing out: every thing the person named must get a part. Then answer:
+{"parts": [ { "asked": "<the person's words for this thing>", <ONE of the three answers below> } ]}
+
 Use the app's existing parts ONLY if they really fit: the person would look and say "yes, that is exactly what I asked".
 
-1. If one of these ready features does exactly what was asked, answer {"use": "<id>"}:
+A. One of these ready features does exactly what was asked: "use": "<id>"
 ${ready}
 
-2. If a simple tab of records (a list, grid, table, board, calendar, map or feed of items with fields) is truly what was asked, answer:
-{
+B. A simple tab of records (a list, grid, table, board, calendar, map or feed of items with fields) is truly what was asked:
+"tab": {
   "name": "tab name, 1-3 words",
   "blurb": "one short line: what the person can do there",
   "item": "one thing in the tab (singular)",
@@ -75,11 +80,15 @@ ${ready}
   "samples": [ { "<field name>": "value" } ],
   "fits": ["3-6 lowercase words: what kind of apps need this feature"]
 }
-3. In every other case (something to draw, play, time, score, watch, drag, animate, simulate or see in a special way,
-   or anything a list of records would only pretend to be) answer a new screen that will be built for it:
-{"screen": {"name": "tab name, 1-3 words", "blurb": "one short line", "what": "2-4 sentences: what the screen shows, what the person can do on it, and what sample data it shows for THIS app"}}
+C. Every other case (something to draw, play, time, score, watch, drag, animate, simulate or see in a special way, or anything a list
+   of records would only pretend to be) is a new screen that will be built for it:
+"screen": {"name": "tab name, 1-3 words", "blurb": "one short line", "what": "2-4 sentences: what the screen shows, what the person can do on it, and what sample data it shows for THIS app"}
 
-Rules for 2:
+A page that OTHER people see is always C, never a list: a store or shop page, a landing page, a public profile, a catalog or menu for
+customers, a booking page. When the thing is kept as items AND shown to others ("my products and my store"), give two parts:
+first B for keeping them, then C for the page that shows them (its "what" says it shows the items of that tab).
+
+Rules for B:
 - 3 to 6 fields. The first field is the item's name (type text).
 - board needs a choice field, calendar a date field, map a place field.
 - summary "totals" shows sums of money and number fields; "by_person" shows a total per person (needs a person field and a money or number field).
@@ -97,9 +106,52 @@ Rules for 2:
  * @returns {{ use: string|null, recipe: any, log: {rule:string,act:string,path:string,message:string}[] }}
  */
 export function validateRecipe(input, opts = {}) {
+  const raw0 = obj(typeof input === 'string' ? parseJson(input) : input);
+  // 27.12: the answer has "parts" (one per thing the person asked for); an old single answer is one part
+  const list = Array.isArray(raw0.parts) && raw0.parts.length ? raw0.parts.slice(0, 3) : [raw0];
+  const log = [];
+  const parts = [];
+  list.forEach((p0, i) => {
+    const P = obj(p0);
+    const one = P.tab && typeof P.tab === 'object' ? { ...P.tab, use: P.use } : P;
+    const v = validateOne(one, { ...opts, id: i === 0 ? opts.id : undefined });
+    log.push(...v.log.map((l) => (list.length > 1 ? { ...l, path: `parts[${i}].${l.path}` } : l)));
+    const asked = str(P.asked).slice(0, 120);
+    if (v.use && !parts.some((x) => x.use === v.use)) parts.push({ asked, kind: 'use', use: v.use });
+    else if (v.screen) parts.push({ asked, kind: 'screen', screen: v.screen });
+    else if (v.recipe) parts.push({ asked, kind: 'recipe', recipe: v.recipe });
+  });
+  // the engine checks that every thing the person named got a part; what is left gets a screen of its own
+  if (opts.text) for (const miss of uncovered(opts.text, parts)) {
+    parts.push({ asked: miss, kind: 'screen', auto: true, screen: { name: titleOf3(miss), blurb: miss.slice(0, 140), what: `A screen for what the person asked: "${miss}". It shows this for ${opts.app || 'the app'} with realistic sample data from the app's records, and the person can use it.` } });
+    log.push({ rule: 'R006', act: 'added', path: 'parts', message: `"${miss}" had no part in the answer, a screen is built for it` });
+  }
+  const first = (k) => (parts.find((x) => x.kind === k) || {})[k === 'use' ? 'use' : k] || null;
+  return { use: first('use'), recipe: first('recipe'), screen: first('screen'), parts, log };
+}
+
+const STOP = new Set('add adds please want need also some more new feature features tab tabs page pages show shows let can could would like the a an and or with for to of in on at my our your their his her its own me we us i be is are that this these those it them so get have make give what which how when where who all each every they there'.split(' '));
+const stem = (w) => w.toLowerCase().replace(/[^a-z0-9]/g, '').replace(/(ies)$/, 'y').replace(/s$/, '');
+const words = (t) => String(t || '').split(/\s+/).map(stem).filter((w) => w.length >= 3 && !STOP.has(w));
+const titleOf3 = (t) => words(t).slice(0, 3).map((w) => w[0].toUpperCase() + w.slice(1)).join(' ') || 'New screen';
+
+/** The pieces of the request ("X and Y, also Z") that no part covers. @param {string} text @param {any[]} parts */
+export function uncovered(text, parts) {
+  const have = new Set(parts.flatMap((p) => words([p.asked, p.use, p.screen && p.screen.name, p.screen && p.screen.blurb, p.screen && p.screen.what,
+    ...(p.recipe ? [p.recipe.name, p.recipe.blurb, (p.recipe.entity || {}).name, (p.recipe.entity || {}).plural, ...((p.recipe.entity || {}).fields || []).map((f) => `${f.name} ${(f.options || []).join(' ')}`)] : [])].join(' '))));
+  // "with ..." describes the same thing (a tracker with streaks), so only "and", commas, "also", "plus" split the request
+  const pieces = String(text).split(/,|;|\band\b|\balso\b|\bplus\b|\+/i).map((x) => x.trim()).filter((x) => words(x).length);
+  if (pieces.length < 2 && parts.length) return [];
+  // a page OTHER people see (store, landing page, public profile...) is covered only by a screen, never by a field of a list
+  const screens = new Set(parts.filter((p) => p.kind === 'screen').flatMap((p) => words([p.asked, p.screen.name, p.screen.blurb, p.screen.what].join(' '))));
+  const PAGE = /\b(store|shop|storefront|landing|public|website|site|menu)\b/i;
+  return pieces.filter((x) => (PAGE.test(x) ? !words(x).some((w) => screens.has(w)) : !words(x).some((w) => have.has(w)))).slice(0, 2);
+}
+
+/** One part of the answer: { use } or { screen } or a tab recipe. */
+function validateOne(raw, opts = {}) {
   const log = [];
   const note = (rule, act, path, message) => log.push({ rule, act, path, message });
-  const raw = obj(typeof input === 'string' ? parseJson(input) : input);
   const use = str(raw.use);
   if (use && (opts.ready || []).includes(use)) return { use, recipe: null, screen: null, log };
   // 26.12: nothing in the app really fits -> a screen the AI builds for this request (compose/screen.js)

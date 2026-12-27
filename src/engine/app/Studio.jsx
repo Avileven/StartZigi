@@ -1,6 +1,7 @@
 "use client";
 // StartZig Language - Studio v0.3 (the user screen)
 // Changed: 2026-12-26: a request that nothing in the app really fits gets a screen the AI builds (and can change on request).
+// Changed: 2026-12-27: a request with several things builds each one (tabs first, then screens that can show their records).
 // Changed: 2026-12-26: the live builder – while the demo is built, the app is drawn as it is decided (BuildPreview.jsx).
 // Created: 2026-12-21. Changed 2026-12-25: Share (a link, the owner's question, email invites, the feedback that came in).
 // Rewritten 2026-12-22 (approved fixes of 22.12):
@@ -206,6 +207,29 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
     let out = null;
     try { if (requestFeature) out = await requestFeature({ text, summary: demoSummary(d, pagesFor(d, "customer")), ready }); } catch { out = null; }
     setReqBusy(false); setReqText("");
+    // 27.12: one request can ask for several things – each part in order: ready features and tabs first, then screens
+    // (a screen sees the records of a tab made for the same request, e.g. a store page that shows "my branded products")
+    if (out && Array.isArray(out.parts) && out.parts.length > 1) {
+      const names = []; let first = null;
+      const order = [...out.parts.filter((p) => p.kind !== "screen"), ...out.parts.filter((p) => p.kind === "screen")];
+      for (const p of order) {
+        if (p.kind === "use" && ready.some((r) => r.id === p.use)) { add(p.use); names.push(getPart(p.use).name); continue; }
+        if (p.kind === "recipe" && p.recipe) { const k = mutate((x) => { const kk = applyRecipe(x, p.recipe); x.changes = (x.changes || 0) + 1; return kk; }); names.push(k.name); first = first || k.id; continue; }
+        if (p.kind === "screen" && p.screen) {
+          let made = null;
+          if (generateScreen) {
+            setReqBusy(true); setReqNote(`Building a new screen for "${p.screen.name}" – this can take up to a minute…`);
+            made = await makeScreen({ spec: p.screen });
+            setReqBusy(false); setReqNote("");
+          }
+          const k = made
+            ? mutate((x) => { const kk = applyScreen(x, { ...p.screen, html: made, request: text }); x.changes = (x.changes || 0) + 1; return kk; })
+            : mutate((x) => { const kk = applyRecipe(x, recipeFromText(p.asked || p.screen.name)); x.changes = (x.changes || 0) + 1; return kk; });
+          names.push(k.name); first = first || k.id;
+        }
+      }
+      if (names.length) { say(`Added: ${names.join(", ")}`); if (first) show(first); return; }
+    }
     if (out && out.use && ready.some((p) => p.id === out.use)) { add(out.use); say(`Added: ${getPart(out.use).name}`); return; }
     // 26.12: nothing in the app really fits -> the AI builds this screen (founder: after the first build, it makes it itself)
     if (out && out.screen && generateScreen) {
