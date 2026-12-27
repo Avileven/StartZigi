@@ -1,6 +1,7 @@
 // @ts-check
 // StartZig Language - fit the template to the idea v1
 // Created: 2026-12-26. Changed 2026-12-26 (after the real Gemini test): word rules read only the person's words; the AI's list always shows; at most 10 tabs a side.
+// Changed: 2026-12-27: adds the second things of the idea (lexicon THINGS).
 // Target path in the project: src/engine/compose/adapt.js
 //
 // The template is only the starting point (founder, 25.12: "otherwise we will just see 5 identical templates").
@@ -36,10 +37,11 @@ const NOT_A_SCREEN = new Set(['action', 'feature']);
  * @param {{ idea?: string, words?: any }} [opts]
  * @returns {{ blueprint: any, log: any[] }}
  */
-export function adaptBlueprint(raw, opts = {}) {
+export function adaptBlueprint(raw0, opts = {}) {
   const words = opts.words || {};
-  const first = validateBlueprint(clone(raw), words);
-  const bp = first.blueprint;
+  let raw = clone(raw0);
+  let first = validateBlueprint(clone(raw), words);
+  let bp = first.blueprint;
 
   // ---------- what the idea means ----------
   /** @type {{id: string, words: string}[]} */
@@ -53,6 +55,41 @@ export function adaptBlueprint(raw, opts = {}) {
   // the word rules read only what the person wrote (names the AI made up are not "you wrote")
   const text = opts.idea ? String(opts.idea) : [bp.names.app, ...bp.entities.map((e) => `${e.name} ${e.plural}`)].join(' ');
   const said = wordsIn(text);
+  // 27.12: a word rule can name a phrase of its own (the person wrote "white label": that is the phrase, even if the AI missed it)
+  for (const w of said) if (w.phrase && PHRASES[w.phrase] && !phrases.some((x) => x.id === w.phrase)) phrases.push({ id: w.phrase, words: w.word });
+
+  // ---------- the second things of the idea (27.12) ----------
+  // The answer often gives one thing only (BrandForge: the maker's products, never "my branded products"). The phrases and
+  // the person's words know the second thing of this kind of product: it is added, with its own tab, on the side that keeps it.
+  const thingsAdded = [];
+  {
+    const wantThings = [];
+    for (const p of phrases) for (const t of PHRASES[p.id].things || []) wantThings.push({ t, why: p.words ? `you wrote "${p.words}"` : PHRASES[p.id].label });
+    for (const w of said) for (const t of w.things || []) wantThings.push({ t, why: `you wrote "${w.word}"` });
+    const names = () => (raw.entities || []).map((e) => `${e && e.name} ${e && e.plural}`).join(' | ');
+    const roles0 = bp.names.roles;
+    for (const { t, why: because } of wantThings) {
+      if (thingsAdded.length >= 2 || thingsAdded.some((x) => x.t.name === t.name)) continue;
+      if (t.match.test(names())) continue; // already there
+      const mainRec = (raw.content && raw.content[(raw.entities || [])[0] && raw.entities[0].name]) || [];
+      const titleKey = ((raw.entities || [])[0] && (raw.entities[0].fields || []).find((f) => f && f.type === 'text') || {}).name;
+      const ent = { name: t.name, plural: t.plural, fields: t.fields.map((f) => ({ name: f.name, type: f.type, ...(f.options ? { options: f.options } : {}) })) };
+      if (t.side && roles0.length > 1) ent.for = t.side === 'provider' ? roles0[1] : roles0[0];
+      raw.entities = [...(raw.entities || []), ent];
+      // samples: the maker's product it is based on, a name made of the brand and that product, mostly live
+      const fromMain = (i) => (mainRec[i % Math.max(1, mainRec.length)] && titleKey ? String(mainRec[i % mainRec.length][titleKey] || '') : '');
+      const hasFrom = t.fields.some((f) => f.from === 'main');
+      raw.content = { ...(raw.content || {}), [t.name]: [0, 1, 2].map((i) => Object.fromEntries(t.fields.map((f, k) => {
+        if (f.from === 'main') return [f.name, fromMain(i) || thingSample(f, i, t)];
+        if (k === 0 && hasFrom && fromMain(i)) return [f.name, `${BRANDS[0].split(' ')[0]} ${fromMain(i).split(' ').slice(-2).join(' ')}`];
+        if (f.type === 'choice' && (f.options || []).some((o) => /live|active|publish/i.test(o)) && i < 2) return [f.name, f.options.find((o) => /live|active|publish/i.test(o))];
+        return [f.name, thingSample(f, i, t)];
+      }))) };
+      if (Array.isArray(raw.pages)) raw.pages = [...raw.pages, { name: t.plural, roles: ent.for ? [ent.for] : [], sections: [{ type: 'collection', entity: t.name, view: 'list', scope: 'all' }] }];
+      thingsAdded.push({ t, why: because });
+    }
+    if (thingsAdded.length) { first = validateBlueprint(clone(raw), words); bp = first.blueprint; }
+  }
 
   // ---------- rank the parts ----------
   const score = new Map(); const why = new Map();
@@ -88,6 +125,8 @@ export function adaptBlueprint(raw, opts = {}) {
     const spec = getSection(type); const name = SCREEN_NAMES[type] || type;
     const role = roles.length > 1 && PROVIDER_SCREENS.has(type) ? roles[1] : roles.length > 1 ? roles[0] : null;
     const sec = { type }; if (spec.needs && spec.needs.entity) sec.entity = mainEnt.id;
+    // the store shows what this side sells under its own name (the second thing), when there is one
+    if (type === 'storefront') { const own = bp.entities.find((e) => e.side === 'customer' && e.id !== mainEnt.id) || bp.entities.find((e) => thingsAdded.some((x) => x.t.name === e.name)); if (own) { sec.entity = own.id; return { name: SCREEN_NAMES[type], roles: own.side === 'customer' && roles.length > 1 ? [roles[0]] : [], sections: [sec] }; } }
     return { name: name === '$items' ? mainEnt.plural : name, roles: role ? [role] : [], sections: [sec] };
   };
   const have = new Set(bp.features);
@@ -118,12 +157,42 @@ export function adaptBlueprint(raw, opts = {}) {
     added.push({ part: x, why: why.get(x) });
     addPages = tryPages; feats = tryFeats; cur = next;
   }
-  if (!added.length) { bp.adapt = { phrases, added: [] }; return { blueprint: bp, log: first.log }; }
+  for (const x of thingsAdded) added.unshift({ part: `thing:${x.t.plural}`, why: x.why });
+  // 27.12: a shop that sells (orders) and has nothing to book at a time does not show the customer an empty "My bookings"
+  const noTime = !phrases.some((p) => ['book', 'events', 'schedule'].includes(p.id)) && !said.some((w) => w.word && /meeting|schedul|calendar|booking|appointment/.test(w.word));
+  const dropBookings = (b) => {
+    if (b.base !== 'base.marketplace' || !noTime || !(b.features.includes('f.order') || b.features.includes('f.cart'))) return false;
+    const before = b.pages.length;
+    b.pages = b.pages.filter((p) => !(p.sections.length === 1 && p.sections[0].type === 'collection' && p.sections[0].entity === '@booking'));
+    return b.pages.length < before;
+  };
+  if (!added.length) { dropBookings(bp); bp.adapt = { phrases, added: [] }; return { blueprint: bp, log: first.log }; }
   const out = cur.blueprint;
   out.fit = bp.fit; // the template decision is the first one
+  dropBookings(out);
   const types2 = new Set(out.pages.flatMap((p) => p.sections.map((x) => x.type)));
-  out.adapt = { phrases, added: added.filter((a) => (a.part.startsWith('f.') ? out.features.includes(a.part) : types2.has(a.part))) };
+  out.adapt = { phrases, added: added.filter((a) => (a.part.startsWith('thing:') ? true : a.part.startsWith('f.') ? out.features.includes(a.part) : types2.has(a.part))) };
   return { blueprint: out, log: [...first.log, ...cur.log.filter((l) => l.rule === 'B015' || l.act === 'dropped')] };
+}
+
+const BRANDS = ['Luma Skin', 'Owl & Bean', 'Northwild', 'Velvet Co'];
+const PEOPLE = ['Dana Levi', 'Omar Haddad', 'Mia Chen', 'Leo Park'];
+const COMPANIES = ['Brightline', 'Acme Studio', 'Cobalt Labs', 'Harbor & Co'];
+/** A sample value for a field of a second thing. */
+function thingSample(f, i, t) {
+  const n = f.name.toLowerCase();
+  if (f.type === 'choice') return (f.options || ['A'])[i % (f.options || ['A']).length];
+  if (f.type === 'money') return [38, 24, 56][i];
+  if (f.type === 'number') return [12, 40, 7][i];
+  if (f.type === 'date') return ['2027-01-05', '2027-01-12', '2027-01-20'][i];
+  if (f.type === 'place') return ['Tel Aviv', 'London', 'Berlin'][i];
+  if (f.type === 'longtext') return ['Clear and quick, loved it.', 'Could be faster on mobile.', 'Exactly what we needed.'][i];
+  if (/brand/.test(n)) return BRANDS[0]; // one business, one brand
+  if (/email/.test(n)) return `${PEOPLE[i].split(' ')[0].toLowerCase()}@${COMPANIES[i].split(' ')[0].toLowerCase()}.com`;
+  if (/company|client/.test(n) && f !== t.fields[0]) return COMPANIES[i];
+  if (/^name$|person|from|contact/.test(n)) return PEOPLE[i];
+  if (/client/.test(n)) return COMPANIES[i];
+  return `${t.name} ${i + 1}`;
 }
 
 /** @param {any} x */

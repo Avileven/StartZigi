@@ -1,6 +1,7 @@
 // @ts-check
 // StartZig Language - Section types v0.3
 // Created: 2026-12-22
+// Changed: 2026-12-27: storefront, player, heatmap, recordings, countdown (phase 7, from the 101-idea story test).
 // Target path in the project: src/engine/library/sections.js
 //
 // A page is a list of sections. These are the only section types a Blueprint may use (rule B001).
@@ -72,6 +73,12 @@ export const SECTIONS = [
   { id: 'pubabout', name: 'About the publication and the writer', phase: 6, built: true, needs: {} },
   { id: 'pubposts', name: 'The writer\'s posts, editor and stats', phase: 6, built: true, needs: {} },
   { id: 'subscribers', name: 'Subscribers and growth', phase: 6, built: true, needs: {} },
+  // 27.12 (101-idea test): parts that were missing in the stories
+  { id: 'storefront', name: 'The business\'s own store as its customers see it: its brand, its products, basket and checkout', phase: 7, built: true, needs: { entity: true } },
+  { id: 'player', name: 'Play and mix sounds or music: tracks with their own volume, a timer and a breathing guide', phase: 7, built: true, needs: {} },
+  { id: 'heatmap', name: 'Heatmap of where visitors click, move and scroll on a page', phase: 7, built: true, needs: {} },
+  { id: 'recordings', name: 'Recordings of visits: watch the cursor move and click', phase: 7, built: true, needs: {} },
+  { id: 'countdown', name: 'Big live countdown to a date over an animated scene', phase: 7, built: true, needs: {} },
 ];
 
 const BY_ID = new Map(SECTIONS.map((s) => [s.id, s]));

@@ -1,5 +1,5 @@
 // StartZig Language - Live builder v0.1
-// Created: 2026-12-26
+// Created: 2026-12-26. Changed 2026-12-27: the second things the engine adds show in the last step too.
 // Target path in the project: src/engine/app/BuildPreview.jsx
 //
 // While Gemini writes the Blueprint, the app is drawn as it is decided (founder, 26.12 "stage 3"):
@@ -33,7 +33,7 @@ export function addedLines(blueprint) {
   const out = [];
   for (const a of added) {
     if (!a.why || a.why === "the screen needs it") continue;
-    const name = a.part.startsWith("f.") ? (getPart(a.part) || {}).name : (SCREEN_NAMES[a.part] || "").replace("$items", plural);
+    const name = a.part.startsWith("thing:") ? a.part.slice(6) : a.part.startsWith("f.") ? (getPart(a.part) || {}).name : (SCREEN_NAMES[a.part] || "").replace("$items", plural);
     if (name && !out.some((x) => x.name === name)) out.push({ name, why: a.why });
   }
   return out.slice(0, 6);
