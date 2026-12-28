@@ -2,6 +2,7 @@
 // StartZig Language - Hero section v0.4 (the top banner)
 // Created: 2026-12-22. Changed 2026-12-22 evening: five layouts, one per design, with the brand words
 // Changed 2026-12-27: in a marketplace, a second button "Join as a <the other role>" shows the demo from that side.
+// Changed 2026-12-28: the split picture is marked (data-hero-img) so a phone puts it under the text.
 // Target path in the project: src/engine/app/sections/Hero.jsx
 //
 // Every word is editable in place (Edit mode). The button takes the person to the main list of the page.
@@ -65,7 +66,7 @@ export default function Hero() {
   if (D.hero === "split") {
     banner = (
       <div className="relative -mx-6 -mt-6 mb-0 overflow-hidden" style={{ background: "var(--hero)", color: "var(--heroInk)", minHeight: 400 }}>
-        <div className="absolute inset-y-0 right-0 w-[58%]">{img("absolute inset-0")}<div className="absolute inset-0 pointer-events-none" style={{ background: "linear-gradient(90deg, var(--hero) 0%, rgba(0,0,0,0) 45%)" }} /></div>
+        <div className="absolute inset-y-0 right-0 w-[58%]" data-hero-img>{img("absolute inset-0")}<div className="absolute inset-0 pointer-events-none" style={{ background: "linear-gradient(90deg, var(--hero) 0%, rgba(0,0,0,0) 45%)" }} /></div>
         <div className="relative z-10 px-10 py-14 max-w-xl">
           <span className="inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-xs font-semibold tracking-[0.16em] uppercase" style={{ borderColor: "var(--heroAccent)", color: "var(--heroAccent)" }}><Sparkles size={13} />{eyebrow}</span>
           <div className="mt-6">{title("text-6xl")}</div>

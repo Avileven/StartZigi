@@ -1,6 +1,7 @@
 "use client";
 // StartZig Language - Demo app v0.3
 // Created: 2026-12-22
+// Changed: 2026-12-28: fits phones: the menu becomes a bar at the bottom (first 4 tabs + "More"), smaller titles, one-column grids.
 // Changed: 2026-12-27: a "Viewing as <role> | <role>" switch on top replaces the hidden "Admin" link; viewing as the other
 // side of a marketplace, the top menu is theirs; in a marketplace that side gets a clear "Add a <thing>" bar on its first page.
 // Target path in the project: src/engine/app/DemoApp.jsx
@@ -83,6 +84,13 @@ function Shell() {
   const page = nav.screen ? null : (pages.find((p) => p.id === nav.page) || (admin ? adminPages[0] : pages[0]));
   const current = page ? page.id : null;
 
+  // 28.12: one list of menu items: the top menu on wide screens, a bar at the bottom on phones (before: the top menu
+  // squeezed to nothing on a phone and the tabs could not be reached)
+  const menu = swapMenu
+    ? provPages.map((p) => ({ key: p.id, feature: p.feature, on: current === p.id && !nav.screen, go: () => go({ page: p.id }), label: <Text p={`nav.provider.${p.id}`} d={p.name} dbl /> }))
+    : userPages.map((p) => ({ key: p.id, feature: p.feature, on: !admin && current === p.id && !nav.screen, go: () => switchTo("customer", { page: p.id }),
+        badge: !admin && p.sections.some((s) => s.type === "conversation") ? unreadMsgs : 0, label: <Text p={`nav.customer.${p.id}`} d={p.name} dbl /> }));
+
   let body;
   switch (nav.screen) {
     case "record": body = <RecordView id={nav.id} key={nav.id} />; break;
@@ -101,10 +109,10 @@ function Shell() {
   const Logo = { "base.marketplace": Home, "base.team": LayoutGrid, "base.community": Users, "base.ai": Wand2, "base.program": Flame, "base.publication": BookOpen }[bp.base] || Sparkles;
   return (
     <div data-skin={design.id} className="sz bg-white rounded-2xl border border-zinc-200 overflow-hidden min-h-[640px] flex flex-col" dir="ltr">
-      <style>{skinCss(design.id)}</style>
+      <style>{skinCss(design.id) + NARROW_CSS}</style>
       {adminPages.length > 0 && (
         // 27.12: the demo shows both sides of the idea; say so, with the roles' own names (before: a hidden "Admin" link)
-        <div className="flex items-center gap-2 px-6 py-2 bg-zinc-900 text-white text-xs" data-view-as>
+        <div className="flex items-center gap-2 px-4 md:px-6 py-2 bg-zinc-900 text-white text-xs whitespace-nowrap overflow-x-auto" data-view-as>
           <span className="opacity-70">Viewing as</span>
           {[["customer", userPages[0]?.id], ["provider", adminPages[0].id]].map(([sd, pg]) => (
             <button key={sd} type="button" data-side-btn={sd} onClick={() => switchTo(sd, { page: pg })}
@@ -115,30 +123,21 @@ function Shell() {
           <span className="opacity-50 ml-1 hidden md:inline">· the demo shows both sides; switch any time</span>
         </div>
       )}
-      <header className="sz-head flex items-center gap-6 px-6 h-16 border-b border-zinc-100">
-        <button type="button" onClick={() => switchTo("customer", { page: userPages[0]?.id })} className="group flex items-center gap-2 whitespace-nowrap">
+      <header className="sz-head flex items-center gap-3 md:gap-6 px-4 md:px-6 h-16 border-b border-zinc-100">
+        <button type="button" onClick={() => switchTo("customer", { page: userPages[0]?.id })} className="group flex items-center gap-2 whitespace-nowrap min-w-0 shrink">
           <span className="sz-logo w-8 h-8 rounded-full flex items-center justify-center"><Logo size={16} /></span>
-          <span className="sz-name text-xl font-extrabold"><Text p="app.name" d={bp.names.app} dbl /></span>
+          <span className="sz-name text-xl font-extrabold truncate"><Text p="app.name" d={bp.names.app} dbl /></span>
         </button>
-        <nav className="flex items-center gap-1 flex-1 overflow-x-auto" data-admin-tabs={swapMenu ? "" : undefined}>
-          {swapMenu && provPages.map((p) => (
-            // 27.12: viewing as the other side, the menu is theirs (before: the buyer's menu stayed, theirs was lower down)
-            <button key={p.id} type="button" data-feature={p.feature || undefined} onClick={() => go({ page: p.id })}
-              className={"group flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap " + (current === p.id && !nav.screen ? "bg-zinc-100 text-zinc-900" : "text-zinc-500 hover:text-zinc-900") + (p.feature && c.flash === p.feature ? " ring-4 ring-amber-400" : "")}>
-              <Text p={`nav.provider.${p.id}`} d={p.name} dbl />
+        <nav className="sz-menu hidden md:flex items-center gap-1 flex-1 min-w-0 overflow-x-auto" data-admin-tabs={swapMenu ? "" : undefined}>
+          {menu.map((m) => (
+            <button key={m.key} type="button" data-feature={m.feature || undefined} onClick={m.go}
+              className={"group flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap " + (m.on ? "bg-zinc-100 text-zinc-900" : "text-zinc-500 hover:text-zinc-900") + (m.feature && c.flash === m.feature ? " ring-4 ring-amber-400" : "")}>
+              {m.label}
+              {m.badge ? <span className="ml-0.5 rounded-full bg-rose-600 text-white text-[10px] px-1.5">{m.badge}</span> : null}
             </button>
           ))}
-          {!swapMenu && userPages.map((p) => {
-            const badge = !admin && p.sections.some((s) => s.type === "conversation") ? unreadMsgs : 0;
-            return (
-              <button key={p.id} type="button" data-feature={p.feature || undefined} onClick={() => switchTo("customer", { page: p.id })}
-                className={"group flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap " + (!admin && current === p.id && !nav.screen ? "bg-zinc-100 text-zinc-900" : "text-zinc-500 hover:text-zinc-900") + (p.feature && c.flash === p.feature ? " ring-4 ring-amber-400" : "")}>
-                <Text p={`nav.customer.${p.id}`} d={p.name} dbl />
-                {badge ? <span className="ml-0.5 rounded-full bg-rose-600 text-white text-[10px] px-1.5">{badge}</span> : null}
-              </button>
-            );
-          })}
         </nav>
+        <div className="flex-1 md:hidden" />
         {(c.has("mod.email") || c.has("mod.sms")) && (
           <Zone f={c.has("mod.email") ? "mod.email" : "mod.sms"} inline>
             <button type="button" aria-label="Inbox" onClick={() => go({ screen: "inbox" })} className={"relative p-2 rounded-lg " + (nav.screen === "inbox" ? "bg-zinc-100" : "")}>
@@ -155,10 +154,10 @@ function Shell() {
         </Zone>
         <button type="button" onClick={() => { const p = userPages.find((x) => x.sections.some((s) => s.type === "profile")); if (p) switchTo("customer", { page: p.id }); }} className="flex items-center gap-2 text-sm">
           <Img k={`user.${me?.id}`} word="portrait" n={2} round className="w-8 h-8" editable={false} />
-          <span className="font-semibold">{me?.name}</span>
+          <span className="font-semibold hidden lg:inline">{me?.name}</span>
         </button>
       </header>
-      <main className="flex-1 p-6 bg-zinc-50/50">
+      <main className="sz-main flex-1 p-4 pb-24 md:p-6 bg-zinc-50/50">
         {admin && bp.base === "base.marketplace" && !nav.screen && current === adminPages[0].id && (() => {
           const e = mainEntity(bp);
           return (
@@ -169,7 +168,7 @@ function Shell() {
           );
         })()}
         {admin && !swapMenu && (
-          <div className="flex items-center gap-1 mb-5 pb-3 border-b border-zinc-200" data-admin-tabs>
+          <div className="flex items-center gap-1 mb-5 pb-3 border-b border-zinc-200 overflow-x-auto" data-admin-tabs>
             {adminPages.map((p) => (
               <button key={p.id} type="button" data-feature={p.feature || undefined} onClick={() => go({ page: p.id })}
                 className={"group px-3 py-1.5 rounded-lg text-sm font-semibold whitespace-nowrap " + (current === p.id && !nav.screen ? "bg-zinc-900 text-white" : "text-zinc-500 hover:text-zinc-900") + (p.feature && c.flash === p.feature ? " ring-4 ring-amber-400" : "")}>
@@ -181,9 +180,65 @@ function Shell() {
         {body}
       </main>
       <Footer />
+      <PhoneMenu items={menu} />
     </div>
   );
 }
+
+/** 28.12: on a phone the menu is a bar at the bottom, like an app; more than 5 tabs: the first 4 and "More". */
+function PhoneMenu({ items }) {
+  const [open, setOpen] = useState(false);
+  if (items.length < 2) return null;
+  const shown = items.length <= 5 ? items : items.slice(0, 4);
+  const rest = items.length <= 5 ? [] : items.slice(4);
+  const btn = "flex-1 min-w-0 px-1 py-2.5 text-[12px] font-semibold truncate";
+  return (
+    <div className="md:hidden" data-phone-menu>
+      {open && <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />}
+      {open && (
+        <div className="fixed inset-x-0 bottom-14 z-50 bg-white border-t border-zinc-200 shadow-lg p-2 grid grid-cols-2 gap-1" data-phone-more>
+          {rest.map((m) => (
+            <button key={m.key} type="button" onClick={() => { setOpen(false); m.go(); }} className={"text-left px-3 py-2.5 rounded-lg text-sm font-semibold " + (m.on ? "bg-zinc-100" : "")}>{m.label}</button>
+          ))}
+        </div>
+      )}
+      <nav className="fixed inset-x-0 bottom-0 z-50 h-14 bg-white border-t border-zinc-200 flex items-stretch">
+        {shown.map((m) => (
+          <button key={m.key} type="button" data-feature={m.feature || undefined} onClick={() => { setOpen(false); m.go(); }} className={btn + " relative " + (m.on ? "text-zinc-900" : "text-zinc-500")} style={m.on ? { boxShadow: "inset 0 2px 0 var(--primary)" } : undefined}>
+            {m.label}
+            {m.badge ? <span className="absolute top-1 right-2 rounded-full bg-rose-600 text-white text-[10px] px-1.5">{m.badge}</span> : null}
+          </button>
+        ))}
+        {rest.length > 0 && <button type="button" onClick={() => setOpen((o) => !o)} className={btn + (rest.some((m) => m.on) ? " text-zinc-900" : " text-zinc-500")} data-phone-more-btn>More</button>}
+      </nav>
+    </div>
+  );
+}
+
+// 28.12: narrow screens (a phone, or the Phone view in the Studio). Fixed grids become one or two columns, very big titles
+// get smaller, the hero picture goes under the text. Media queries, so they work the same in a real phone and in the
+// Studio's phone frame (which is a page of that width).
+const NARROW_CSS = `
+@media (max-width: 1279px) { .sz .sz-menu { -webkit-mask-image: linear-gradient(to right, #000 88%, transparent); mask-image: linear-gradient(to right, #000 88%, transparent); padding-right: 1.5rem; } }
+@media (max-width: 767px) {
+  .sz .sz-main .-mx-6 { margin-left: -1rem; margin-right: -1rem; }
+  .sz .sz-main .-mt-6 { margin-top: -1rem; }
+  .sz .sz-main .px-10 { padding-left: 1.25rem; padding-right: 1.25rem; }
+  .sz .sz-main .py-14, .sz .sz-main .py-16 { padding-top: 2.25rem; padding-bottom: 2.25rem; }
+  .sz .text-8xl { font-size: 3rem; line-height: 1.05; }
+  .sz .text-7xl, .sz .text-6xl { font-size: 2.6rem; line-height: 1.05; }
+  .sz .text-5xl { font-size: 2.25rem; line-height: 1.08; }
+  .sz .text-4xl { font-size: 1.9rem; }
+  .sz [data-hero] .grid { grid-template-columns: minmax(0, 1fr) !important; gap: 1.5rem; }
+  .sz [data-hero-img] { position: relative !important; inset: auto !important; width: 100% !important; height: 220px; }
+  .sz [data-hero] .w-72.h-72 { width: 12rem; height: 12rem; }
+  .sz [data-hero] .justify-between { flex-wrap: wrap; }
+  .sz [data-strip] { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+}
+@media (max-width: 639px) {
+  .sz .sz-main .grid.grid-cols-2:not([data-keep]), .sz .sz-main .grid.grid-cols-3, .sz .sz-main .grid[class*="grid-cols-["] { grid-template-columns: minmax(0, 1fr) !important; }
+  .sz .sz-main .grid.grid-cols-4, .sz .sz-main .grid.grid-cols-5, .sz .sz-main .grid.grid-cols-6 { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+}`;
 
 function Page({ page }) {
   const c = useDemo();

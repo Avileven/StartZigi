@@ -1,6 +1,7 @@
 "use client";
 // StartZig Language - Collection section v0.3 (a list of records)
 // Created: 2026-12-22
+// Changed 2026-12-28: on a phone a list row wraps (title on top, details under it) and a table scrolls sideways.
 // Target path in the project: src/engine/app/sections/Collection.jsx
 //
 // scope all   = every record (search, categories and "Following" when those features are on)
@@ -100,11 +101,11 @@ function Row({ entity, rec }) {
   const extra = entity.fields.filter((f) => f !== R.title && f.type !== "longtext" && f.type !== "image").slice(0, 3);
   return (
     <div role="button" tabIndex={0} data-rec={rec.id} onClick={() => c.go({ screen: "record", id: rec.id })} onKeyDown={(e) => { if (e.key === "Enter") c.go({ screen: "record", id: rec.id }); }}
-      className="flex items-center gap-4 rounded-2xl border border-zinc-200 bg-white p-3 cursor-pointer hover:bg-zinc-50">
+      className="flex flex-wrap md:flex-nowrap items-center gap-x-4 gap-y-2 rounded-2xl border border-zinc-200 bg-white p-3 cursor-pointer hover:bg-zinc-50">
       {R.image ? <Img k={`rec.${rec.id}`} word={entity.name} n={rec.n} className="w-16 h-12 rounded-lg" editable={false} />
         : <Zone f="f.images" inline><Img k={`rec.${rec.id}`} word={entity.name} n={rec.n} className="w-16 h-12 rounded-lg" editable={false} /></Zone>}
-      <div className="flex-1 font-semibold">{titleOf(entity, rec)}</div>
-      {extra.map((f) => <div key={f.id} className="text-sm text-zinc-600 w-40 truncate"><span className="text-xs text-zinc-400 block">{f.name}</span><FieldValue field={f} value={val(rec, f)} compact /></div>)}
+      <div className="flex-1 min-w-0 font-semibold">{titleOf(entity, rec)}</div>
+      {extra.map((f) => <div key={f.id} className="text-sm text-zinc-600 w-[calc(33%-0.75rem)] md:w-40 truncate"><span className="text-xs text-zinc-400 block">{f.name}</span><FieldValue field={f} value={val(rec, f)} compact /></div>)}
     </div>
   );
 }
@@ -113,7 +114,7 @@ function Table({ entity, list }) {
   const c = useDemo();
   const cols = entity.fields.filter((f) => f.type !== "image" && f.type !== "longtext").slice(0, 6);
   return (
-    <div className="rounded-2xl border border-zinc-200 bg-white overflow-hidden">
+    <div className="rounded-2xl border border-zinc-200 bg-white overflow-x-auto">
       <table className="w-full text-sm">
         <thead className="bg-zinc-50 text-zinc-500"><tr>{cols.map((f) => <th key={f.id} className="text-left font-semibold px-4 py-2">{f.name}</th>)}</tr></thead>
         <tbody>{list.map((r) => (

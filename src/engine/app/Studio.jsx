@@ -4,6 +4,7 @@
 // Changed: 2026-12-27: a request with several things builds each one (tabs first, then screens that can show their records).
 // Changed: 2026-12-26: the live builder – while the demo is built, the app is drawn as it is decided (BuildPreview.jsx).
 // Created: 2026-12-21. Changed 2026-12-25: Share (a link, the owner's question, email invites, the feedback that came in).
+// Changed: 2026-12-28: a Desktop / Tablet / Phone switch shows the demo at that width (DeviceFrame.jsx).
 // Rewritten 2026-12-22 (approved fixes of 22.12):
 //   - from the idea straight to the demo; no "This is what we understood" screen, no templates shown
 //   - a small "What we understood" link: the words, every fix the validator made, and the gaps
@@ -27,7 +28,7 @@ import {
   User, List, LayoutGrid, Tags, Image, CalendarCheck, Search, Heart, Star, MessageSquareText, UserPlus, MessageCircle, Bell, CalendarDays,
   Users, CreditCard, Receipt, BarChart3, ListChecks, StickyNote, Share2, ShoppingCart, BadgeCheck, Repeat, Package, UserCheck, AlarmClock,
   Newspaper, ThumbsUp, GraduationCap, Wallet, HeartHandshake, FileSignature, Split, Sparkles, History, Download, Bookmark, ShieldCheck,
-  KeyRound, HardDrive, Map, RefreshCw, Bot, Palette, Lock, UsersRound, Wand2,
+  KeyRound, HardDrive, Map, RefreshCw, Bot, Palette, Lock, UsersRound, Wand2, Monitor, Tablet, Smartphone,
 } from "lucide-react";
 import { RETIRED, FEATURES, MODULES, getPart, levelOf, addPart, removePart, blurbOf } from "../library/library.js";
 import { getEntry } from "../dictionary/dictionary.js";
@@ -35,6 +36,7 @@ import { STEPS } from "../interpret/progress.js";
 import { setIdeaContext } from "../interpret/interpret.js";
 import { blueprintFromContent, newDemo, migrateDemo, tools, sidesOf, roleName, pagesFor, IMPLEMENTED, focusTarget, offered as fits } from "./runtime.js";
 import DemoApp from "./DemoApp";
+import DeviceFrame, { DEVICES } from "./DeviceFrame";
 import { applyRecipe, removeRecipe, recipeFromText, recipeFits, demoSummary } from "../compose/recipe.js";
 import { applyScreen, screenData, validateScreen } from "../compose/screen.js";
 import { checkScreen } from "./sections/AiScreen";
@@ -83,6 +85,8 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
   const saveTimer = useRef(null);
   const shareTimer = useRef(null);
   const [mode, setMode] = useState("edit");
+  // 28.12: the demo seen as on a computer, a tablet or a phone (founder: "like Figma")
+  const [device, setDevice] = useState("desktop");
   const [side, setSide] = useState("customer");
   const [tab, setTab] = useState("features");
   const [dragging, setDragging] = useState(null);
@@ -494,6 +498,12 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
         <button type="button" onClick={() => setDrawer("understood")} className="text-xs text-zinc-500 hover:text-zinc-900 flex items-center gap-1 ml-2"><Info size={14} />What we understood</button>
         <div className="flex-1" />
         <Seg value={mode} onChange={setMode} options={[["edit", "Edit"], ["try", "Preview"]]} />
+        <div className="flex bg-zinc-100 rounded-xl p-1" data-device-switch>
+          {DEVICES.map((x) => { const I = { desktop: Monitor, tablet: Tablet, phone: Smartphone }[x.id]; return (
+            <button key={x.id} type="button" aria-pressed={device === x.id} title={x.name} aria-label={x.name} onClick={() => setDevice(x.id)}
+              className={"px-2.5 py-1.5 rounded-lg " + (device === x.id ? "bg-white shadow-sm" : "text-zinc-500")}><I size={16} /></button>
+          ); })}
+        </div>
         <div className="flex-1" />
         {share
           ? <button type="button" onClick={() => setDrawer("share")} className="h-10 px-4 rounded-xl border border-zinc-300 bg-white font-semibold text-sm flex items-center gap-2"><Share2 size={16} />Share</button>
@@ -513,12 +523,12 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
             {tab === "modules" && <><div className="text-xs text-zinc-500 mb-3">How the app reaches people outside it.</div>{panel(MODULES.filter((m) => m.id === "mod.email" || m.id === "mod.sms"))}</>}
           </aside>
         )}
-        <main className={"flex-1 overflow-y-auto p-5 " + (mode === "try" ? "px-16" : "")}
+        <main className={"flex-1 overflow-y-auto p-5 " + (mode === "try" && device === "desktop" ? "px-16" : "")}
           onDragOver={(e) => { if (dragging) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; } }}
           onDrop={(e) => { if (!dragging) return; e.preventDefault(); const id = e.dataTransfer.getData("text/plain") || dragging; setDragging(null); if (id) add(id); }}>
           <div className={"rounded-2xl transition " + (dragging ? "outline outline-[3px] outline-dashed outline-rose-500 outline-offset-4" : "")}>
             {dragging && <div className="text-center text-sm font-semibold text-rose-600 mb-2">Drop here to add {getPart(dragging)?.name}</div>}
-            <DemoApp ctx={ctx} />
+            <DeviceFrame device={device}><DemoApp ctx={ctx} /></DeviceFrame>
           </div>
         </main>
       </div>
