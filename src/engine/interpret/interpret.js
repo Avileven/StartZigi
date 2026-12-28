@@ -18,7 +18,41 @@ export function parseJsonAnswer(text) {
   const a = t.indexOf('{');
   const b = t.lastIndexOf('}');
   if (a < 0 || b <= a) return null;
-  try { return JSON.parse(t.slice(a, b + 1)); } catch { return null; }
+  const body = t.slice(a, b + 1);
+  try { return JSON.parse(body); } catch { return mendAnswer(body); }
+}
+
+// 28.12: a cheaper model sometimes breaks one small part of the answer (Upvoty: one FAQ line written wrong), and the whole
+// demo came out empty. The parts below are extras the engine can do without: the broken one is left out, the rest is kept.
+const EXTRAS = ['site', 'community', 'pricing', 'gaps', 'offer', 'brand', 'program', 'data', 'automation', 'ai', 'api', 'widget', 'publication', 'words'];
+/** The top-level keys of an object text and where each one's value starts and ends. @param {string} s */
+function topKeys(s) {
+  const out = []; let depth = 0, inStr = false, esc = false, key = null, keyStart = -1, strStart = -1, lastStr = '';
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (inStr) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') { inStr = false; lastStr = s.slice(strStart + 1, i); } continue; }
+    if (c === '"') { inStr = true; strStart = i; continue; }
+    if (c === '{' || c === '[') depth++;
+    else if (c === '}' || c === ']') { depth--; if (depth === 0 && key) { out.push({ key, from: keyStart, to: i }); key = null; } }
+    else if (c === ':' && depth === 1 && !key) { key = lastStr; keyStart = s.lastIndexOf('"', s.lastIndexOf('"', i) - 1); }
+    else if (c === ',' && depth === 1 && key) { out.push({ key, from: keyStart, to: i - 1 }); key = null; }
+  }
+  return out;
+}
+/** @param {string} body */
+function mendAnswer(body) {
+  let s = body;
+  for (let round = 0; round < 4; round++) {
+    let err = '';
+    try { return JSON.parse(s); } catch (e) { err = String(e && e.message); }
+    const at = Number((err.match(/position (\d+)/) || [])[1]);
+    const keys = topKeys(s);
+    const hit = Number.isFinite(at) ? keys.find((k) => at >= k.from && at <= k.to + 1) : null;
+    const drop = hit && EXTRAS.includes(hit.key) ? hit : keys.find((k) => EXTRAS.includes(k.key) && (() => { try { JSON.parse(`{${s.slice(k.from, k.to + 1)}}`); return false; } catch { return true; } })());
+    if (!drop) return null;
+    s = (s.slice(0, drop.from) + s.slice(drop.to + 1)).replace(/,\s*,/g, ',').replace(/{\s*,/g, '{').replace(/,\s*}/g, '}');
+  }
+  try { return JSON.parse(s); } catch { return null; }
 }
 
 /** Turns an AI answer object into { words, content, issues }. */

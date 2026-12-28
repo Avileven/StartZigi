@@ -1,6 +1,7 @@
 // ============================================================
 // FILE DESTINATION: app/lab/compare/page.jsx  (NEW file)
 // Created: 2026-12-27. Changed 2026-12-27 evening: "Same app" – the AI gets exactly what our engine built (screens, data, features,
+// Changed 2026-12-28: 'Lite 3.1 on 20 ideas' button (ideas with stories written beforehand).
 // Changed 2026-12-28: 'Cheap model' button: our build with 3 models side by side (cost, time, what it understood).
 // Changed 2026-12-28: a screen request also sends the demo records, like the Studio does (screens are now plans of our blocks).
 // working editing, two roles, orders between them, saving) and builds the same; cost and time are measured.
@@ -199,6 +200,24 @@ export default function Compare() {
     }
     setNow(""); setRunning(false);
   }
+  // 28.12: Lite 3.1 on 20 ideas whose story was written beforehand (the story check runs on the answers afterwards)
+  const STORY20 = [{"name": "Hotjar", "idea": "An analytics tool that helps businesses understand user behavior."}, {"name": "Fomo", "idea": "A tool that boosts website conversions by showing visitors what other customers are buying."}, {"name": "ScrapeGraphAI", "idea": "AI Scraping all in one API"}, {"name": "Bluetick", "idea": "An email tool that automates the process of following up with recipients."}, {"name": "Userlist", "idea": "A SaaS tool that helps companies personalize customer messaging."}, {"name": "Edusign", "idea": "A platform for managing educational attendance sheets and document signatures."}, {"name": "Blender Market", "idea": "The indie market for Blender creators"}, {"name": "Examine.com", "idea": "A subscription-based website providing scientifically researched nutrition information."}, {"name": "Indexsy", "idea": "SEO services"}, {"name": "HeyGen", "idea": "A video-creation tool that lets users create talking avatars using AI."}, {"name": "Canny", "idea": "A tool for businesses to gather, organize, and act on user feedback."}, {"name": "Teachable", "idea": "A SaaS marketplace that allows experts to create and sell online courses."}, {"name": "Lunch Money", "idea": "A simple budgeting tool with multi-currency support."}, {"name": "Chili Piper", "idea": "A platform that helps sales teams qualify, route, and schedule meetings with leads"}, {"name": "ConvertKit", "idea": "An email marketing tool tailored to help creators to grow their audiences."}, {"name": "Starter Story", "idea": "A website showcasing interviews with entrepreneurs about their startup journeys."}, {"name": "Really Remote", "idea": "Directory of verified remote jobs"}, {"name": "Artificial Mind Engine", "idea": "Adds stateful memory to stateless LLMs"}, {"name": "/dev/null", "idea": "A social network for devs"}, {"name": "Upvoty", "idea": "A SaaS tool that streamlines gathering and managing user feedback."}];
+  async function runLite20() {
+    setRunning(true); setRows(STORY20.map((x) => ({ name: x.name, models: {} })));
+    for (let i = 0; i < STORY20.length; i++) {
+      const x = STORY20[i]; setNow(`${x.name}: lite 3.1 (${i + 1}/20)`);
+      try {
+        let text = ""; const t0 = Date.now();
+        const end = await streamLLM({ prompt: buildBlueprintPromptText(x.idea), creditType: "sys" }, (t) => { text += t; }, { variant: "compare-lite20", model: "gemini-3.1-flash-lite" });
+        let info = { ok: false };
+        try { const built = readBlueprint(parseJsonAnswer(text), x.idea); const d = newDemo({ ...built, idea: x.idea }); const bp = d.blueprint;
+          info = { ok: true, app: bp.names.app, base: d.base, sides: sidesOf(bp).map((sd) => roleName(bp, sd)), things: bp.entities.map((e) => e.plural || e.name), records: Object.values(d.data.records || {}).reduce((n, l) => n + (Array.isArray(l) ? l.length : 0), 0) };
+        } catch (e) { info = { ok: false, error: String(e.message || e).slice(0, 120) }; }
+        put(i, { idea: x.idea, models: { "lite 3.1": { cost: end.cost || 0, seconds: (end.ms || Date.now() - t0) / 1000, chars: text.length, answer: text, ...info } } });
+      } catch (e) { put(i, { models: { "lite 3.1": { error: String(e.message || e).slice(0, 160) } } }); }
+    }
+    setNow(""); setRunning(false);
+  }
   function download() {
     const blob = new Blob([JSON.stringify({ when: new Date().toISOString(), ideas: IDEAS, rows }, null, 1)], { type: "application/json" });
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `compare-${new Date().toISOString().slice(0, 16).replace(":", "-")}.json`; a.click();
@@ -216,6 +235,7 @@ export default function Compare() {
         <button type="button" onClick={run} disabled={running} className="rounded-xl bg-zinc-900 text-white px-5 py-2 disabled:opacity-40">{running ? "Running…" : "Run the comparison"}</button>
         <button type="button" onClick={runSame} disabled={running} className="rounded-xl bg-emerald-700 text-white px-5 py-2 disabled:opacity-40" data-run-same>Same app: the AI builds exactly our demo (3 ideas)</button>
         <button type="button" onClick={runModels} disabled={running} className="rounded-xl bg-sky-700 text-white px-5 py-2 disabled:opacity-40" data-run-models>Cheap model: our build only (5 ideas × 3 models)</button>
+        <button type="button" onClick={runLite20} disabled={running} className="rounded-xl bg-violet-700 text-white px-5 py-2 disabled:opacity-40" data-run-lite20>Lite 3.1 on 20 ideas</button>
         {rows.length > 0 && !running && <button type="button" onClick={download} className="rounded-xl border px-4 py-2">Download results</button>}
         {now && <span className="self-center text-sm text-zinc-500">{now}</span>}
       </div>
