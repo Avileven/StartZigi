@@ -1,6 +1,7 @@
 // ============================================================
 // FILE DESTINATION: app/lab/compare/page.jsx  (NEW file)
 // Created: 2026-12-27. Changed 2026-12-27 evening: "Same app" – the AI gets exactly what our engine built (screens, data, features,
+// Changed 2026-12-28: 'Cheap model' button: our build with 3 models side by side (cost, time, what it understood).
 // Changed 2026-12-28: a screen request also sends the demo records, like the Studio does (screens are now plans of our blocks).
 // working editing, two roles, orders between them, saving) and builds the same; cost and time are measured.
 //
@@ -174,6 +175,30 @@ export default function Compare() {
     }
     setNow(""); setRunning(false);
   }
+  // 28.12: can a cheaper model understand the idea as well? Our build only, 5 ideas x 3 models; answers kept for checking.
+  const MODELS = [["gemini-3.8-flash", "today"], ["gemini-3.5-flash-lite", "lite 3.5"], ["gemini-3.1-flash-lite", "lite 3.1"]];
+  async function runModels() {
+    setRunning(true); setRows(IDEAS.map((x) => ({ name: x.name, models: {} })));
+    for (let i = 0; i < IDEAS.length; i++) {
+      const x = IDEAS[i]; const got = {};
+      for (const [m, label] of MODELS) {
+        setNow(`${x.name}: ${label}`);
+        try {
+          let text = ""; const t0 = Date.now();
+          const end = await streamLLM({ prompt: buildBlueprintPromptText(x.idea), creditType: "sys" }, (t) => { text += t; }, m === "gemini-3.8-flash" ? { variant: "compare-model" } : { variant: "compare-model", model: m });
+          let info = { ok: false };
+          try {
+            const built = readBlueprint(parseJsonAnswer(text), x.idea); const d = newDemo({ ...built, idea: x.idea }); const bp = d.blueprint;
+            const recs = Object.values(d.data.records || {}).reduce((n, l) => n + (Array.isArray(l) ? l.length : 0), 0);
+            info = { ok: true, app: bp.names.app, base: d.base, sides: sidesOf(bp).map((sd) => roleName(bp, sd)), things: bp.entities.map((e) => e.plural || e.name), records: recs };
+          } catch (e) { info = { ok: false, error: String(e.message || e).slice(0, 120) }; }
+          got[label] = { cost: end.cost || 0, seconds: (end.ms || Date.now() - t0) / 1000, chars: text.length, answer: text, ...info };
+        } catch (e) { got[label] = { error: String(e.message || e).slice(0, 160) }; }
+        put(i, { models: { ...got } });
+      }
+    }
+    setNow(""); setRunning(false);
+  }
   function download() {
     const blob = new Blob([JSON.stringify({ when: new Date().toISOString(), ideas: IDEAS, rows }, null, 1)], { type: "application/json" });
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `compare-${new Date().toISOString().slice(0, 16).replace(":", "-")}.json`; a.click();
@@ -190,10 +215,20 @@ export default function Compare() {
       <div className="flex gap-3 mt-5">
         <button type="button" onClick={run} disabled={running} className="rounded-xl bg-zinc-900 text-white px-5 py-2 disabled:opacity-40">{running ? "Running…" : "Run the comparison"}</button>
         <button type="button" onClick={runSame} disabled={running} className="rounded-xl bg-emerald-700 text-white px-5 py-2 disabled:opacity-40" data-run-same>Same app: the AI builds exactly our demo (3 ideas)</button>
+        <button type="button" onClick={runModels} disabled={running} className="rounded-xl bg-sky-700 text-white px-5 py-2 disabled:opacity-40" data-run-models>Cheap model: our build only (5 ideas × 3 models)</button>
         {rows.length > 0 && !running && <button type="button" onClick={download} className="rounded-xl border px-4 py-2">Download results</button>}
         {now && <span className="self-center text-sm text-zinc-500">{now}</span>}
       </div>
-      {rows.length > 0 && (
+      {rows.length > 0 && rows[0].models && (
+        <table className="w-full mt-6 text-sm">
+          <thead><tr className="text-left text-zinc-500"><th className="py-2">Idea</th>{MODELS.map(([, l]) => <th key={l}>{l}</th>)}</tr></thead>
+          <tbody>{rows.map((r, i) => (
+            <tr key={i} className="border-t align-top"><td className="py-2 font-semibold">{r.name}</td>
+              {MODELS.map(([, l]) => { const v = (r.models || {})[l]; return <td key={l} className="py-2 pr-3">{!v ? "…" : v.ok ? <><b>{usd(v.cost)} · {v.seconds.toFixed(0)}s</b><div>{v.app} · {v.sides.join(" / ")}</div><div className="text-zinc-500">{v.things.join(", ")} · {v.records} records</div></> : <span className="text-rose-600">{v.error || "did not read"}</span>}</td>; })}
+            </tr>))}</tbody>
+        </table>
+      )}
+      {rows.length > 0 && !rows[0].models && (
         <>
           <div className="grid grid-cols-2 gap-4 mt-6">
             <div className="rounded-2xl border p-4"><div className="text-sm text-zinc-500">Ours, all ideas</div><div className="text-2xl font-bold">{usd(oursCost)}</div></div>
