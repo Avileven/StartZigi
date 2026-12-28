@@ -218,7 +218,7 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
         if (p.kind === "screen" && p.screen) {
           let made = null;
           if (generateScreen) {
-            setReqBusy(true); setReqNote(`Building a new screen for "${p.screen.name}" – this can take up to a minute…`);
+            setReqBusy(true); setReqNote(`Building a new screen for "${p.screen.name}" – a few seconds…`);
             made = await makeScreen({ spec: p.screen });
             setReqBusy(false); setReqNote("");
           }
@@ -233,7 +233,7 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
     if (out && out.use && ready.some((p) => p.id === out.use)) { add(out.use); say(`Added: ${getPart(out.use).name}`); return; }
     // 26.12: nothing in the app really fits -> the AI builds this screen (founder: after the first build, it makes it itself)
     if (out && out.screen && generateScreen) {
-      setReqBusy(true); setReqNote("Building a new screen for it – this can take up to a minute…");
+      setReqBusy(true); setReqNote("Building a new screen for it – a few seconds…");
       const made = await makeScreen({ spec: out.screen });
       setReqBusy(false); setReqNote("");
       if (made) {

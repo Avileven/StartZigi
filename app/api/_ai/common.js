@@ -59,7 +59,7 @@ export function kindOf(prompt, creditType) {
   if (prompt.startsWith("You turn an app idea into a Blueprint")) return "lab: build demo";
   if (prompt.startsWith("You are the AI inside the app")) return "lab: AI tool run";
   if (prompt.startsWith("You add one feature to an existing app demo") || prompt.startsWith("You add what the person asked for")) return "lab: feature request";
-  if (prompt.startsWith("You build one screen")) return "lab: new screen";
+  if (prompt.startsWith("You build one screen") || prompt.startsWith("You plan one screen")) return "lab: new screen";
   return creditType ? `app: ${creditType}` : "app: other";
 }
 

@@ -8,10 +8,14 @@
 // One Gemini call, same model as building a demo. The answer is checked by the engine (src/engine/compose/screen.js);
 // the Studio then loads it in a closed box and checks it works before it goes into the demo.
 // The cost of each call is written to ai_call_log (variant "screen") like every other call.
+// Changed 2026-12-28 (founder: the AI should tell the builder, not build): the AI answers with a short plan of our blocks
+// (src/engine/compose/plan.js) and the engine draws the page. The answer is a few hundred tokens instead of a whole page.
+// A screen made before 28.12 (a whole page the AI wrote) is still changed the old way.
 // ============================================================
 import { NextResponse } from "next/server";
 import { OWNERS, GOOGLE, USER_MONTH, GUEST_MONTH, whoIs, takeTicket, logCall, costOf, kindOf, answerText } from "../_ai/common.js";
 import { buildScreenPrompt, validateScreen, SCREEN_LIMITS } from "@/engine/compose/screen.js";
+import { buildPlanPrompt, validatePlan, renderPlan, planOf } from "@/engine/compose/plan.js";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -44,9 +48,12 @@ export async function POST(req) {
     if (t === "LIMIT") return fail(429, "AI_LIMIT");
   }
 
-  const prompt = buildScreenPrompt({ spec, summary, look, html, instruction, error });
+  const recData = body.data && typeof body.data === "object" ? { records: body.data.records && typeof body.data.records === "object" ? body.data.records : {} } : { records: {} };
+  const oldPlan = html ? planOf(html) : null;
+  const byPlan = !html || !!oldPlan; // new screens and screens made from blocks: plan; older whole pages: the old way
+  const prompt = byPlan ? buildPlanPrompt({ spec, summary, data: recData, plan: oldPlan, instruction, error }) : buildScreenPrompt({ spec, summary, look, html, instruction, error });
   const started = Date.now();
-  const base = { user_id: user ? user.id : null, email: user ? user.email : null, kind: kindOf(prompt), model: MODEL, search: false, variant: html ? "screen-change" : "screen" };
+  const base = { user_id: user ? user.id : null, email: user ? user.email : null, kind: kindOf(prompt), model: MODEL, search: false, variant: (html ? "screen-change" : "screen") + (byPlan ? "-plan" : "") };
   try {
     const res = await fetch(`${GOOGLE}/v1beta/models/${MODEL}:generateContent`, {
       method: "POST",
@@ -62,6 +69,11 @@ export async function POST(req) {
     await logCall({ ...base, ...(KEEP_TEXT ? { prompt: prompt.slice(0, 20000), answer: (answer || JSON.stringify(data.error || data)).slice(0, 100000) } : {}), model: used, duration_ms: Date.now() - started,
       tokens_in: c.tin, tokens_out: c.tout, tokens_thinking: c.think, cost_usd: c.usd, ok: res.ok });
     if (!res.ok || !answer) return fail(502, "The AI did not answer.");
+    if (byPlan) {
+      const pv = validatePlan(answer);
+      if (!pv.plan) return NextResponse.json({ html: null, error: pv.error, cost: c.usd });
+      return NextResponse.json({ html: renderPlan(pv.plan), plan: pv.plan, cost: c.usd });
+    }
     const v = validateScreen(answer);
     if (!v.html) return NextResponse.json({ html: null, error: v.error, cost: c.usd });
     return NextResponse.json({ html: v.html, cost: c.usd });

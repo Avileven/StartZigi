@@ -1,6 +1,7 @@
 // ============================================================
 // FILE DESTINATION: app/lab/compare/page.jsx  (NEW file)
 // Created: 2026-12-27. Changed 2026-12-27 evening: "Same app" – the AI gets exactly what our engine built (screens, data, features,
+// Changed 2026-12-28: a screen request also sends the demo records, like the Studio does (screens are now plans of our blocks).
 // working editing, two roles, orders between them, saving) and builds the same; cost and time are measured.
 //
 // Owner page: our way against building with the AI directly, on 5 fresh ideas (founder, 27.12: "show that our app reaches results
@@ -19,6 +20,7 @@ import { buildBlueprintPromptText } from "@/engine/interpret/prompt.js";
 import { parseJsonAnswer, readBlueprint } from "@/engine/interpret/interpret.js";
 import { newDemo, pagesFor, offered } from "@/engine/app/runtime.js";
 import { demoSummary } from "@/engine/compose/recipe.js";
+import { screenData } from "@/engine/compose/screen.js";
 import { FEATURES, levelOf, blurbOf, getPart } from "@/engine/library/library.js";
 import { getSection } from "@/engine/library/sections.js";
 import { sidesOf, roleName, titleOf } from "@/engine/app/runtime.js";
@@ -135,7 +137,7 @@ export default function Compare() {
         let screenCost = 0, screenSec = 0, screens = [];
         for (const p of (rq.parts || []).filter((q) => q.kind === "screen")) {
           setNow(`${x.name}: our new screen "${p.screen.name}"`);
-          const sc = await post("/api/feature-screen", { spec: p.screen, summary: demoSummary(d, pagesFor(d, "customer")) });
+          const sc = await post("/api/feature-screen", { spec: p.screen, summary: demoSummary(d, pagesFor(d, "customer")), data: screenData(d, {}) });
           screenCost += sc.cost || 0; screenSec += sc.seconds; screens.push({ name: p.screen.name, html: sc.html || "" });
         }
         put(i, { ours: { build: { cost: b.cost, seconds: b.seconds }, answer: b.text, request: { cost: rq.cost || 0, seconds: rq.seconds, parts: rq.parts || [] }, screens: { cost: screenCost, seconds: screenSec, list: screens } } });
