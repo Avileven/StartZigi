@@ -1,14 +1,18 @@
 "use client";
 // StartZig Language - Demo building blocks v0.2
 // Created: 2026-12-21. Changed 2026-12-22: a feature's label no longer blocks clicks on small buttons under it
+// Changed 2026-12-28: pictures come from our photo library by topic (library/images.js); in Edit mode a click opens the
+// library to pick another photo or upload one (before: a random photo service that mostly failed, then drawn squares).
 // Target path in the project: src/engine/app/kit.jsx
 //
 // Text, pictures and feature areas that every template uses.
 // In Edit mode: text is edited in place, pictures are replaced by upload, a feature shows an X to remove it.
 
 import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { X, ImagePlus, Pencil } from "lucide-react";
 import { getPart } from "../library/library.js";
+import { LIBRARY, TOPICS, pickFor, topicFor, demoTopics, ourUrl, unsplashUrl, srcSetOf, loadHidden } from "../library/images.js";
 
 export const DemoCtx = createContext(null);
 export const useDemo = () => useContext(DemoCtx);
@@ -94,58 +98,104 @@ function readPicture(file) {
   });
 }
 
-/**
- * A drawing that is always there, under the photo: simple shapes in the demo's colours.
- * If the photo site does not answer, this is what people see, so no picture is ever empty.
- */
-function Art({ n, person }) {
-  const a = "var(--primary, #e0a43a)", b = "var(--accent, #2f6f5e)", ink = "var(--ink, #1f2937)";
-  if (person) {
-    return (
-      <svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice" className="absolute inset-0 w-full h-full" aria-hidden="true">
-        <circle cx="50" cy="40" r="17" fill={ink} opacity="0.28" />
-        <path d="M16 100 C16 72 32 62 50 62 C68 62 84 72 84 100 Z" fill={ink} opacity="0.28" />
-      </svg>
-    );
-  }
-  const v = n % 4;
-  return (
-    <svg viewBox="0 0 400 280" preserveAspectRatio="xMidYMid slice" className="absolute inset-0 w-full h-full" aria-hidden="true">
-      {v === 0 && <><circle cx="300" cy="90" r="70" fill={a} opacity="0.55" /><rect x="40" y="150" width="190" height="90" rx="45" fill={b} opacity="0.35" /><circle cx="110" cy="80" r="18" fill={ink} opacity="0.15" /></>}
-      {v === 1 && <><path d="M0 200 C80 140 160 250 240 190 S360 150 400 180 L400 280 L0 280 Z" fill={b} opacity="0.4" /><circle cx="120" cy="90" r="46" fill={a} opacity="0.6" /><rect x="260" y="50" width="80" height="80" rx="18" fill={ink} opacity="0.12" transform="rotate(12 300 90)" /></>}
-      {v === 2 && <><rect x="60" y="50" width="130" height="180" rx="24" fill={a} opacity="0.5" /><rect x="210" y="90" width="130" height="140" rx="24" fill={b} opacity="0.35" /><circle cx="330" cy="60" r="22" fill={ink} opacity="0.14" /></>}
-      {v === 3 && <><circle cx="200" cy="140" r="95" fill={a} opacity="0.35" /><circle cx="200" cy="140" r="55" fill={b} opacity="0.4" />{[0, 1, 2, 3, 4].map((i) => <circle key={i} cx={40 + i * 80} cy="250" r="7" fill={ink} opacity="0.15" />)}</>}
-    </svg>
-  );
+/** A saved picture's address: an upload (data: URL) as it is, a library photo ("lib:<id>") from our copy. */
+export function imageSrc(v, w = 480) {
+  if (typeof v !== "string" || !v) return null;
+  if (v.startsWith("lib:")) { const id = v.slice(4); return ourUrl(id, w) || unsplashUrl(id, w); }
+  return v;
 }
 
-/** A picture: the uploaded one, otherwise a generic photo by word, over a drawing that is always there. In Edit mode a click replaces it. */
+/** A picture (28.12): the person's own (uploaded, or picked from the library), otherwise a photo from our library
+ *  that fits the idea's topic. Two sizes; the browser takes the one the screen needs. If a file cannot load: our copy,
+ *  then Unsplash's server, then a plain colour (no drawn shapes any more). In Edit mode a click opens the library. */
 export function Img({ k, word, n = 0, className = "", round = false, editable = true }) {
   const ctx = useDemo();
-  const [failed, setFailed] = useState(false);
+  const [stage, setStage] = useState(0); // 0: our copy, 1: Unsplash's server, 2: nothing loads
   const [loaded, setLoaded] = useState(false);
-  const input = useRef(null);
-  const own = ctx.demo.images && ctx.demo.images[k];
-  const kw = encodeURIComponent(String(word || "people").toLowerCase().split(/\s+/)[0]);
-  const src = own || (!failed ? `https://loremflickr.com/800/560/${kw}?lock=${n + 11}` : null);
+  const [picking, setPicking] = useState(false);
+  const [hidden, setHidden] = useState(null);
+  const box = useRef(null);
+  useEffect(() => { let on = true; loadHidden().then((h) => { if (on) setHidden(h); }); return () => { on = false; }; }, []);
+  const chosen = ctx.demo.images && ctx.demo.images[k];
+  const libId = typeof chosen === "string" && chosen.startsWith("lib:") ? chosen.slice(4) : null;
+  const own = chosen && !libId ? chosen : null;
+  const pick = libId ? { id: libId, alt: "" } : pickFor(ctx.demo, k, word, n, hidden || new Set());
+  const id = pick.id;
+  useEffect(() => { setStage(0); setLoaded(false); }, [id, own]);
+  const from = stage === 0 && ourUrl(id, 480) ? ourUrl : unsplashUrl;
+  const big = k === "hero";
+  const sizes = big ? "(max-width: 767px) 100vw, 60vw" : round ? "96px" : "(max-width: 639px) 100vw, 360px";
   const canEdit = ctx.mode === "edit" && editable;
+  const show = own || stage < 2;
   return (
-    <div className={(className.includes("absolute") ? "" : "relative ") + "overflow-hidden group/img " + (round ? "rounded-full " : "") + className} style={{ background: TONES[n % TONES.length] }}
-      onClick={canEdit ? (e) => { e.stopPropagation(); input.current && input.current.click(); } : undefined}>
-      {!own && <Art n={n} person={word === "portrait"} />}
-      {src && <img src={src} alt="" className={"relative w-full h-full object-cover transition-opacity duration-300 " + (own || loaded ? "opacity-100" : "opacity-0")} onLoad={() => setLoaded(true)} onError={() => setFailed(true)} />}
-      {canEdit && (
-        <>
-          <div className="absolute inset-0 hidden group-hover/img:flex items-center justify-center bg-black/40 text-white text-xs font-semibold gap-1 cursor-pointer">
-            <ImagePlus size={16} /> {round ? "" : "Replace picture"}
-          </div>
-          <input ref={input} type="file" accept="image/*" className="hidden" onClick={(e) => e.stopPropagation()}
-            onChange={async (e) => { const f = e.target.files && e.target.files[0]; if (f) ctx.setImage(k, await readPicture(f)); e.target.value = ""; }} />
-        </>
+    <div ref={box} className={(className.includes("absolute") ? "" : "relative ") + "overflow-hidden group/img " + (round ? "rounded-full " : "") + className} style={{ background: TONES[n % TONES.length] }}
+      onClick={canEdit ? (e) => { e.stopPropagation(); setPicking(true); } : undefined} data-img={k}>
+      {show && (
+        <img src={own || from(id, big ? 1400 : 480)} srcSet={own ? undefined : srcSetOf(id, from)} sizes={own ? undefined : sizes} alt={pick.alt || ""} loading={big ? "eager" : "lazy"} decoding="async"
+          className={"relative w-full h-full object-cover transition-opacity duration-300 " + (own || loaded ? "opacity-100" : "opacity-0")}
+          style={{ objectPosition: word === "portrait" ? "center 30%" : "center" }}
+          onLoad={() => setLoaded(true)} onError={() => { if (!own) setStage((s) => (s === 0 && ourUrl(id, 480) ? 1 : 2)); }} />
       )}
+      {canEdit && (
+        <div className="absolute inset-0 hidden group-hover/img:flex items-center justify-center bg-black/40 text-white text-xs font-semibold gap-1 cursor-pointer">
+          <ImagePlus size={16} /> {round ? "" : "Change picture"}
+        </div>
+      )}
+      {picking && box.current && createPortal(
+        <Library topic={libId ? null : pick.topic} demo={ctx.demo} word={word} close={() => setPicking(false)}
+          choose={(v) => { setPicking(false); ctx.setImage(k, v); }} />, box.current.ownerDocument.body)}
     </div>
   );
 }
+
+/** One photo of the library, small, with the same fallbacks as Img. */
+function Thumb({ id, alt, on, pick }) {
+  const [stage, setStage] = useState(0);
+  const from = stage === 0 && ourUrl(id, 480) ? ourUrl : unsplashUrl;
+  if (stage === 2) return null;
+  return (
+    <button type="button" onClick={pick} title={alt} className={"relative aspect-[4/3] rounded-lg overflow-hidden bg-zinc-100 " + (on ? "ring-4 ring-sky-500" : "hover:ring-2 hover:ring-zinc-400")} data-lib-photo={id}>
+      <img src={from(id, 480)} alt={alt} loading="lazy" className="w-full h-full object-cover" onError={() => setStage((s) => (s === 0 && ourUrl(id, 480) ? 1 : 2))} />
+    </button>
+  );
+}
+
+/** The picture library window: the photos of this picture's topic, the demo's other topics, all topics, or an upload. */
+function Library({ topic, demo, word, choose, close }) {
+  const [hidden, setHidden] = useState(new Set());
+  useEffect(() => { loadHidden().then(setHidden); }, []);
+  const mine = [...new Set([topic || topicFor(demo, word), ...demoTopics(demo)].filter((t) => LIBRARY[t]))];
+  const [t, setT] = useState(mine[0] || "work");
+  const input = useRef(null);
+  const list = LIBRARY[t].filter(([id]) => !hidden.has(id));
+  return (
+    <div className="fixed inset-0 z-[100] bg-black/50 flex items-center justify-center p-3" onClick={close} data-library>
+      <div className="w-full max-w-3xl max-h-[90vh] overflow-y-auto bg-white rounded-2xl p-4 md:p-5 text-zinc-900" onClick={(e) => e.stopPropagation()} dir="ltr">
+        <div className="flex items-center justify-between mb-3">
+          <div className="text-lg font-extrabold">Choose a picture</div>
+          <button type="button" aria-label="Close" onClick={close}><X size={20} /></button>
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5 mb-3">
+          {mine.map((x) => <button key={x} type="button" onClick={() => setT(x)} className={"px-3 py-1.5 rounded-full text-sm font-semibold " + (t === x ? "bg-zinc-900 text-white" : "bg-zinc-100")}>{label(x)}</button>)}
+          <select value={mine.includes(t) ? "" : t} onChange={(e) => e.target.value && setT(e.target.value)} className="h-8 rounded-full border border-zinc-300 px-2 text-sm">
+            <option value="">All topics…</option>
+            {TOPICS.concat("portrait").map((x) => <option key={x} value={x}>{label(x)}</option>)}
+          </select>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2" data-keep>
+          {list.map(([id, alt]) => <Thumb key={id} id={id} alt={alt} pick={() => choose(`lib:${id}`)} />)}
+        </div>
+        <div className="flex flex-wrap items-center gap-2 mt-4">
+          <button type="button" onClick={() => input.current && input.current.click()} className="h-10 px-4 rounded-xl bg-zinc-900 text-white font-semibold text-sm flex items-center gap-2"><ImagePlus size={16} />Upload your own</button>
+          <button type="button" onClick={() => choose(null)} className="h-10 px-4 rounded-xl border border-zinc-300 font-semibold text-sm">Back to automatic</button>
+          <span className="text-xs text-zinc-400 ml-auto">Photos: Unsplash</span>
+          <input ref={input} type="file" accept="image/*" className="hidden" onChange={async (e) => { const f = e.target.files && e.target.files[0]; if (f) choose(await readPicture(f)); e.target.value = ""; }} />
+        </div>
+      </div>
+    </div>
+  );
+}
+const label = (t) => ({ realestate: "Real estate", code: "Code", tech: "Tech", portrait: "People (faces)", people: "People (groups)" }[t] || t[0].toUpperCase() + t.slice(1));
 
 /** Upload a picture without showing one (used in forms). */
 export async function pickPicture() {

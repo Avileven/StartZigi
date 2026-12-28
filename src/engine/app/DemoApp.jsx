@@ -77,7 +77,8 @@ function Shell() {
   // only in a marketplace: there the other side is a different business (the maker); in a team or program it is the manager
   // of the same pages, who keeps the shared menu with their own pages under it
   const swapMenu = admin && bp.base === "base.marketplace";
-  const provPages = swapMenu ? [...adminPages, ...pagesFor(demo, "provider").filter((p) => !adminPages.includes(p) && !personal(p))] : [];
+  // (by id: pagesFor makes new page objects each time, so the same page could come twice and leave a dead tab behind)
+  const provPages = swapMenu ? [...adminPages, ...pagesFor(demo, "provider").filter((p) => !adminPages.some((a) => a.id === p.id) && !personal(p))] : [];
   const me = d.users.find((u) => u.id === d.me.customer) || d.users[0];
   const unreadNotes = d.notes.filter((n) => n.userId === c.meId && !n.read).length;
   const unreadMsgs = d.messages.filter((m) => !m.readBy.includes(c.meId) && d.threads.some((t) => t.id === m.threadId && (t.customerId === c.meId || t.providerId === c.meId))).length;

@@ -2,6 +2,7 @@
 // StartZig Language - Form section v0.3 (add or edit a record)
 // Created: 2026-12-22
 // Changed: 2026-12-27: a second thing is not a listing (no "per person", no Publish); "Based on" picks from the main list.
+// Changed 2026-12-28: a picture picked from the library ("lib:<id>") shows in the form too (imageSrc).
 // Target path in the project: src/engine/app/sections/Form.jsx
 //
 // One input per field, by its type. Features add their own inputs: Picture (f.images), Spots (f.capacity),
@@ -9,7 +10,7 @@
 
 import { useState } from "react";
 import { X, ImagePlus } from "lucide-react";
-import { Zone, pickPicture, useDemo } from "../kit";
+import { Zone, pickPicture, useDemo, imageSrc } from "../kit";
 import { Back, Btn, FieldInput } from "./ui";
 import { roles, findRecord, entityOf, mainEntity, titleOf } from "../runtime.js";
 import { uid } from "../../library/content.js";
@@ -78,7 +79,7 @@ export function RecordForm({ entityId, id, embedded = false }) {
           <div>
             <div className="text-sm font-semibold mb-1">Picture</div>
             <div className="flex items-center gap-3">
-              {pic || (rec && c.demo.images[`rec.${rec.id}`]) ? <img src={pic || c.demo.images[`rec.${rec.id}`]} alt="" className="w-24 h-16 object-cover rounded-lg" /> : <div className="w-24 h-16 rounded-lg bg-zinc-100" />}
+              {pic || (rec && c.demo.images[`rec.${rec.id}`]) ? <img src={pic || imageSrc(c.demo.images[`rec.${rec.id}`])} alt="" className="w-24 h-16 object-cover rounded-lg" /> : <div className="w-24 h-16 rounded-lg bg-zinc-100" />}
               <Btn kind="ghost" onClick={async () => { const p = await pickPicture(); if (p) setPic(p); }}><ImagePlus size={16} />Upload</Btn>
             </div>
           </div>
