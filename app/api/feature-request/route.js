@@ -1,6 +1,7 @@
 // ============================================================
 // FILE DESTINATION: app/api/feature-request/route.js  (NEW file)
 // Created: 2026-12-24
+// Changed 2026-12-28: runs on 3.1 Flash Lite, once more on 3.8 Flash if Lite's answer cannot be used.
 // Changed 2026-12-28: the owner can try another model from the comparison page (body.model, Lite).
 // Changed: 2026-12-27 evening: returns the call's cost too (the owner's comparison page).
 // Changed: 2026-12-27: the answer has "parts" (up to 3, one per thing asked); the engine adds a screen for a piece left out. Returns { parts } too.
@@ -23,7 +24,10 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 // the same model and settings as building a demo (app/api/gemini-stream, decided 24.12)
-const MODEL = "gemini-3.8-flash";
+// 28.12 (founder approved): requests run on 3.1 Flash Lite (about 0.1 cent and 4 s on the owner's 5-idea test);
+// if Lite's answer cannot be used, the same request is asked once more on 3.8 Flash.
+const MODEL = "gemini-3.1-flash-lite";
+const STRONG = "gemini-3.8-flash";
 const KEEP_TEXT = true;
 
 const fail = (status, error) => NextResponse.json({ error }, { status });
@@ -45,7 +49,8 @@ export async function POST(req) {
   const user = await whoIs(req);
   // 28.12: the owner's test page can try another model (Lite); everyone else gets MODEL
   const model = user && OWNERS.includes(user.email) && TRY_MODELS.includes(body.model) ? body.model : MODEL;
-  const gen = model === MODEL ? { thinkingConfig: { thinkingLevel: "low" } } : {};
+  const tries = model === MODEL ? [MODEL, STRONG] : [model];
+  const genOf = (m) => (m === STRONG ? { thinkingConfig: { thinkingLevel: "low" } } : {});
   const key = process.env.GEMINI_API_KEY;
 
   let use = null, recipe = null, screen = null, parts = [], source = "ai", cost = 0;
@@ -55,19 +60,20 @@ export async function POST(req) {
   }
   if (key) {
     const prompt = buildRecipePrompt(x);
+    for (const m of tries) {
     const started = Date.now();
-    const base = { user_id: user ? user.id : null, email: user ? user.email : null, kind: kindOf(prompt), model, search: false, variant: "feature" };
+    const base = { user_id: user ? user.id : null, email: user ? user.email : null, kind: kindOf(prompt), model: m, search: false, variant: m === STRONG && tries.length > 1 ? "feature-fallback" : "feature" };
     try {
-      const res = await fetch(`${GOOGLE}/v1beta/models/${model}:generateContent`, {
+      const res = await fetch(`${GOOGLE}/v1beta/models/${m}:generateContent`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { ...gen, responseMimeType: "application/json" } }),
+        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { ...genOf(m), responseMimeType: "application/json" } }),
         cache: "no-store",
         signal: AbortSignal.timeout(45000),
       });
       const data = await res.json().catch(() => ({}));
-      const used = data.modelVersion || model;
-      const c = costOf(used, data.usageMetadata || {}, false); cost = c.usd || 0;
+      const used = data.modelVersion || m;
+      const c = costOf(used, data.usageMetadata || {}, false); cost += c.usd || 0;
       const answer = res.ok ? answerText(data) : "";
       await logCall({ ...base, ...(KEEP_TEXT ? { prompt, answer: answer || JSON.stringify(data.error || data).slice(0, 2000) } : {}), model: used, duration_ms: Date.now() - started,
         tokens_in: c.tin, tokens_out: c.tout, tokens_thinking: c.think, cost_usd: c.usd, ok: res.ok });
@@ -77,6 +83,8 @@ export async function POST(req) {
       }
     } catch {
       await logCall({ ...base, ...(KEEP_TEXT ? { prompt } : {}), duration_ms: Date.now() - started, ok: false });
+    }
+    if (use || recipe || screen) break;
     }
   }
   if (!use && !recipe && !screen) { recipe = recipeFromText(text); source = "local"; parts = [{ asked: text, kind: "recipe", recipe }]; }

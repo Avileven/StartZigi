@@ -1,6 +1,7 @@
 // @ts-check
 // StartZig Language - Feature recipes v0.1
 // Created: 2026-12-24
+// Changed: 2026-12-28: when the person named a ready part ("ratings" -> reviews), that part wins over the AI's other pick.
 // Changed: 2026-12-27: a request can have up to 3 parts ("parts"), a page others see is a screen, and the engine adds a screen for any piece of the request left without a part.
 // Changed: 2026-12-26: the existing parts only when they really fit; otherwise the AI answers a screen to build (founder).
 // Target path in the project: src/engine/compose/recipe.js
@@ -105,6 +106,18 @@ Rules for B:
  * @param {{ ready?: string[], id?: string, source?: string }} [opts] ready = the feature ids the AI was allowed to "use"
  * @returns {{ use: string|null, recipe: any, log: {rule:string,act:string,path:string,message:string}[] }}
  */
+/** Words that clearly name a ready part. Used only to correct the AI's pick between ready parts. */
+const NAMED = [
+  [/\b(rating|ratings|rate|review|reviews|stars?)\b/i, 'f.reviews'],
+  [/\b(chat|message|messages|messaging|dm)\b/i, 'f.messages'],
+  [/\b(favou?rites?|wishlist|bookmarks?|save for later)\b/i, 'f.favorites'],
+  [/\b(notify|notifications?|alerts?)\b/i, 'f.notifications'],
+  [/\b(calendar|schedule)\b/i, 'f.calendar'],
+  [/\b(search|filter)\b/i, 'f.search'],
+  [/\b(pay|payment|payments|checkout)\b/i, 'f.payment'],
+  [/\b(remind|reminders?)\b/i, 'f.reminders'],
+];
+
 export function validateRecipe(input, opts = {}) {
   const raw0 = obj(typeof input === 'string' ? parseJson(input) : input);
   // 27.12: the answer has "parts" (one per thing the person asked for); an old single answer is one part
@@ -117,6 +130,9 @@ export function validateRecipe(input, opts = {}) {
     const v = validateOne(one, { ...opts, id: i === 0 ? opts.id : undefined });
     log.push(...v.log.map((l) => (list.length > 1 ? { ...l, path: `parts[${i}].${l.path}` } : l)));
     const asked = str(P.asked).slice(0, 120);
+    // 28.12: a ready part whose name the person used wins over the AI's other pick ("seller ratings" -> reviews, not stats)
+    const named = v.use && NAMED.find(([re, id]) => id !== v.use && re.test(asked) && (opts.ready || []).includes(id));
+    if (named) { log.push({ path: `parts[${i}].use`, msg: `${v.use} -> ${named[1]} (the person's words)` }); v.use = named[1]; }
     if (v.use && !parts.some((x) => x.use === v.use)) parts.push({ asked, kind: 'use', use: v.use });
     else if (v.screen) parts.push({ asked, kind: 'screen', screen: v.screen });
     else if (v.recipe) parts.push({ asked, kind: 'recipe', recipe: v.recipe });

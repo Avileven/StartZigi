@@ -1,6 +1,7 @@
 // ============================================================
 // FILE DESTINATION: app/api/feature-screen/route.js  (NEW file)
 // Created: 2026-12-26
+// Changed 2026-12-28: plans run on 3.1 Flash Lite, once more on 3.8 Flash if Lite's plan cannot be used.
 // Changed 2026-12-28: the owner can try another model from the comparison page (body.model, Lite).
 //
 // Builds (or changes) a screen the AI writes for one request, when nothing in the app really fits (founder, 26.12:
@@ -21,7 +22,10 @@ import { buildPlanPrompt, validatePlan, renderPlan, planOf } from "@/engine/comp
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
-const MODEL = "gemini-3.8-flash";
+// 28.12 (founder approved): screen plans run on 3.1 Flash Lite; if Lite's plan cannot be used, once more on 3.8 Flash.
+// A screen made before 28.12 (a whole page) is still changed on 3.8 Flash.
+const MODEL = "gemini-3.1-flash-lite";
+const STRONG = "gemini-3.8-flash";
 const KEEP_TEXT = true;
 
 const fail = (status, error) => NextResponse.json({ error }, { status });
@@ -46,7 +50,7 @@ export async function POST(req) {
   const user = await whoIs(req);
   // 28.12: the owner's test page can try another model (Lite); everyone else gets MODEL
   const model = user && OWNERS.includes(user.email) && TRY_MODELS.includes(body.model) ? body.model : MODEL;
-  const gen = model === MODEL ? { thinkingConfig: { thinkingLevel: "low" } } : {};
+  const genOf = (m) => (m === STRONG ? { thinkingConfig: { thinkingLevel: "low" } } : {});
   if (!(user && OWNERS.includes(user.email))) {
     const t = await takeTicket(user ? `user:${user.id}` : "guests", user ? USER_MONTH : GUEST_MONTH);
     if (t === "LIMIT") return fail(429, "AI_LIMIT");
@@ -56,33 +60,40 @@ export async function POST(req) {
   const oldPlan = html ? planOf(html) : null;
   const byPlan = !html || !!oldPlan; // new screens and screens made from blocks: plan; older whole pages: the old way
   const prompt = byPlan ? buildPlanPrompt({ spec, summary, data: recData, plan: oldPlan, instruction, error }) : buildScreenPrompt({ spec, summary, look, html, instruction, error });
-  const started = Date.now();
-  const base = { user_id: user ? user.id : null, email: user ? user.email : null, kind: kindOf(prompt), model, search: false, variant: (html ? "screen-change" : "screen") + (byPlan ? "-plan" : "") };
-  try {
-    const res = await fetch(`${GOOGLE}/v1beta/models/${model}:generateContent`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: gen }),
-      cache: "no-store",
-      signal: AbortSignal.timeout(110000),
-    });
-    const data = await res.json().catch(() => ({}));
-    const used = data.modelVersion || model;
-    const c = costOf(used, data.usageMetadata || {}, false);
-    const answer = res.ok ? answerText(data) : "";
-    await logCall({ ...base, ...(KEEP_TEXT ? { prompt: prompt.slice(0, 20000), answer: (answer || JSON.stringify(data.error || data)).slice(0, 100000) } : {}), model: used, duration_ms: Date.now() - started,
-      tokens_in: c.tin, tokens_out: c.tout, tokens_thinking: c.think, cost_usd: c.usd, ok: res.ok });
-    if (!res.ok || !answer) return fail(502, "The AI did not answer.");
-    if (byPlan) {
-      const pv = validatePlan(answer);
-      if (!pv.plan) return NextResponse.json({ html: null, error: pv.error, cost: c.usd });
-      return NextResponse.json({ html: renderPlan(pv.plan), plan: pv.plan, cost: c.usd });
+  const tries = !byPlan ? [STRONG] : model === MODEL ? [MODEL, STRONG] : [model];
+  let spent = 0, last = null;
+  for (const m of tries) {
+    const started = Date.now();
+    const base = { user_id: user ? user.id : null, email: user ? user.email : null, kind: kindOf(prompt), model: m, search: false, variant: (html ? "screen-change" : "screen") + (byPlan ? "-plan" : "") + (m === STRONG && tries.length > 1 ? "-fallback" : "") };
+    try {
+      const res = await fetch(`${GOOGLE}/v1beta/models/${m}:generateContent`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: genOf(m) }),
+        cache: "no-store",
+        signal: AbortSignal.timeout(110000),
+      });
+      const data = await res.json().catch(() => ({}));
+      const used = data.modelVersion || m;
+      const c = costOf(used, data.usageMetadata || {}, false); spent += c.usd || 0;
+      const answer = res.ok ? answerText(data) : "";
+      await logCall({ ...base, ...(KEEP_TEXT ? { prompt: prompt.slice(0, 20000), answer: (answer || JSON.stringify(data.error || data)).slice(0, 100000) } : {}), model: used, duration_ms: Date.now() - started,
+        tokens_in: c.tin, tokens_out: c.tout, tokens_thinking: c.think, cost_usd: c.usd, ok: res.ok });
+      if (!res.ok || !answer) { last = { status: 502, error: "The AI did not answer." }; continue; }
+      if (byPlan) {
+        const pv = validatePlan(answer);
+        if (pv.plan) return NextResponse.json({ html: renderPlan(pv.plan), plan: pv.plan, cost: spent });
+        last = { error: pv.error };
+        continue;
+      }
+      const v = validateScreen(answer);
+      if (v.html) return NextResponse.json({ html: v.html, cost: spent });
+      last = { error: v.error };
+    } catch {
+      await logCall({ ...base, ...(KEEP_TEXT ? { prompt: prompt.slice(0, 20000) } : {}), duration_ms: Date.now() - started, ok: false });
+      last = { status: 504, error: "The AI took too long." };
     }
-    const v = validateScreen(answer);
-    if (!v.html) return NextResponse.json({ html: null, error: v.error, cost: c.usd });
-    return NextResponse.json({ html: v.html, cost: c.usd });
-  } catch {
-    await logCall({ ...base, ...(KEEP_TEXT ? { prompt: prompt.slice(0, 20000) } : {}), duration_ms: Date.now() - started, ok: false });
-    return fail(504, "The AI took too long.");
   }
+  if (last && last.status) return fail(last.status, last.error);
+  return NextResponse.json({ html: null, error: (last && last.error) || "No answer", cost: spent });
 }

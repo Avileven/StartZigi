@@ -2,6 +2,7 @@
 // StartZig Language - Interpreter call v0.3
 // Created: 2026-12-21
 // Changed: 2026-12-26: readBlueprint fits the template to the idea (compose/adapt.js).
+// Changed: 2026-12-28: a forgiving reader (a broken extra part is left out), and an unreadable build is asked once more on the old model.
 // Target path in the project: src/engine/interpret/interpret.js
 //
 // The ONLY place the language uses AI: one call per idea. The caller passes the AI function
@@ -127,12 +128,18 @@ export function setIdeaContext(ctx) { setPromptContext(ctx); }
  * @param {(p: {at: number, details: Record<string, string>}) => void} [onProgress]
  */
 export async function composeIdeaStream(stream, idea, onProgress) {
-  let text = '';
-  const meta = await stream({ prompt: buildBlueprintPromptText(idea), creditType: 'sys' }, (piece) => {
-    text += piece;
-    if (onProgress) onProgress(readProgress(text));
-  });
-  const raw = parseJsonAnswer(text);
-  if (!raw) throw new Error('The AI answer could not be read. Try again.');
-  return { ...readBlueprint(raw, idea), meta, text };
+  const once = async (extra) => {
+    let text = '';
+    const meta = await stream({ prompt: buildBlueprintPromptText(idea), creditType: 'sys' }, (piece) => {
+      text += piece;
+      if (onProgress) onProgress(readProgress(text));
+    }, extra);
+    const raw = parseJsonAnswer(text);
+    if (!raw) return null;
+    try { return { ...readBlueprint(raw, idea), meta, text }; } catch { return null; }
+  };
+  // 28.12: builds run on a cheaper model (Lite). If its answer cannot be read, ask once more on the old model.
+  const got = (await once(undefined)) || (await once({ fallback: true }));
+  if (!got) throw new Error('The AI answer could not be read. Try again.');
+  return got;
 }

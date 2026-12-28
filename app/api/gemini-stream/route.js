@@ -2,6 +2,7 @@
 // FILE DESTINATION: app/api/gemini-stream/route.js  (NEW file)
 // Changed: 2026-12-27: the owner may send longer prompts (up to 200K characters) for the comparison page.
 // Created: 2026-12-24. Changed 2026-12-25: each build also records which template fit (column "fit").
+// Changed 2026-12-28: builds run on 3.1 Flash Lite; fallback: true runs the old model (3.8 Flash) once when Lite's answer cannot be read.
 //
 // The lab's Gemini call, sent back in pieces while Gemini writes, so the build screen can show real progress
 // ("Matching a template… Marketplace"). Same checks as app/api/gemini: the key stays on the server, prompt length,
@@ -27,9 +28,15 @@ export const maxDuration = 300; // 27.12: the owner's "same app" comparison lets
 
 // 24.12, from the test page (/lab/bench, 3 ideas): 3.8 Flash with thinking "low" and JSON-only answers gave the same
 // quality as 3.6 Flash with thinking, 30% faster, 40% cheaper, and the first text after 1.4 s instead of 9.4 s.
-const LAB_MODEL = "gemini-3.8-flash";
-const LAB_THINKING = "low";
-const LAB_JSON = true;
+// 28.12 (founder approved): builds run on 3.1 Flash Lite. On the owner's tests (20 ideas with stories written beforehand)
+// it passed the same stories as 3.8 Flash (11 of 16, steps 87% vs 89%), for about 0.4 cents instead of 1.35 and 4 s instead of 19.
+// If its answer cannot be read, the browser asks once more with fallback: true, and that call runs on 3.8 Flash as before.
+const LAB_MODEL = "gemini-3.1-flash-lite";
+const LAB_THINKING = null; // Lite was tested with Google's default
+const LAB_JSON = false;    // Lite was tested without JSON-only answers; the engine reads the JSON out of the text
+const FALLBACK_MODEL = "gemini-3.8-flash";
+const FALLBACK_THINKING = "low";
+const FALLBACK_JSON = true;
 const KEEP_TEXT = true;
 
 const line = (o) => JSON.stringify(o) + "\n";
@@ -65,16 +72,17 @@ export async function POST(req) {
     if (t !== "OK") return fail(503, "The AI is not available right now. Try again later.");
   }
 
-  const model = owner && TRY_MODELS.includes(body.model) ? body.model : LAB_MODEL;
+  const fallback = body.fallback === true;
+  const model = owner && TRY_MODELS.includes(body.model) ? body.model : fallback ? FALLBACK_MODEL : LAB_MODEL;
   const requestBody = { contents: [{ parts: [{ text: prompt }] }] };
   const gen = {};
   // the owner's test page may ask for other settings; everyone else gets the lab's settings
   const tryOther = owner && typeof body.model === "string";
-  const thinking = tryOther ? body.thinking : LAB_THINKING;
+  const thinking = tryOther ? body.thinking : fallback ? FALLBACK_THINKING : LAB_THINKING;
   if (thinking === "low" || thinking === "high") gen.thinkingConfig = { thinkingLevel: thinking };
-  if (tryOther ? body.json : LAB_JSON) gen.responseMimeType = "application/json";
+  if (tryOther ? body.json : fallback ? FALLBACK_JSON : LAB_JSON) gen.responseMimeType = "application/json";
   if (Object.keys(gen).length) requestBody.generationConfig = gen;
-  const variant = owner && typeof body.variant === "string" ? body.variant.slice(0, 60) : null;
+  const variant = owner && typeof body.variant === "string" ? body.variant.slice(0, 60) : fallback ? "fallback" : null;
   const base = { user_id: user ? user.id : null, email: user ? user.email : null, kind: kindOf(prompt, "lab"), model, search: false, variant };
   const started = Date.now();
 

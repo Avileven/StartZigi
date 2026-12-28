@@ -1,6 +1,7 @@
 // @ts-check
 // StartZig Language - screens built from blocks v1
-// Created: 2026-12-28
+// Created: 2026-12-28. Changed 2026-12-28 noon: empty placeholder pieces are left out, word "changes" on numbers dropped,
+// buttons in a piece with no script answer with a short message.
 // Target path in the project: src/engine/compose/plan.js
 //
 // Founder, 28.12: on a feature request the AI should only TELL the builder what to put on the screen, like the first build,
@@ -79,7 +80,14 @@ function cleanBlock(b, depth, n) {
   if ((b.type === 'tabs' || b.type === 'row') && depth > 1) return null;
   if (b.type === 'tabs') { const tabs = (Array.isArray(b.tabs) ? b.tabs : []).slice(0, 6).map((t) => ({ name: str(t && t.name).slice(0, 40) || 'Tab', blocks: cleanList(t && t.blocks, depth + 1, n) })).filter((t) => t.blocks.length); return tabs.length ? { type: 'tabs', tabs } : null; }
   if (b.type === 'row') { const blocks = cleanList(b.blocks, depth + 1, n).slice(0, 3); return blocks.length ? { type: 'row', blocks } : null; }
+  // 28.12: a number's change shows only when it is a change ("+12%", "-3"), not a word ("Adjustment", "Active")
+  if (b.type === 'stats') return { ...b, items: (Array.isArray(b.items) ? b.items : []).map((it) => (it && it.delta != null && !/^\s*[+\-\u2212]?\s*[\d.,]+/.test(String(it.delta)) ? { ...it, delta: undefined } : it)) };
   if (b.type === 'custom') {
+    // 28.12: a box that only says what should be there ("[ Real-time Waveform Animation ]") is left out
+    const seen = str(b.html).replace(/<[^>]*>/g, ' ');
+    const code = str(b.script).replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '').trim();
+    if (/\[\s*[^\]]{3,}\]/.test(seen) && !code) return null;
+    if (!seen.trim() && !code && !/<(button|input|select|canvas|svg|img)\b/i.test(str(b.html))) return null;
     n.custom++;
     const size = str(b.html).length + str(b.script).length;
     if (n.custom > 2 || size > PLAN_LIMITS.custom || /https?:\/\/|<script\b[^>]*src|import\s|fetch\s*\(/i.test(`${b.html} ${b.script}`)) return null;
@@ -123,7 +131,10 @@ export function renderPlan(plan) {
     if (b.type === 'row') return { ...b, blocks: mark(b.blocks) };
     if (b.type !== 'custom') return b;
     const sid = `szc${scripts.length}`;
-    scripts.push(`(function(root){${str(b.script)}\n})(document.getElementById('${sid}'));`);
+    // 28.12: buttons in a piece with no script of its own still answer when clicked
+    const own = str(b.script).replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '').trim();
+    const code = own || "root.querySelectorAll('button').forEach(function(b){b.onclick=function(){var t=document.createElement('div');t.className='toast';t.textContent=b.textContent.trim()+' \u2713';document.body.appendChild(t);setTimeout(function(){t.remove()},1600)}})";
+    scripts.push(`(function(root){${code}\n})(document.getElementById('${sid}'));`);
     return { ...b, sid };
   });
   const drawn = { blocks: mark(plan.blocks) };
