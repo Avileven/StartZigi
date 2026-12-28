@@ -1,6 +1,7 @@
 // ============================================================
 // FILE DESTINATION: app/api/feature-request/route.js  (NEW file)
 // Created: 2026-12-24
+// Changed 2026-12-28: the owner can try another model from the comparison page (body.model, Lite).
 // Changed: 2026-12-27 evening: returns the call's cost too (the owner's comparison page).
 // Changed: 2026-12-27: the answer has "parts" (up to 3, one per thing asked); the engine adds a screen for a piece left out. Returns { parts } too.
 // Changed: 2026-12-26: the answer can be { screen } when nothing in the app really fits; the Studio then asks app/api/feature-screen to build it.
@@ -15,7 +16,7 @@
 // The cost of each call is written to ai_call_log like every other call.
 // ============================================================
 import { NextResponse } from "next/server";
-import { OWNERS, GOOGLE, USER_MONTH, GUEST_MONTH, whoIs, ownerOf, takeTicket, logCall, costOf, kindOf, answerText, db } from "../_ai/common.js";
+import { TRY_MODELS, OWNERS, GOOGLE, USER_MONTH, GUEST_MONTH, whoIs, ownerOf, takeTicket, logCall, costOf, kindOf, answerText, db } from "../_ai/common.js";
 import { buildRecipePrompt, validateRecipe, recipeFromText } from "@/engine/compose/recipe.js";
 
 export const dynamic = "force-dynamic";
@@ -42,6 +43,9 @@ export async function POST(req) {
   };
   const readyIds = x.ready.map((f) => f.id);
   const user = await whoIs(req);
+  // 28.12: the owner's test page can try another model (Lite); everyone else gets MODEL
+  const model = user && OWNERS.includes(user.email) && TRY_MODELS.includes(body.model) ? body.model : MODEL;
+  const gen = model === MODEL ? { thinkingConfig: { thinkingLevel: "low" } } : {};
   const key = process.env.GEMINI_API_KEY;
 
   let use = null, recipe = null, screen = null, parts = [], source = "ai", cost = 0;
@@ -52,17 +56,17 @@ export async function POST(req) {
   if (key) {
     const prompt = buildRecipePrompt(x);
     const started = Date.now();
-    const base = { user_id: user ? user.id : null, email: user ? user.email : null, kind: kindOf(prompt), model: MODEL, search: false, variant: "feature" };
+    const base = { user_id: user ? user.id : null, email: user ? user.email : null, kind: kindOf(prompt), model, search: false, variant: "feature" };
     try {
-      const res = await fetch(`${GOOGLE}/v1beta/models/${MODEL}:generateContent`, {
+      const res = await fetch(`${GOOGLE}/v1beta/models/${model}:generateContent`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { thinkingConfig: { thinkingLevel: "low" }, responseMimeType: "application/json" } }),
+        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { ...gen, responseMimeType: "application/json" } }),
         cache: "no-store",
         signal: AbortSignal.timeout(45000),
       });
       const data = await res.json().catch(() => ({}));
-      const used = data.modelVersion || MODEL;
+      const used = data.modelVersion || model;
       const c = costOf(used, data.usageMetadata || {}, false); cost = c.usd || 0;
       const answer = res.ok ? answerText(data) : "";
       await logCall({ ...base, ...(KEEP_TEXT ? { prompt, answer: answer || JSON.stringify(data.error || data).slice(0, 2000) } : {}), model: used, duration_ms: Date.now() - started,

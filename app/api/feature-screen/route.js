@@ -1,6 +1,7 @@
 // ============================================================
 // FILE DESTINATION: app/api/feature-screen/route.js  (NEW file)
 // Created: 2026-12-26
+// Changed 2026-12-28: the owner can try another model from the comparison page (body.model, Lite).
 //
 // Builds (or changes) a screen the AI writes for one request, when nothing in the app really fits (founder, 26.12:
 // the first build uses only the engine; after that, if it doesn't see something that fits, it makes it itself).
@@ -13,7 +14,7 @@
 // A screen made before 28.12 (a whole page the AI wrote) is still changed the old way.
 // ============================================================
 import { NextResponse } from "next/server";
-import { OWNERS, GOOGLE, USER_MONTH, GUEST_MONTH, whoIs, takeTicket, logCall, costOf, kindOf, answerText } from "../_ai/common.js";
+import { TRY_MODELS, OWNERS, GOOGLE, USER_MONTH, GUEST_MONTH, whoIs, takeTicket, logCall, costOf, kindOf, answerText } from "../_ai/common.js";
 import { buildScreenPrompt, validateScreen, SCREEN_LIMITS } from "@/engine/compose/screen.js";
 import { buildPlanPrompt, validatePlan, renderPlan, planOf } from "@/engine/compose/plan.js";
 
@@ -43,6 +44,9 @@ export async function POST(req) {
   const key = process.env.GEMINI_API_KEY;
   if (!key) return fail(503, "AI is not set up.");
   const user = await whoIs(req);
+  // 28.12: the owner's test page can try another model (Lite); everyone else gets MODEL
+  const model = user && OWNERS.includes(user.email) && TRY_MODELS.includes(body.model) ? body.model : MODEL;
+  const gen = model === MODEL ? { thinkingConfig: { thinkingLevel: "low" } } : {};
   if (!(user && OWNERS.includes(user.email))) {
     const t = await takeTicket(user ? `user:${user.id}` : "guests", user ? USER_MONTH : GUEST_MONTH);
     if (t === "LIMIT") return fail(429, "AI_LIMIT");
@@ -53,17 +57,17 @@ export async function POST(req) {
   const byPlan = !html || !!oldPlan; // new screens and screens made from blocks: plan; older whole pages: the old way
   const prompt = byPlan ? buildPlanPrompt({ spec, summary, data: recData, plan: oldPlan, instruction, error }) : buildScreenPrompt({ spec, summary, look, html, instruction, error });
   const started = Date.now();
-  const base = { user_id: user ? user.id : null, email: user ? user.email : null, kind: kindOf(prompt), model: MODEL, search: false, variant: (html ? "screen-change" : "screen") + (byPlan ? "-plan" : "") };
+  const base = { user_id: user ? user.id : null, email: user ? user.email : null, kind: kindOf(prompt), model, search: false, variant: (html ? "screen-change" : "screen") + (byPlan ? "-plan" : "") };
   try {
-    const res = await fetch(`${GOOGLE}/v1beta/models/${MODEL}:generateContent`, {
+    const res = await fetch(`${GOOGLE}/v1beta/models/${model}:generateContent`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { thinkingConfig: { thinkingLevel: "low" } } }),
+      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: gen }),
       cache: "no-store",
       signal: AbortSignal.timeout(110000),
     });
     const data = await res.json().catch(() => ({}));
-    const used = data.modelVersion || MODEL;
+    const used = data.modelVersion || model;
     const c = costOf(used, data.usageMetadata || {}, false);
     const answer = res.ok ? answerText(data) : "";
     await logCall({ ...base, ...(KEEP_TEXT ? { prompt: prompt.slice(0, 20000), answer: (answer || JSON.stringify(data.error || data)).slice(0, 100000) } : {}), model: used, duration_ms: Date.now() - started,

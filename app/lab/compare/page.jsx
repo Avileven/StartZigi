@@ -1,6 +1,7 @@
 // ============================================================
 // FILE DESTINATION: app/lab/compare/page.jsx  (NEW file)
 // Created: 2026-12-27. Changed 2026-12-27 evening: "Same app" – the AI gets exactly what our engine built (screens, data, features,
+// Changed 2026-12-28: 'Lite: our whole way' button (build, request and screens on Lite 3.1).
 // Changed 2026-12-28: 'Lite 3.1 on 20 ideas' button (ideas with stories written beforehand).
 // Changed 2026-12-28: 'Cheap model' button: our build with 3 models side by side (cost, time, what it understood).
 // Changed 2026-12-28: a screen request also sends the demo records, like the Studio does (screens are now plans of our blocks).
@@ -158,6 +159,32 @@ export default function Compare() {
     }
     setNow(""); setRunning(false);
   }
+  // 28.12: the whole of our way on Lite 3.1: build, feature request and screens (same 5 ideas and requests as the comparison)
+  async function runLiteAll() {
+    const LITE = "gemini-3.1-flash-lite";
+    setRunning(true); setRows(IDEAS.map((x) => ({ name: x.name, lite: true })));
+    for (let i = 0; i < IDEAS.length; i++) {
+      const x = IDEAS[i];
+      try {
+        setNow(`${x.name}: Lite build`);
+        let text = ""; const t0 = Date.now();
+        const end = await streamLLM({ prompt: buildBlueprintPromptText(x.idea), creditType: "sys" }, (t) => { text += t; }, { variant: "compare-lite-all", model: LITE });
+        const b = { text, cost: end.cost || 0, seconds: (end.ms || Date.now() - t0) / 1000 };
+        const d = newDemo({ ...readBlueprint(parseJsonAnswer(b.text), x.idea), idea: x.idea });
+        const ready = FEATURES.filter((p) => levelOf(p.id, d.base) === "advanced" && offered(d, p.id) && !d.parts.includes(p.id)).map((p) => ({ id: p.id, name: p.name, blurb: blurbOf(p.id, d.base) }));
+        setNow(`${x.name}: Lite feature request`);
+        const rq = await post("/api/feature-request", { text: x.ask, summary: demoSummary(d, pagesFor(d, "customer")), ready, model: LITE });
+        let screenCost = 0, screenSec = 0; const screens = [];
+        for (const p of (rq.parts || []).filter((q) => q.kind === "screen" && q.screen)) {
+          setNow(`${x.name}: Lite screen "${p.screen.name}"`);
+          const sc = await post("/api/feature-screen", { spec: p.screen, summary: demoSummary(d, pagesFor(d, "customer")), data: screenData(d, {}), model: LITE });
+          screenCost += sc.cost || 0; screenSec += sc.seconds; screens.push({ name: p.screen.name, html: sc.html || "", error: sc.error || "" });
+        }
+        put(i, { ours: { build: { cost: b.cost, seconds: b.seconds }, answer: b.text, app: d.blueprint.names.app, request: { cost: rq.cost || 0, seconds: rq.seconds, parts: rq.parts || [], use: rq.use || null }, screens: { cost: screenCost, seconds: screenSec, list: screens } } });
+      } catch (err) { put(i, { error: String(err && err.message || err) }); }
+    }
+    setNow(""); setRunning(false);
+  }
   async function runSame() {
     setRunning(true); const list = IDEAS.filter((x) => SAME_IDEAS.includes(x.name)); setRows(list.map((x) => ({ name: x.name, same: true })));
     for (let i = 0; i < list.length; i++) {
@@ -235,6 +262,7 @@ export default function Compare() {
         <button type="button" onClick={run} disabled={running} className="rounded-xl bg-zinc-900 text-white px-5 py-2 disabled:opacity-40">{running ? "Running…" : "Run the comparison"}</button>
         <button type="button" onClick={runSame} disabled={running} className="rounded-xl bg-emerald-700 text-white px-5 py-2 disabled:opacity-40" data-run-same>Same app: the AI builds exactly our demo (3 ideas)</button>
         <button type="button" onClick={runModels} disabled={running} className="rounded-xl bg-sky-700 text-white px-5 py-2 disabled:opacity-40" data-run-models>Cheap model: our build only (5 ideas × 3 models)</button>
+        <button type="button" onClick={runLiteAll} disabled={running} className="rounded-xl bg-amber-600 text-white px-5 py-2 disabled:opacity-40" data-run-lite-all>Lite: our whole way (5 ideas)</button>
         <button type="button" onClick={runLite20} disabled={running} className="rounded-xl bg-violet-700 text-white px-5 py-2 disabled:opacity-40" data-run-lite20>Lite 3.1 on 20 ideas</button>
         {rows.length > 0 && !running && <button type="button" onClick={download} className="rounded-xl border px-4 py-2">Download results</button>}
         {now && <span className="self-center text-sm text-zinc-500">{now}</span>}
