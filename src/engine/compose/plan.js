@@ -2,6 +2,8 @@
 // StartZig Language - screens built from blocks v1
 // Created: 2026-12-28. Changed 2026-12-28 noon: empty placeholder pieces are left out, word "changes" on numbers dropped,
 // buttons in a piece with no script answer with a short message.
+// Changed 2026-12-28 afternoon (general rules, from the sleep demo): a piece whose script is only a note is left out;
+// a table or cards that name the app's data ("from") always show the app's real records, not made-up ones.
 // Target path in the project: src/engine/compose/plan.js
 //
 // Founder, 28.12: on a feature request the AI should only TELL the builder what to put on the screen, like the first build,
@@ -86,6 +88,8 @@ function cleanBlock(b, depth, n) {
     // 28.12: a box that only says what should be there ("[ Real-time Waveform Animation ]") is left out
     const seen = str(b.html).replace(/<[^>]*>/g, ' ');
     const code = str(b.script).replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '').trim();
+    // a piece whose script is only a note of what it should do ("// fades as the timer runs") does nothing: left out
+    if (str(b.script).trim() && !code) return null;
     if (/\[\s*[^\]]{3,}\]/.test(seen) && !code) return null;
     if (!seen.trim() && !code && !/<(button|input|select|canvas|svg|img)\b/i.test(str(b.html))) return null;
     n.custom++;
@@ -169,7 +173,7 @@ var DRAW={
 header:function(b){var d=el('div','blk');ap(d,el('h1','',b.title||''),b.text?el('div','mut',b.text):null);return d},
 stats:function(b){var d=el('div','stats blk');A(b.items).forEach(function(s){var x=el('div','box stat');ap(x,el('div','mut',s.label),el('b','',s.value),s.delta?el('span',/^-/.test(S(s.delta))?'dn':'up',s.delta):null);ap(d,x)});return d},
 table:function(b){var box=el('div','box blk'),cols=A(b.columns).map(S),rows=A(b.rows).map(function(r){return A(r).map(S)});var rr=recs(b);
- if(rr){if(!cols.length)cols=Object.keys(rr[0]||{}).slice(0,5);if(!rows.length)rows=rr.map(function(o){return cols.map(function(c){return S(o[c])})})}
+ if(rr&&rr.length){var ks={};rr.forEach(function(o){for(var k in o)ks[k]=1});cols=cols.filter(function(c){return ks[c]});if(!cols.length)cols=Object.keys(ks).slice(0,5);rows=rr.map(function(o){return cols.map(function(c){return S(o[c])})})}
  if(!cols.length&&rows[0])cols=rows[0].map(function(_,i){return 'Column '+(i+1)});
  var head=el('div','fl');ap(head,b.title?el('h3','',b.title):null,el('div','sp'));var q=el('input');q.placeholder='Search';q.style.width='180px';ap(head,q);
  var add=el('button','sm','+ Add');if(b.add!==false)ap(head,add);ap(box,head);var t=el('table'),th=el('tr');cols.forEach(function(c){ap(th,el('th','',c))});ap(th,el('th'));ap(t,ap(el('thead'),th));var tb=el('tbody');ap(t,tb);
@@ -177,7 +181,7 @@ table:function(b){var box=el('div','box blk'),cols=A(b.columns).map(S),rows=A(b.
  function draw(){tb.innerHTML='';var f=q.value.toLowerCase();rows.forEach(function(r,ri){if(f&&r.join(' ').toLowerCase().indexOf(f)<0)return;var tr=el('tr');cols.forEach(function(_,ci){var td=el('td');var v=S(r[ci]);if(ci===si){var g=el('span','tag',v||'New');g.style.cursor='pointer';g.title='Click to change';g.onclick=function(){var all=[];rows.forEach(function(x){if(all.indexOf(x[ci])<0&&x[ci])all.push(x[ci])});if(all.length<2)all=['New','In progress','Done'];r[ci]=all[(all.indexOf(r[ci])+1)%all.length];draw()};ap(td,g)}else{td.textContent=v;td.title='Double-click to edit';td.ondblclick=function(){var i=el('input');i.value=v;td.textContent='';ap(td,i);i.focus();i.onblur=function(){r[ci]=i.value;draw()};i.onkeydown=function(e){if(e.key==='Enter')i.blur()}}}ap(tr,td)});var del=el('button','gh sm','Delete');del.onclick=function(){rows.splice(ri,1);draw();toast('Deleted')};ap(tr,ap(el('td'),del));ap(tb,tr)});if(!tb.children.length)ap(tb,ap(el('tr'),el('td','mut','Nothing here yet')))}
  q.oninput=draw;add.onclick=function(){var r=cols.map(function(c,i){return i===0?'New '+c.toLowerCase():''});rows.unshift(r);draw();var c=tb.querySelector('td');if(c&&c.ondblclick)c.ondblclick()};
  box.addRow=function(vals){rows.unshift(cols.map(function(c){return S(vals[c]!=null?vals[c]:'')}));draw()};draw();return box},
-cards:function(b){var box=el('div','blk');title(b,box);var items=A(b.items);var rr=recs(b);if(rr&&!items.length)items=rr.map(function(o){var k=Object.keys(o);return{title:o[k[0]],text:S(o[k[1]]),meta:S(o[k[2]])}});var g=el('div','cards');ap(box,g);
+cards:function(b){var box=el('div','blk');title(b,box);var items=A(b.items);var rr=recs(b);if(rr&&rr.length)items=rr.map(function(o){var k=Object.keys(o);return{title:o[k[0]],text:S(o[k[1]]),meta:S(o[k[2]])}});var g=el('div','cards');ap(box,g);
  function one(c){var x=el('div','box');ap(x,c.tag?el('span','tag',c.tag):null,el('div','',''),el('b','',c.title||''),c.text?el('div','mut',c.text):null,c.meta?el('div','mut',c.meta):null);if(b.action){var on=false,bt=el('button','sm',b.action);bt.style.marginTop='8px';bt.onclick=function(){on=!on;bt.textContent=on?'\\u2713 '+b.action:b.action;bt.className=on?'gh sm':'sm';toast(on?b.action+': '+(c.title||''):'Undone')};ap(x,bt)}return x}
  items.forEach(function(c){ap(g,one(c))});box.addRow=function(v){var k=Object.keys(v);g.insertBefore(one({title:v[k[0]],text:S(v[k[1]]),meta:S(v[k[2]])}),g.firstChild)};return box},
 chart:function(b){var box=el('div','box blk');title(b,box);var L=A(b.labels).map(S),SS=A(b.series),W=560,H=220,cv=['var(--p)','var(--a)','#f59e0b','#10b981','#ef4444','#06b6d4'];var ns='http://www.w3.org/2000/svg';var svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 '+W+' '+(H+30));svg.style.width='100%';
