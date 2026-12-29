@@ -5,16 +5,16 @@
 //
 // Founder, 29.12: "it opens straight on the dashboard, there is no home page". Every demo now opens on a home page,
 // like a product's website: the banner, what you can do, how it works, a look inside, what people say, prices,
-// questions and a last call. "Get started" goes into the app. Everything comes from what the first build already
+// questions (the f.faq feature: in by default, can be removed, editable) and a last call. No prices (founder, 29.12). "Get started" goes into the app. Everything comes from what the first build already
 // wrote (brand, pricing, FAQ, quotes, the app's records), so it costs no AI. Every text is editable (double-click),
 // every picture can be swapped from the library.
 
-import { ArrowRight, Check, ChevronDown, Quote, Sparkles, Search, CalendarDays, Bell, MessageCircle, Heart, Star, CreditCard, BarChart3, Users, Wand2, Tag, Image as ImageIcon, Clock, ShieldCheck, LayoutGrid, Zap } from "lucide-react";
-import { useState } from "react";
+import { ArrowRight, Quote, Sparkles, Search, CalendarDays, Bell, MessageCircle, Heart, Star, CreditCard, BarChart3, Users, Wand2, Tag, Image as ImageIcon, Clock, ShieldCheck, LayoutGrid, Zap } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { Img, Text, useDemo } from "../kit";
 import Hero from "./Hero";
-import { pricingOf } from "./Features";
-import { mainEntity, siteOf, pagesFor, titleOf as recTitle } from "../runtime.js";
+import { FaqList } from "./Site.jsx";
+import { mainEntity, pagesFor, titleOf as recTitle } from "../runtime.js";
 import { getPart, blurbOf, isModule, levelOf } from "../../library/library.js";
 
 const PART_ICON = {
@@ -62,15 +62,15 @@ export default function Home() {
   const e = mainEntity(bp);
   const pages = pagesFor(c.demo, "customer");
   const enter = () => { const first = pages[0]; c.go(first ? { page: first.id } : { page: "" }); };
-  const pricingPage = pages.find((p) => p.sections.some((s) => s.type === "feature" && s.feature === "f.subscriptions") || p.id === "pricing");
   const recs = e ? ((c.data.records || {})[e.id] || []).slice(0, 3) : [];
   // what the idea added first (advanced parts), then the template's own; never the plumbing (profiles, catalog, records)
-  const usable = (c.demo.parts || []).filter((id) => !isModule(id) && getPart(id) && !["f.items", "f.profiles", "f.catalog"].includes(id));
+  const usable = (c.demo.parts || []).filter((id) => !isModule(id) && getPart(id) && !["f.items", "f.profiles", "f.catalog", "f.faq"].includes(id));
   const parts = [...usable.filter((id) => levelOf(id, c.demo.base) === "advanced"), ...usable.filter((id) => levelOf(id, c.demo.base) !== "advanced")].slice(0, 6);
   const quotes = (bp.community || []).filter((q) => q && q.text).slice(0, 3);
-  const plans = pricingOf(c).plans.slice(0, 3);
-  const faq = siteOf(bp).faq.slice(0, 4);
-  const [open, setOpen] = useState(0);
+  const hasFaq = !c.has || c.has("f.faq");
+  const faqRef = useRef(null);
+  // the footer's "FAQ" (and adding the feature) brings you here, at the questions
+  useEffect(() => { if (c.nav && c.nav.at === "faq" && faqRef.current && faqRef.current.scrollIntoView) faqRef.current.scrollIntoView({ behavior: "smooth", block: "start" }); }, [c.nav]);
   const app = c.demo.texts["app.name"] || bp.names.app;
   const titleOf = (r) => recTitle(e, r);
   const subOf = (r) => { const f = e && (e.fields || []).filter((x) => x.type === "text" || x.type === "choice")[1]; return (f && r[f.id]) || ""; };
@@ -140,38 +140,11 @@ export default function Home() {
         </Band>
       )}
 
-      {plans.length > 0 && (
-        <Band data-home-pricing>
-          <Title eyebrow="Pricing" p="home.pricing" d="Simple plans" />
-          <div className="grid grid-cols-3 gap-4 max-w-4xl mx-auto">
-            {plans.map((p) => (
-              <div key={p.id} className={"rounded-2xl bg-white p-5 flex flex-col " + (p.highlight ? "border-2 border-zinc-900 shadow-md" : "border border-zinc-200")}>
-                <div className="font-bold">{p.name}</div>
-                <div className="text-3xl font-extrabold mt-1">{p.price ? `$${p.price}` : "Free"}{p.price ? <span className="text-sm font-medium text-zinc-500"> / month</span> : null}</div>
-                <div className="text-sm text-zinc-500 mt-1">{p.blurb}</div>
-                <ul className="mt-3 space-y-1.5 text-sm flex-1">{(p.features || []).slice(0, 4).map((f, i) => <li key={i} className="flex gap-2"><Check size={16} className="text-emerald-600 shrink-0 mt-0.5" />{f}</li>)}</ul>
-                <button type="button" onClick={() => (pricingPage ? c.go({ page: pricingPage.id }) : enter())} className={"mt-4 h-10 rounded-xl font-semibold text-sm " + (p.highlight ? "" : "border border-zinc-300")} style={p.highlight ? { background: "var(--primary)", color: "var(--primaryInk)" } : undefined}>{p.cta}</button>
-              </div>
-            ))}
-          </div>
-        </Band>
-      )}
-
-      {faq.length > 0 && (
-        <Band tint data-home-faq>
+      {hasFaq && (
+        <section ref={faqRef} className="px-5 md:px-10 py-12 md:py-16 bg-zinc-50" data-home-faq>
           <Title eyebrow="FAQ" p="home.faq" d="Questions, answered" />
-          <div className="max-w-3xl mx-auto space-y-2">
-            {faq.map((f, i) => (
-              <div key={i} className="rounded-xl bg-white border border-zinc-200">
-                <button type="button" onClick={() => setOpen(open === i ? -1 : i)} className="w-full flex items-center justify-between gap-3 px-5 py-4 text-left font-semibold">
-                  <span>{f.q}</span><ChevronDown size={18} className={"shrink-0 transition-transform " + (open === i ? "rotate-180" : "")} />
-                </button>
-                {open === i && <div className="px-5 pb-4 text-sm text-zinc-600">{f.a}</div>}
-              </div>
-            ))}
-          </div>
-          <div className="text-center mt-5"><button type="button" onClick={() => c.go({ screen: "faq" })} className="text-sm font-semibold hover:underline"><Text as="span" p="home.faq.all" d="All questions" dbl /></button></div>
-        </Band>
+          <div className="max-w-3xl mx-auto"><FaqList /></div>
+        </section>
       )}
 
       <section className="px-5 md:px-10 py-14 text-center" style={{ background: "var(--primary)", color: "var(--primaryInk)" }} data-home-cta>

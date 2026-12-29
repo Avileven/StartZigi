@@ -1,6 +1,7 @@
 "use client";
 // StartZig Language - FAQ and Contact pages v0.4
 // Created: 2026-12-23
+// Changed 2026-12-29: the questions are a feature (f.faq) shown on the home page (FaqList); the footer link goes there.
 // Target path in the project: src/engine/app/sections/Site.jsx
 //
 // Founder 23.12: every demo has an FAQ page and a Contact page, like real apps (Calendly, Notion, Airbnb).
@@ -44,15 +45,15 @@ function Head({ eyebrow, title, p }) {
   );
 }
 
-export function FaqPage() {
+/** 29.12: the questions themselves (open, edit, add, remove), on the home page and on the FAQ page. */
+export function FaqList() {
   const c = useDemo();
   const edit = c.mode === "edit";
   const faq = c.data.faq || siteOf(c.bp).faq;
   const [open, setOpen] = useState(0);
   const save = (fn) => { c.act((d) => { const list = (d.faq || siteOf(c.bp).faq).map((x) => ({ ...x })); fn(list); d.faq = list; }); };
   return (
-    <div className="max-w-3xl">
-      <Head eyebrow="Questions & answers" title="Frequently asked questions" p="title.faq" />
+    <div>
       <div className="rounded-2xl border border-zinc-200 bg-white divide-y divide-zinc-100" data-faq>
         {faq.map((x, i) => (
           <div key={i} className="px-5">
@@ -71,6 +72,16 @@ export function FaqPage() {
         <button type="button" onClick={() => { save((l) => { l.push({ q: "A new question?", a: "The answer, in a sentence or two." }); }); setOpen(faq.length); if (c.saved) c.saved(); }}
           className="mt-3 inline-flex items-center gap-1.5 rounded-xl border border-dashed border-zinc-300 px-4 py-2 text-sm font-semibold text-zinc-600 hover:border-zinc-400"><Plus size={15} />Add question</button>
       )}
+    </div>
+  );
+}
+
+export function FaqPage() {
+  const c = useDemo();
+  return (
+    <div className="max-w-3xl">
+      <Head eyebrow="Questions & answers" title="Frequently asked questions" p="title.faq" />
+      <FaqList />
       <div className="mt-8 text-sm text-zinc-600">Still have a question? <button type="button" onClick={() => c.go({ screen: "contact" })} className="font-semibold underline">Contact us</button></div>
     </div>
   );
@@ -135,7 +146,7 @@ export function Footer() {
     <footer className="border-t border-zinc-200 px-6 py-5 flex items-center justify-between text-sm text-zinc-500 bg-white" data-footer>
       <span>© {new Date().getFullYear()} {app}</span>
       <nav className="flex items-center gap-5">
-        <button type="button" className={link} onClick={() => c.switchTo("customer", { screen: "faq" })}><Text p="footer.faq" d="FAQ" dbl /></button>
+        {(!c.has || c.has("f.faq")) && <button type="button" className={link} onClick={() => c.switchTo("customer", { screen: "home", at: "faq" })}><Text p="footer.faq" d="FAQ" dbl /></button>}
         <button type="button" className={link} onClick={() => c.switchTo("customer", { screen: "contact" })}><Text p="footer.contact" d="Contact" dbl /></button>
       </nav>
     </footer>

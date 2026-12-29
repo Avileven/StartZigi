@@ -2,6 +2,7 @@
 // StartZig Language - Demo runtime v0.3
 // Created: 2026-12-22
 // Changed: 2026-12-26: features the lexicon brings into another template start with one record (orders, applications, approval).
+// Changed 2026-12-29: every demo gets f.faq (questions & answers) once; adding it shows the home page's questions.
 // Target path in the project: src/engine/app/runtime.js
 //
 // Everything the demo needs that is not a screen: turning a checked Blueprint into starting data,
@@ -26,7 +27,7 @@ export const IMPLEMENTED = new Set([
   'f.profiles', 'f.items', 'f.catalog', 'f.categories', 'f.images', 'f.booking', 'f.search', 'f.favorites', 'f.reviews', 'f.comments',
   'f.messages', 'f.notifications', 'f.calendar', 'f.capacity', 'f.payment', 'f.stats', 
   'f.posts', 'f.reactions', 'f.assign', 'f.generate', 'f.history', 'f.community', 
-  'f.order', 'f.cart', 'f.reminders', 'f.ledger', 'f.match', 'f.apply', 'f.split', 'f.subscriptions', 'f.approval',
+  'f.order', 'f.cart', 'f.reminders', 'f.faq', 'f.ledger', 'f.match', 'f.apply', 'f.split', 'f.subscriptions', 'f.approval',
   'mod.auth', 'mod.storage', 'mod.email', 'mod.sms', 'mod.payments', 'mod.search', 'mod.ai',
 ]);
 
@@ -318,7 +319,8 @@ export function newDemo({ blueprint, log = [], words = {}, idea = '', samples = 
   const fullLog = [...log, ...later.map((p) => ({ rule: 'B005', act: 'dropped', path: `features.${p}`, message: `${p} has no screens yet (planned for a later step)` }))];
   const demo = {
     v: 3, id: uid('demo'), idea, words, log: fullLog, blueprint, base: blueprint.base,
-    parts: want.filter((p) => IMPLEMENTED.has(p)), why: {}, texts: {}, images: {}, data: seedData(blueprint, samples),
+    // 29.12: questions & answers comes with every app (it can be removed later)
+    parts: [...new Set([...want.filter((p) => IMPLEMENTED.has(p)), 'f.faq'])], faqAdded: true, why: {}, texts: {}, images: {}, data: seedData(blueprint, samples),
     createdAt: Date.now(), updatedAt: Date.now(), aiCalls: 1, changes: 0,
   };
   demo.data.posts = communityOf(demo);
@@ -405,7 +407,9 @@ export function dataSeed(bp) {
 
 /** Demos saved by v0.2 (no Blueprint) are turned into v0.3 demos, keeping their data. @param {any} d */
 export function migrateDemo(d) {
-  if (!d || d.v === 3) return d;
+  if (!d) return d;
+  // 29.12: demos made before questions & answers was a feature get it once (removing it later sticks)
+  if (d.v === 3) return d.faqAdded ? d : { ...d, parts: d.parts.includes('f.faq') ? d.parts : [...d.parts, 'f.faq'], faqAdded: true };
   const { blueprint, log } = blueprintFromContent({ names: d.names, roles: d.roles, categories: d.categories, samples: [] }, d.words);
   const main = mainEntity(blueprint);
   const R = roles(main);
@@ -753,6 +757,7 @@ export function focusTarget(demo, f, side) {
   if (f.startsWith('c.') || f.startsWith('s.')) { const p = pagesFor(demo, side).find((x) => x.feature === f); return p ? { side, link: { page: p.id } } : null; }
   const sides = [side, ...sidesOf(demo.blueprint).filter((s) => s !== side)];
   const find = (test) => { for (const s of sides) { const p = pagesFor(demo, s).find(test); if (p) return { side: s, link: { page: p.id } }; } return null; };
+  if (f === 'f.faq') return { side: 'customer', link: { screen: 'home', at: 'faq' } };
   if (f === 'f.notifications') return { side, link: { screen: 'notifications' } };
   if (FEATURE_PAGE[f]) { const t = find((p) => p.id === FEATURE_PAGE[f]) || find((p) => p.sections.some((x) => x.type === (f === 'f.messages' ? 'conversation' : f === 'f.calendar' ? 'calendar' : '-'))); if (t) return t; }
   if (ON_DASHBOARD.includes(f)) { const t = find((p) => p.id === 'dashboard'); if (t) return t; }
@@ -825,7 +830,7 @@ export function fitsByRules(demo, id) {
   }
 }
 
-const ALWAYS = ['f.subscriptions', 'f.community', 'mod.email', 'mod.sms'];
+const ALWAYS = ['f.faq', 'f.subscriptions', 'f.community', 'mod.email', 'mod.sms'];
 /** The final answer for the panel. @param {any} demo @param {string} id */
 export function offered(demo, id) {
   if (!IMPLEMENTED.has(id) || !canShow(demo, id)) return false;

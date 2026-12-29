@@ -1,6 +1,7 @@
 // @ts-check
 // StartZig Language - Feature library v0.3
 // Created: 2026-12-21. v0.3 changed 2026-12-22: levels for the five bases, new features from the 774-idea test
+// Changed 2026-12-29: f.faq (Questions & answers): in every app by default, can be removed.
 // Target path in the project: src/engine/library/library.js
 //
 // ONE library of features and modules for all templates (many-to-many).
@@ -102,6 +103,9 @@ export const FEATURES = [
     blurb: 'Order a product or a service package, the provider handles the order', level: {} },
   { id: 'f.assign', name: 'Assign to people', source: 'test774', concepts: ['core.task'], needs: [],
     blurb: 'Give a record to a person, see what is yours', level: {} },
+  // 29.12 (founder): questions & answers is a feature of every app: in by default, on the home page, can be removed and edited
+  { id: 'f.faq', name: 'Questions & answers', source: 'founder', concepts: [], needs: [],
+    blurb: 'Common questions and their answers, on the home page', level: {} },
   { id: 'f.reminders', name: 'Reminders', source: 'test774', concepts: ['core.reminder'], needs: [],
     blurb: 'Set a reminder on a record and get it on time', level: {} },
   { id: 'f.posts', name: 'Posts', source: 'test774', concepts: ['social.post'], needs: [],
@@ -164,6 +168,7 @@ const LEVELS = {
   'f.order':         'n n a n n n n n n n n',
   'f.assign':        'n c n n n n n n n n n',
   'f.reminders':     'a a a n n n n a n n n',
+  'f.faq':           'a a a a a a a a a a a',
   'f.community':     'a a a n a n n a n n a',
   'f.posts':         'n n n c n n n n n n n',
   'f.reactions':     'n n n c n n n n n n n',
@@ -195,7 +200,7 @@ const GENERIC_BLURBS = {
   'f.categories': 'Records grouped by category', 'f.images': 'Upload pictures', 'f.search': 'Search box and filters',
   'f.favorites': 'Mark records as favorites and see them together', 'f.messages': 'Chats between people',
   'f.notifications': 'A bell and a notifications page, email or SMS when those modules are on',
-  'f.calendar': 'Dates on records and a calendar', 'f.payment': 'Pay inside the app (test card)',
+  'f.faq': 'Common questions and their answers, on the home page', 'f.calendar': 'Dates on records and a calendar', 'f.payment': 'Pay inside the app (test card)',
   'f.checklist': 'A checklist on each record', 'f.share': 'Copy a link to a record',
   'f.approval': 'An admin approves records before they count', 'f.capacity': 'Limited spots and a waitlist',
   'f.follow': 'Follow people and hear what they post', 'f.subscriptions': 'A pricing page: plans, prices and what each includes, all editable',

@@ -3,7 +3,7 @@
 // Created: 2026-12-22
 // Changed: 2026-12-28: fits phones: a ☰ menu opens all tabs from the side, smaller titles, one-column grids;
 // the top menu hides its scrollbar and shows an arrow when more tabs are hidden.
-// Changed: 2026-12-29: every demo opens on a home page (sections/Home.jsx); "Home" is the first tab, the logo goes there.
+// Changed: 2026-12-29: every demo opens on a home page (sections/Home.jsx); the logo goes there (no "Home" tab: founder, 29.12).
 // Changed: 2026-12-27: a "Viewing as <role> | <role>" switch on top replaces the hidden "Admin" link; viewing as the other
 // side of a marketplace, the top menu is theirs; in a marketplace that side gets a clear "Add a <thing>" bar on its first page.
 // Target path in the project: src/engine/app/DemoApp.jsx
@@ -98,8 +98,8 @@ function Shell() {
   // squeezed to nothing on a phone and the tabs could not be reached)
   const menu = swapMenu
     ? provPages.map((p) => ({ key: p.id, feature: p.feature, on: current === p.id && !nav.screen, go: () => go({ page: p.id }), label: <Text p={`nav.provider.${p.id}`} d={p.name} dbl /> }))
-    : [{ key: "home", on: !admin && nav.screen === "home", go: () => switchTo("customer", { screen: "home" }), label: <Text p="nav.home" d={userPages.some((p) => /^home$/i.test(String(p.name).trim())) ? "Welcome" : "Home"} dbl /> }].concat(userPages.map((p) => ({ key: p.id, feature: p.feature, on: !admin && current === p.id && !nav.screen, go: () => switchTo("customer", { page: p.id }),
-        badge: !admin && p.sections.some((s) => s.type === "conversation") ? unreadMsgs : 0, label: <Text p={`nav.customer.${p.id}`} d={p.name} dbl /> })));
+    : userPages.map((p) => ({ key: p.id, feature: p.feature, on: !admin && current === p.id && !nav.screen, go: () => switchTo("customer", { page: p.id }),
+        badge: !admin && p.sections.some((s) => s.type === "conversation") ? unreadMsgs : 0, label: <Text p={`nav.customer.${p.id}`} d={p.name} dbl /> }));
 
   useEffect(() => {
     measure();
