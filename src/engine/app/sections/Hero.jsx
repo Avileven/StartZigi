@@ -2,6 +2,7 @@
 // StartZig Language - Hero section v0.4 (the top banner)
 // Created: 2026-12-22. Changed 2026-12-22 evening: five layouts, one per design, with the brand words
 // Changed 2026-12-27: in a marketplace, a second button "Join as a <the other role>" shows the demo from that side.
+// Changed 2026-12-29: on the home page the button goes into the app (onCta).
 // Changed 2026-12-28: the split picture is marked (data-hero-img) so a phone puts it under the text.
 // Target path in the project: src/engine/app/sections/Hero.jsx
 //
@@ -27,12 +28,12 @@ const pickIcon = (t, i) => {
   return ICONS[i % ICONS.length];
 };
 
-export default function Hero() {
+export default function Hero({ onCta } = {}) {
   const c = useDemo();
   const D = getDesign(c.bp.design);
   const b = brandOf(c.demo);
   const e = mainEntity(c.bp);
-  const go = () => { const el = document.querySelector("[data-after-hero]"); if (el && el.scrollIntoView) el.scrollIntoView({ behavior: "smooth", block: "start" }); };
+  const go = onCta || (() => { const el = document.querySelector("[data-after-hero]"); if (el && el.scrollIntoView) el.scrollIntoView({ behavior: "smooth", block: "start" }); });
   const eyebrow = <Text as="span" p="hero.eyebrow" d={b.eyebrow} />;
   const title = (cls, accentCls) => (
     <h1 className={"sz-display leading-[1.02] " + cls} style={{ fontWeight: D.id === "design.editorial" ? 400 : 800 }}>

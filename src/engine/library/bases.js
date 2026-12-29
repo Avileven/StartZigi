@@ -1,6 +1,7 @@
 // @ts-check
 // StartZig Language - Bases v0.3
 // Created: 2026-12-22
+// Changed 2026-12-29: the banner moved to the demo's home page (app/sections/Home.jsx), so the first pages no longer start with it.
 // Target path in the project: src/engine/library/bases.js
 //
 // Approved 22.12: the person never sees a base. The AI picks the nearest base and adapts it with a Blueprint.
@@ -38,7 +39,7 @@ export const BASES = [
     roles: ['Customer', 'Provider'], design: 'design.editorial',
     // $customer / $provider = the first / second role; $items = the plural of the main entity
     pages: [
-      { name: 'Explore', roles: ['$customer'], sections: [{ type: 'hero' }, { type: 'collection', entity: '$main', view: 'grid', scope: 'all' }] },
+      { name: 'Explore', roles: ['$customer'], sections: [{ type: 'collection', entity: '$main', view: 'grid', scope: 'all' }] },
       { name: 'My bookings', roles: ['$customer'], sections: [{ type: 'collection', entity: '@booking', view: 'list', scope: 'mine' }] },
       { name: 'Dashboard', roles: ['$provider'], sections: [{ type: 'stats', entity: '$main', scope: 'mine' }, { type: 'collection', entity: '@booking', view: 'list', scope: 'mine' }] },
       { name: 'My $items', roles: ['$provider'], sections: [{ type: 'collection', entity: '$main', view: 'list', scope: 'mine' }] },
@@ -49,7 +50,7 @@ export const BASES = [
     id: 'base.community', name: 'Community', blurb: 'Peers post, react and connect',
     structures: ['structure.community'], roles: ['Member'], design: 'design.playful',
     pages: [
-      { name: 'Feed', roles: [], sections: [{ type: 'hero' }, { type: 'feed', entity: '$main' }] },
+      { name: 'Feed', roles: [], sections: [{ type: 'feed', entity: '$main' }] },
       { name: 'Dashboard', roles: [], sections: [{ type: 'stats', entity: '$main', scope: 'mine' }, { type: 'collection', entity: '$main', view: 'list', scope: 'mine' }] },
       { name: 'Profile', roles: [], sections: [{ type: 'profile' }] },
     ],
@@ -63,7 +64,7 @@ export const BASES = [
       { name: 'Title', type: 'text' },
       { name: 'Input', type: 'longtext' }, { name: 'Result', type: 'longtext' }, { name: 'Created', type: 'date' }] },
     pages: [
-      { name: 'Tool', roles: [], sections: [{ type: 'hero' }, { type: 'generate' }] },
+      { name: 'Tool', roles: [], sections: [{ type: 'generate' }] },
       { name: 'Dashboard', roles: [], sections: [{ type: 'stats', entity: '$run', scope: 'mine' }, { type: 'collection', entity: '$run', view: 'list', scope: 'mine' }] },
       { name: 'Account', roles: [], sections: [{ type: 'profile' }] },
     ],
