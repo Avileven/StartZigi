@@ -1,6 +1,7 @@
 // ============================================================
 // FILE DESTINATION: app/api/_ai/share.js  (NEW file)
 // Created: 2026-12-25
+// Changed: 2026-12-29: the feature question, and a write that still works before sql/lab_feedback_more.sql is run.
 //
 // What the sharing routes share (app/api/lab-share, lab-demo, lab-feedback, lab-invite):
 // who is calling (with the name and the date the account was made), a new link code, short text cleaners,
@@ -10,6 +11,8 @@ import { db } from "./common.js";
 
 // The question every shared demo asks. The founder can change the words here at any time.
 export const OUR_QUESTION = "How likely are you to use this app?";
+// 29.12: one more question, in the viewer's words; the owner can ask the AI to add what they suggest.
+export const FEATURE_QUESTION = "What feature would you consider adding?";
 export const INVITES_A_DAY = 10;
 export const MAX_DEMO_BYTES = 3_500_000; // Vercel takes up to about 4.5 MB in one request
 
@@ -82,4 +85,25 @@ export async function sendEmail({ to, replyTo, subject, html, text }) {
   } catch {
     return { ok: false, error: "SEND_FAILED" };
   }
+}
+
+// 29.12: new columns (sql/lab_feedback_more.sql). Until the founder runs that SQL, a write with them fails,
+// so the same write is tried once more without them. Nothing breaks before the SQL; the new parts just wait for it.
+export async function dbNew(path, opts, newCols) {
+  const r = await db(path, opts);
+  if (r.ok || !opts || !opts.body) return r;
+  let body; try { body = JSON.parse(opts.body); } catch { return r; }
+  const rows = Array.isArray(body) ? body : [body];
+  if (!rows.some((x) => newCols.some((c) => c in x))) return r;
+  const strip = (x) => Object.fromEntries(Object.entries(x).filter(([k]) => !newCols.includes(k)));
+  return db(path, { ...opts, body: JSON.stringify(Array.isArray(body) ? rows.map(strip) : strip(body)) });
+}
+// A read that asks for new columns: if they are not there yet, read without them.
+export async function dbRead(path, newCols) {
+  const r = await db(path);
+  if (r.ok) return r;
+  const m = path.match(/select=([^&]*)/);
+  if (!m) return r;
+  const cols = m[1].split(",").filter((c) => !newCols.includes(c)).join(",");
+  return db(path.replace(m[0], "select=" + cols));
 }

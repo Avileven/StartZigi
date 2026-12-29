@@ -4,6 +4,8 @@
 // Changed: 2026-12-27: a request with several things builds each one (tabs first, then screens that can show their records).
 // Changed: 2026-12-26: the live builder – while the demo is built, the app is drawn as it is decided (BuildPreview.jsx).
 // Created: 2026-12-21. Changed 2026-12-25: Share (a link, the owner's question, email invites, the feedback that came in).
+// Changed: 2026-12-29: a Feedback tab next to Features and Modules (FeedbackPanel.jsx), a dot on Share and on that tab when
+//   new feedback came, the email link opens a demo on that tab (/lab?demo=<id>&tab=feedback), and the left panel can be made wider.
 // Changed: 2026-12-28: a Desktop / Tablet / Phone switch shows the demo at that width (DeviceFrame.jsx).
 // Rewritten 2026-12-22 (approved fixes of 22.12):
 //   - from the idea straight to the demo; no "This is what we understood" screen, no templates shown
@@ -29,6 +31,7 @@ import {
   Users, CreditCard, Receipt, BarChart3, ListChecks, StickyNote, Share2, ShoppingCart, BadgeCheck, Repeat, Package, UserCheck, AlarmClock,
   Newspaper, ThumbsUp, GraduationCap, Wallet, HeartHandshake, FileSignature, Split, Sparkles, History, Download, Bookmark, ShieldCheck,
   KeyRound, HardDrive, Map, RefreshCw, Bot, Palette, Lock, UsersRound, Wand2, Monitor, Tablet, Smartphone,
+  MessageSquareHeart,
 } from "lucide-react";
 import { RETIRED, FEATURES, MODULES, getPart, levelOf, addPart, removePart, blurbOf } from "../library/library.js";
 import { getEntry } from "../dictionary/dictionary.js";
@@ -43,6 +46,7 @@ import { checkScreen } from "./sections/AiScreen";
 import { DESIGNS, getDesign } from "../library/designs.js";
 import { loadFonts } from "./skin.js";
 import SharePanel from "./SharePanel";
+import FeedbackPanel from "./FeedbackPanel";
 import BuildPreview, { addedLines } from "./BuildPreview";
 import { shareMeta } from "./shareMeta.js";
 
@@ -53,6 +57,10 @@ function db() {
   if (!dbp) dbp = import("dexie").then(({ default: Dexie }) => { const x = new Dexie("startzig_demos"); x.version(1).stores({ demos: "id, updatedAt" }); return x; }).catch(() => null);
   return dbp;
 }
+// 29.12: the left panel can be dragged wider (founder: to read more in it); the demo keeps at least 420px.
+const PANEL_MIN = 320, PANEL_KEY = "sz-panel-w";
+const clampW = (w) => Math.round(Math.max(PANEL_MIN, Math.min(w, (typeof window !== "undefined" ? window.innerWidth : 1400) - 420, 900)));
+const Dot = ({ n }) => <span data-new-feedback aria-hidden="true" title={`${n} new`} className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white" />;
 const loadDemos = async () => { const x = await db(); return x ? (await x.table("demos").orderBy("updatedAt").reverse().toArray()).map(migrateDemo) : []; };
 const saveDemo = async (demo) => { const x = await db(); if (x) await x.table("demos").put(demo); };
 const deleteDemo = async (id) => { const x = await db(); if (x) await x.table("demos").delete(id); };
@@ -99,11 +107,41 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
   const [reqBusy, setReqBusy] = useState(false);
   const [reqNote, setReqNote] = useState("");
   const [approved, setApproved] = useState([]);
+  // 29.12: how many answers came since the owner last opened the Feedback tab, and the left panel's width
+  const [unseen, setUnseen] = useState(0);
+  const [panelW, setPanelW] = useState(PANEL_MIN);
+  const reqRef = useRef(null);
   const sideRef = useRef("customer");
   const timers = useRef({});
   sideRef.current = side;
 
-  useEffect(() => { loadFonts(); (async () => { const list = await loadDemos(); setDemos(list); setScreen(list.length ? "demos" : "idea"); })(); }, []);
+  useEffect(() => { loadFonts(); (async () => {
+    const list = await loadDemos(); setDemos(list);
+    // the link in the "new feedback" email: /lab?demo=<id>&tab=feedback
+    let want = null, wantTab = null;
+    try { const q = new URLSearchParams(window.location.search); want = q.get("demo"); wantTab = q.get("tab"); } catch {}
+    const hit = want && list.find((d) => d.id === want);
+    if (hit) {
+      openDemo(hit);
+      if (wantTab === "feedback" && share) setTab("feedback");
+      try { window.history.replaceState(null, "", window.location.pathname); } catch {}
+      return;
+    }
+    setScreen(list.length ? "demos" : "idea");
+  })(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { try { const w = Number(localStorage.getItem(PANEL_KEY)); if (w) setPanelW(clampW(w)); } catch {} }, []);
+  // the dot: asked when a shared demo is opened, and every 2 minutes while it is open
+  const sharedCode = demo && demo.share && demo.share.code;
+  useEffect(() => {
+    setUnseen(0);
+    if (!share || !sharedCode || screen !== "editor") return undefined;
+    const id = demo.id;
+    let stop = false;
+    const look = () => share.get(id).then((r) => { if (!stop && r && typeof r.unseen === "number") setUnseen(r.unseen); }).catch(() => {});
+    look();
+    const t = setInterval(look, 120000);
+    return () => { stop = true; clearInterval(t); };
+  }, [demo && demo.id, sharedCode, screen]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (loadApproved) loadApproved().then((l) => setApproved(Array.isArray(l) ? l.filter((x) => x && x.recipe && x.recipe.id) : [])).catch(() => {}); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const say = (m) => { setToast(m); clearTimeout(timers.current.toast); timers.current.toast = setTimeout(() => setToast(""), 2000); };
@@ -454,12 +492,22 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
   const mineCustom = demo.custom || [];
   const customOn = mineCustom.filter((r) => demo.parts.includes(r.id));
   const customOff = [...mineCustom.filter((r) => !demo.parts.includes(r.id)), ...approved.map((a) => a.recipe).filter((r) => !mineCustom.some((m) => m.id === r.id || m.name.toLowerCase() === r.name.toLowerCase()) && recipeFits(demo, r))];
+  function keepW(w) { const x = clampW(w); setPanelW(x); try { localStorage.setItem(PANEL_KEY, String(x)); } catch {} }
+  function startResize(e) {
+    e.preventDefault();
+    const x0 = e.clientX, w0 = panelW;
+    let last = w0;
+    const move = (ev) => { last = clampW(w0 + ev.clientX - x0); setPanelW(last); };
+    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); document.body.style.cursor = ""; document.body.style.userSelect = ""; keepW(last); };
+    document.body.style.cursor = "col-resize"; document.body.style.userSelect = "none";
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
+  }
   const requestBox = (
     <div data-request className="mt-6 rounded-2xl border border-dashed border-zinc-300 p-3">
       <div className="text-xs font-bold text-zinc-500 uppercase tracking-wide mb-1">Missing something?</div>
       <div className="text-xs text-zinc-500 mb-2">Describe the feature and it is built into your demo.</div>
       <form onSubmit={(e) => { e.preventDefault(); requestNew(); }}>
-        <textarea value={reqText} onChange={(e) => setReqText(e.target.value.slice(0, 300))} disabled={reqBusy} rows={3} placeholder="e.g. Let friends split the costs of a trip"
+        <textarea ref={reqRef} value={reqText} onChange={(e) => setReqText(e.target.value.slice(0, 300))} disabled={reqBusy} rows={3} placeholder="e.g. Let friends split the costs of a trip"
           className="w-full rounded-xl border border-zinc-200 p-2 text-sm resize-none outline-none focus:border-zinc-900" />
         <button type="submit" disabled={!reqText.trim() || reqBusy} className="mt-2 w-full h-10 rounded-xl bg-zinc-900 text-white text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-40">
           {reqBusy ? <><span className="w-4 h-4 rounded-full border-2 border-white/30 border-t-white animate-spin" />Building your feature…</> : <><Wand2 size={16} />Add feature</>}
@@ -475,17 +523,17 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
     if (withCore) return (
       <>
         <div className="text-xs font-bold text-zinc-500 uppercase tracking-wide mb-2">In your demo</div>
-        <div className="grid grid-cols-3 gap-2 mb-5">{core.map(coreTile)}{on.map((p) => tile(p, true))}{customOn.map((r) => customTile(r, true))}</div>
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(84px,1fr))] gap-2 mb-5">{core.map(coreTile)}{on.map((p) => tile(p, true))}{customOn.map((r) => customTile(r, true))}</div>
         <div className="text-xs font-bold text-zinc-500 uppercase tracking-wide mb-2">Add · drag or click</div>
-        {off.length || customOff.length ? <div className="grid grid-cols-3 gap-2">{off.map((p) => tile(p, false))}{customOff.map((r) => customTile(r, false))}</div> : <div className="text-sm text-zinc-500">Everything is in your demo.</div>}
+        {off.length || customOff.length ? <div className="grid grid-cols-[repeat(auto-fill,minmax(84px,1fr))] gap-2">{off.map((p) => tile(p, false))}{customOff.map((r) => customTile(r, false))}</div> : <div className="text-sm text-zinc-500">Everything is in your demo.</div>}
         {requestBox}
       </>
     );
     return (
       <>
-        {(on.length > 0 || withCore) && <><div className="text-xs font-bold text-zinc-500 uppercase tracking-wide mb-2">In your demo</div><div className="grid grid-cols-3 gap-2 mb-5">{withCore && core.map(coreTile)}{on.map((p) => tile(p, true))}</div></>}
+        {(on.length > 0 || withCore) && <><div className="text-xs font-bold text-zinc-500 uppercase tracking-wide mb-2">In your demo</div><div className="grid grid-cols-[repeat(auto-fill,minmax(84px,1fr))] gap-2 mb-5">{withCore && core.map(coreTile)}{on.map((p) => tile(p, true))}</div></>}
         <div className="text-xs font-bold text-zinc-500 uppercase tracking-wide mb-2">Add · drag or click</div>
-        {off.length ? <div className="grid grid-cols-3 gap-2">{off.map((p) => tile(p, false))}</div> : <div className="text-sm text-zinc-500">Everything is in your demo.</div>}
+        {off.length ? <div className="grid grid-cols-[repeat(auto-fill,minmax(84px,1fr))] gap-2">{off.map((p) => tile(p, false))}</div> : <div className="text-sm text-zinc-500">Everything is in your demo.</div>}
       </>
     );
   };
@@ -506,22 +554,32 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
         </div>
         <div className="flex-1" />
         {share
-          ? <button type="button" onClick={() => setDrawer("share")} className="h-10 px-4 rounded-xl border border-zinc-300 bg-white font-semibold text-sm flex items-center gap-2"><Share2 size={16} />Share</button>
+          ? <button type="button" onClick={() => setDrawer("share")} className="relative h-10 px-4 rounded-xl border border-zinc-300 bg-white font-semibold text-sm flex items-center gap-2"><Share2 size={16} />Share{unseen > 0 && <Dot n={unseen} />}</button>
           : <button type="button" onClick={() => say("Sharing is coming soon")} className="h-10 px-4 rounded-xl border border-zinc-300 bg-white font-semibold text-sm flex items-center gap-2">Share <Soon /></button>}
         <button type="button" onClick={() => setDrawer("design")} className="h-10 px-4 rounded-xl bg-zinc-900 text-white font-semibold text-sm flex items-center gap-2"><Palette size={16} />Design · {getDesign(demo.blueprint.design).name}</button>
       </header>
 
       <div className="flex-1 flex min-h-0">
         {mode === "edit" && (
-          <aside className="w-80 shrink-0 bg-white border-r border-zinc-200 p-4 overflow-y-auto">
+          <>
+          <aside data-panel className="shrink-0 bg-white p-4 overflow-y-auto" style={{ width: panelW }}>
             <div className="flex gap-1 bg-zinc-100 rounded-xl p-1 mb-4">
-              {[["features", "Features", Puzzle], ["modules", "Modules", Boxes]].map(([k, l, Icon]) => (
-                <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)} className={"flex-1 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1 " + (tab === k ? "bg-white shadow-sm" : "text-zinc-500")}><Icon size={14} />{l}</button>
+              {[["features", "Features", Puzzle], ["modules", "Modules", Boxes], ...(share ? [["feedback", "Feedback", MessageSquareHeart]] : [])].map(([k, l, Icon]) => (
+                <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)} className={"relative flex-1 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1 " + (tab === k ? "bg-white shadow-sm" : "text-zinc-500")}><Icon size={14} />{l}{k === "feedback" && unseen > 0 && <Dot n={unseen} />}</button>
               ))}
             </div>
             {tab === "features" && panel(FEATURES, true)}
             {tab === "modules" && <><div className="text-xs text-zinc-500 mb-3">How the app reaches people outside it.</div>{panel(MODULES.filter((m) => m.id === "mod.email" || m.id === "mod.sms"))}</>}
+            {tab === "feedback" && share && (
+              <FeedbackPanel demo={demo} api={share} say={say} onSeen={() => setUnseen(0)} openShare={() => setDrawer("share")}
+                onAddFeature={(t) => { setReqText(t.slice(0, 300)); setReqNote(""); setTab("features"); setTimeout(() => { const el = reqRef.current; if (el) { el.scrollIntoView({ block: "center", behavior: "smooth" }); el.focus(); } }, 50); }} />
+            )}
           </aside>
+          <div role="separator" aria-orientation="vertical" aria-label="Panel width" title="Drag to make the panel wider" tabIndex={0} data-panel-handle
+            onPointerDown={startResize} onDoubleClick={() => keepW(PANEL_MIN)}
+            onKeyDown={(e) => { if (e.key === "ArrowRight") keepW(panelW + 40); if (e.key === "ArrowLeft") keepW(panelW - 40); }}
+            className="w-1.5 shrink-0 cursor-col-resize bg-zinc-200 hover:bg-zinc-400 active:bg-zinc-500 transition-colors" />
+          </>
         )}
         <main className={"flex-1 overflow-y-auto p-5 " + (mode === "try" && device === "desktop" ? "px-16" : "")}
           onDragOver={(e) => { if (dragging) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; } }}

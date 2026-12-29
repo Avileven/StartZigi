@@ -1,6 +1,7 @@
 // ============================================================
 // FILE DESTINATION: app/api/lab-demo/route.js  (NEW file)
 // Created: 2026-12-25
+// Changed: 2026-12-29: the feature question, and the viewer's earlier answer to it.
 //
 // The public side of a shared demo (startzig.com/d/<code>). No sign-in needed to look.
 //   GET ?code=<code>  -> the demo, the two questions and the owner's first name.
@@ -10,7 +11,7 @@
 // ============================================================
 import { NextResponse } from "next/server";
 import { db } from "../_ai/common.js";
-import { userOf, shareByCode, s, OUR_QUESTION } from "../_ai/share.js";
+import { userOf, shareByCode, s, OUR_QUESTION, FEATURE_QUESTION, dbRead } from "../_ai/share.js";
 
 export const dynamic = "force-dynamic";
 
@@ -22,12 +23,12 @@ export async function GET(req) {
   const isOwner = !!(user && user.id === share.user_id);
   let mine = null;
   if (user && !isOwner) {
-    const r = await db(`lab_feedback?share_id=eq.${share.id}&user_id=eq.${user.id}&select=q1_score,q1_missing,q2_score,q2_missing,note,updated_at`);
+    const r = await dbRead(`lab_feedback?share_id=eq.${share.id}&user_id=eq.${user.id}&select=q1_score,q1_missing,q2_score,q2_missing,note,feature,updated_at`, ["feature"]);
     mine = r.ok && Array.isArray(r.data) && r.data[0] ? r.data[0] : null;
   }
   if (!isOwner) await db("rpc/lab_share_view", { method: "POST", body: JSON.stringify({ p_code: share.code }) });
   return NextResponse.json({
     demo: share.demo, app: share.app || "", owner: String(share.owner_name || "").split(" ")[0] || "the founder",
-    ourQuestion: OUR_QUESTION, question: share.question || "", isOwner, signedIn: !!user, mine,
+    ourQuestion: OUR_QUESTION, featureQuestion: FEATURE_QUESTION, question: share.question || "", isOwner, signedIn: !!user, mine,
   }, { headers: { "Cache-Control": "no-store" } });
 }

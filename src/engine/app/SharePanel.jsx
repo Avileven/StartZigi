@@ -1,6 +1,7 @@
 "use client";
 // StartZig Language - the Share window in the editor
 // Created: 2026-12-25 (approved 25.12)
+// Changed: 2026-12-29: the feedback moved to the Feedback tab in the editor (FeedbackPanel.jsx); this window is only for sharing.
 // Target path in the project: src/engine/app/SharePanel.jsx
 //
 // A link anyone can open (no account to look), an on/off switch, a new link, the owner's own question,
@@ -13,11 +14,9 @@
 //   say(text)   a short message at the bottom of the screen
 
 import { useEffect, useState } from "react";
-import { Link2, Copy, RefreshCw, Mail, Trash2, Eye, MessageSquareHeart, UserPlus } from "lucide-react";
+import { Link2, Copy, RefreshCw, Mail, Eye } from "lucide-react";
 import { shareMeta } from "./shareMeta.js";
 
-const avg = (xs) => (xs.length ? Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 10) / 10 : null);
-const when = (t) => { try { return new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short" }); } catch { return ""; } };
 
 export default function SharePanel({ demo, api, onShared, say }) {
   const [st, setSt] = useState({ loading: true });
@@ -25,7 +24,6 @@ export default function SharePanel({ demo, api, onShared, say }) {
   const [question, setQuestion] = useState("");
   const [email, setEmail] = useState("");
   const [confirmNew, setConfirmNew] = useState(false);
-  const [confirmDel, setConfirmDel] = useState(null);
   const [err, setErr] = useState("");
 
   async function refresh() {
@@ -60,17 +58,10 @@ export default function SharePanel({ demo, api, onShared, say }) {
     if (r && r.ok) { setEmail(""); setSt((x) => ({ ...x, invitesLeft: r.left })); say(`Invite sent to ${to}`); return; }
     setErr({ BAD_EMAIL: "That email address doesn't look right.", DAY_LIMIT: "You've sent 10 invites today. You can send more tomorrow, or copy the link and share it yourself.", LINK_OFF: "Turn the link on to invite people." }[r && r.error] || "The email wasn't sent. Try again.");
   }
-  async function remove(id) {
-    const r = await api.remove(id).catch(() => ({ error: "FAILED" }));
-    setConfirmDel(null);
-    if (r && r.ok) { setSt((x) => ({ ...x, feedback: x.feedback.filter((f) => f.id !== id) })); say("Answer deleted"); }
-    else setErr("That answer wasn't deleted. Try again.");
-  }
-
   if (st.loading) return <div className="py-10 flex justify-center"><span className="w-6 h-6 rounded-full border-[3px] border-zinc-200 border-t-zinc-900 animate-spin" /></div>;
   if (st.signedOut) return (
     <div data-share-signin className="text-sm">
-      <p className="text-zinc-600">Sign in to get a link to your demo. Anyone can open the link; you'll see their feedback here.</p>
+      <p className="text-zinc-600">Sign in to get a link to your demo. Anyone can open the link; you'll see their feedback in the Feedback tab.</p>
       <a href={api.signInHref} className="mt-4 inline-flex h-11 px-5 rounded-xl bg-zinc-900 text-white font-semibold items-center">Sign in to share</a>
       <p className="text-xs text-zinc-400 mt-3">Your demo stays in this browser and is waiting for you when you come back.</p>
     </div>
@@ -83,8 +74,8 @@ export default function SharePanel({ demo, api, onShared, say }) {
       <p className="text-zinc-600">Get a link to your demo. Paste it in a post or a message, or send it by email from here.</p>
       <ul className="mt-3 space-y-1.5 text-zinc-600">
         <li>• Anyone with the link can click around. No account needed to look.</li>
-        <li>• Viewers answer two quick questions. To send them, they sign in to StartZig.</li>
-        <li>• Only you see the answers, here.</li>
+        <li>• Viewers answer a few quick questions. To send them, they sign in to StartZig.</li>
+        <li>• Only you see the answers, in the Feedback tab.</li>
       </ul>
       {err && <div className="text-rose-700 mt-3">{err}</div>}
       <button type="button" onClick={create} disabled={!!busy} className="mt-5 h-11 px-5 rounded-xl bg-zinc-900 text-white font-semibold flex items-center gap-2 disabled:opacity-50"><Link2 size={16} />{busy ? "Making your link…" : "Create link"}</button>
@@ -92,11 +83,6 @@ export default function SharePanel({ demo, api, onShared, say }) {
   );
 
   const link = api.linkOf(s.code);
-  const fb = st.feedback || [];
-  const q1 = avg(fb.map((f) => f.q1_score).filter((x) => typeof x === "number"));
-  const sameQ = fb.filter((f) => s.question && f.q2_text === s.question);
-  const q2 = avg(sameQ.map((f) => f.q2_score).filter((x) => typeof x === "number"));
-  const joined = fb.filter((f) => f.joined_via_link).length;
   const saveQuestion = () => { if (question.trim() !== (s.question || "")) change({ question: question.trim() }, question.trim() ? "Question saved" : "Question removed"); };
 
   return (
@@ -128,8 +114,9 @@ export default function SharePanel({ demo, api, onShared, say }) {
 
       <section className="border-t border-zinc-100 pt-5">
         <div className="font-semibold">The questions viewers answer</div>
-        <div className="text-xs text-zinc-500 mt-1">Each on a scale of 1 to 10, then a place for anything else.</div>
+        <div className="text-xs text-zinc-500 mt-1">The scores are 1 to 10. There is also a place for anything else. The answers show up in the Feedback tab.</div>
         <div className="mt-3 rounded-xl bg-zinc-50 border border-zinc-200 px-3 py-2 text-zinc-600"><span className="text-xs text-zinc-400 block">Always asked</span>{st.ourQuestion}</div>
+        <div className="mt-2 rounded-xl bg-zinc-50 border border-zinc-200 px-3 py-2 text-zinc-600" data-feature-asked><span className="text-xs text-zinc-400 block">Always asked, in their words</span>{st.featureQuestion || "What feature would you consider adding?"}</div>
         <label htmlFor="sz-myq" className="block text-xs text-zinc-500 mt-3 mb-1">Your own question (optional)</label>
         <input id="sz-myq" value={question} onChange={(e) => setQuestion(e.target.value.slice(0, 200))} onBlur={saveQuestion} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.target.blur(); } }}
           placeholder="e.g. Would you pay $5 a month for this?" className="w-full h-10 rounded-xl border border-zinc-200 px-3 outline-none focus:border-zinc-900" />
@@ -147,53 +134,6 @@ export default function SharePanel({ demo, api, onShared, say }) {
 
       {err && <div className="text-rose-700" role="alert">{err}</div>}
 
-      <section className="border-t border-zinc-100 pt-5" data-feedback>
-        <div className="font-semibold flex items-center gap-1.5"><MessageSquareHeart size={16} />Feedback · {fb.length}</div>
-        {fb.length === 0 ? <div className="text-zinc-500 mt-2">No answers yet. Share the link and they'll show up here.</div> : (
-          <>
-            <div className="grid grid-cols-2 gap-2 mt-3">
-              <Stat label={st.ourQuestion} value={q1} />
-              {s.question ? <Stat label={s.question} value={q2} /> : <div className="rounded-xl border border-dashed border-zinc-200 p-3 text-xs text-zinc-400">Add your own question above to see its average here.</div>}
-            </div>
-            {joined > 0 && <div className="mt-2 text-xs text-emerald-700 flex items-center gap-1"><UserPlus size={13} />{joined} joined StartZig through your link</div>}
-            <div className="mt-4 space-y-2">
-              {fb.map((f) => (
-                <div key={f.id} data-answer className="rounded-xl border border-zinc-200 p-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold">{f.name || "Someone"}</span>
-                    <span className="flex items-center gap-2 text-xs text-zinc-400">{when(f.updated_at || f.created_at)}
-                      {confirmDel === f.id ? (
-                        <><button type="button" onClick={() => remove(f.id)} className="rounded bg-rose-600 text-white px-2 py-0.5 font-semibold">Delete</button><button type="button" onClick={() => setConfirmDel(null)} className="rounded border border-zinc-300 px-2 py-0.5 text-zinc-600">Keep</button></>
-                      ) : <button type="button" aria-label={`Delete the answer of ${f.name || "someone"}`} onClick={() => setConfirmDel(f.id)} className="hover:text-rose-600"><Trash2 size={14} /></button>}
-                    </span>
-                  </div>
-                  <Answer text={f.q1_text} score={f.q1_score} missing={f.q1_missing} />
-                  {f.q2_text && <Answer text={f.q2_text} score={f.q2_score} missing={f.q2_missing} />}
-                  {f.note && <div className="mt-2 text-zinc-700 whitespace-pre-line">“{f.note}”</div>}
-                </div>
-              ))}
-            </div>
-          </>
-        )}
-      </section>
-    </div>
-  );
-}
-
-function Stat({ label, value }) {
-  return (
-    <div className="rounded-xl bg-zinc-50 border border-zinc-200 p-3">
-      <div className="text-2xl font-extrabold">{value === null ? "–" : value}<span className="text-sm text-zinc-400 font-semibold">/10</span></div>
-      <div className="text-xs text-zinc-500 mt-0.5 line-clamp-2">{label}</div>
-    </div>
-  );
-}
-function Answer({ text, score, missing }) {
-  return (
-    <div className="mt-2">
-      <div className="flex items-start justify-between gap-3 text-xs text-zinc-500"><span className="line-clamp-2">{text}</span>
-        <span className={"shrink-0 font-bold rounded px-1.5 py-0.5 " + (score === null || score === undefined ? "bg-zinc-100 text-zinc-500" : score >= 8 ? "bg-emerald-50 text-emerald-700" : score >= 6 ? "bg-amber-50 text-amber-800" : "bg-rose-50 text-rose-700")}>{score === null || score === undefined ? "Not enough info" : `${score}/10`}</span></div>
-      {missing && <div className="text-xs text-zinc-600 mt-1">Missing: {missing}</div>}
     </div>
   );
 }

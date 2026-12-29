@@ -1,6 +1,7 @@
 "use client";
 // StartZig Language - a shared demo (startzig.com/d/<code>)
 // Created: 2026-12-25 (approved 25.12)
+// Changed: 2026-12-29: one more, optional question: "What feature would you consider adding?".
 // Target path in the project: src/engine/app/SharedDemo.jsx
 //
 // What a person who opened a shared link sees: the demo as in Preview (no editor, nothing is saved),
@@ -47,6 +48,7 @@ export default function SharedDemo({ code, load, send, loginHref, registerHref, 
   const [q1, setQ1] = useState(empty());
   const [q2, setQ2] = useState(empty());
   const [note, setNote] = useState("");
+  const [feature, setFeature] = useState(""); // 29.12: "What feature would you consider adding?"
   const [error, setError] = useState("");
   const [owner, setOwner] = useState("the founder");
   const [nudge, setNudge] = useState(false);
@@ -61,14 +63,14 @@ export default function SharedDemo({ code, load, send, loginHref, registerHref, 
       if (!r || r.off || !r.demo) { setInfo({ off: true }); return; }
       const d = migrateDemo(r.demo);
       demoRef.current = d; setDemo(d); setInfo(r); setOwner(r.owner || "the founder");
-      if (r.mine) { setQ1(fromRow(r.mine.q1_score, r.mine.q1_missing)); setQ2(fromRow(r.mine.q2_score, r.mine.q2_missing)); setNote(r.mine.note || ""); }
+      if (r.mine) { setQ1(fromRow(r.mine.q1_score, r.mine.q1_missing)); setQ2(fromRow(r.mine.q2_score, r.mine.q2_missing)); setNote(r.mine.note || ""); setFeature(r.mine.feature || ""); }
       // answers written before signing in: send them now
       const p = store.get(KEY(code));
       if (p && (r.isOwner || Date.now() - (p.at || 0) > WEEK)) store.del(KEY(code));
       else if (p && r.signedIn && !auto.current) {
         auto.current = true;
         const a = p.answers || {};
-        setQ1(a.q1 || empty()); setQ2(a.q2 || empty()); setNote(a.note || "");
+        setQ1(a.q1 || empty()); setQ2(a.q2 || empty()); setNote(a.note || ""); setFeature(a.feature || "");
         setOpen(true); await submit(a, p.at);
       }
     })();
@@ -89,7 +91,7 @@ export default function SharedDemo({ code, load, send, loginHref, registerHref, 
     setStep("form");
   }
 
-  const answers = () => ({ q1, q2: info && info.question ? q2 : null, note: note.trim() });
+  const answers = () => ({ q1, q2: info && info.question ? q2 : null, feature: feature.trim(), note: note.trim() });
   const ready = q1.score !== undefined && (!(info && info.question) || q2.score !== undefined);
   function onSend() {
     if (!ready) return;
@@ -179,6 +181,11 @@ export default function SharedDemo({ code, load, send, loginHref, registerHref, 
                 {info.mine && <div className="text-xs text-zinc-500">You answered before. You can change your answer.</div>}
                 <Question n={1} text={info.ourQuestion} hi="Very likely" value={q1} onChange={setQ1} />
                 {asked && <Question n={2} text={info.question} hi="Completely" value={q2} onChange={setQ2} />}
+                <div>
+                  <label htmlFor="sz-feature" className="block font-semibold text-sm mb-2">{info.featureQuestion || "What feature would you consider adding?"}</label>
+                  <textarea id="sz-feature" data-feature-q value={feature} onChange={(e) => setFeature(e.target.value.slice(0, 300))} rows={2} placeholder="Optional"
+                    className="w-full rounded-xl border border-zinc-200 p-3 text-sm outline-none focus:border-zinc-900 resize-none" />
+                </div>
                 <div>
                   <label htmlFor="sz-note" className="block font-semibold text-sm mb-2">Anything else you'd like to tell the founder?</label>
                   <textarea id="sz-note" value={note} onChange={(e) => setNote(e.target.value.slice(0, 1500))} rows={4} placeholder="Optional"
