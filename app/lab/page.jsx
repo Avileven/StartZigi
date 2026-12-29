@@ -48,7 +48,7 @@ const share = {
   invite: (demoId, email) => call("/api/lab-invite", "POST", { demoId, email }),
   remove: (id) => call(`/api/lab-share?feedback=${encodeURIComponent(id)}`, "DELETE"),
   linkOf: (code) => `${typeof window !== "undefined" ? window.location.origin : "https://www.startzig.com"}/d/${code}`,
-  signInHref: "/login?next=/lab",
+  signInHref: "/lab/join?next=/lab", // 29.12: the Lab's own sign-in (app/lab/join)
 };
 
 const ask = async (prompt) => {

@@ -3,6 +3,7 @@
 // Created: 2026-12-22
 // Changed: 2026-12-28: fits phones: a ☰ menu opens all tabs from the side, smaller titles, one-column grids;
 // the top menu hides its scrollbar and shows an arrow when more tabs are hidden.
+// Changed: 2026-12-29 (later): more room in the strip under the hero on a phone; ?debug=img (kit.jsx ImgDebug).
 // Changed: 2026-12-29: every demo opens on a home page (sections/Home.jsx); the logo goes there (no "Home" tab: founder, 29.12).
 // Changed: 2026-12-27: a "Viewing as <role> | <role>" switch on top replaces the hidden "Admin" link; viewing as the other
 // side of a marketplace, the top menu is theirs; in a marketplace that side gets a clear "Add a <thing>" bar on its first page.
@@ -14,7 +15,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Bell, Sparkles, LayoutGrid, Users, Wand2, Home, Mail, Flame, BookOpen, Menu, X, ChevronRight } from "lucide-react";
-import { DemoCtx, Text, Img, Zone, useDemo } from "./kit";
+import { DemoCtx, Text, Img, Zone, useDemo, ImgDebug } from "./kit";
 import { makeActions, pagesFor, sidesOf, roleName, mainEntity } from "./runtime.js";
 import { SECTION_VIEWS } from "./sections/index.js";
 import { RecordView } from "./sections/Detail";
@@ -127,6 +128,7 @@ function Shell() {
   return (
     <div data-skin={design.id} className="sz bg-white rounded-2xl border border-zinc-200 overflow-hidden min-h-[640px] flex flex-col" dir="ltr">
       <style>{skinCss(design.id) + NARROW_CSS}</style>
+      {c.mode !== "edit" && <ImgDebug />}
       {adminPages.length > 0 && (
         // 27.12: the demo shows both sides of the idea; say so, with the roles' own names (before: a hidden "Admin" link)
         <div className="flex items-center gap-2 px-4 md:px-6 py-2 bg-zinc-900 text-white text-xs whitespace-nowrap overflow-x-auto" data-view-as>
@@ -253,6 +255,7 @@ const NARROW_CSS = `
   .sz [data-hero] .w-72.h-72 { width: 12rem; height: 12rem; }
   .sz [data-hero] .justify-between { flex-wrap: wrap; }
   .sz [data-strip] { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .sz [data-strip] > div { justify-content: flex-start; padding: 0.75rem 1.25rem; line-height: 1.25; }
 }
 @media (max-width: 639px) {
   .sz .sz-main .grid.grid-cols-2:not([data-keep]), .sz .sz-main .grid.grid-cols-3, .sz .sz-main .grid[class*="grid-cols-["] { grid-template-columns: minmax(0, 1fr) !important; }

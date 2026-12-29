@@ -115,6 +115,7 @@ export function Img({ k, word, n = 0, className = "", round = false, editable = 
   const [picking, setPicking] = useState(false);
   const [hidden, setHidden] = useState(null);
   const box = useRef(null);
+  const imgRef = useRef(null);
   useEffect(() => { let on = true; loadHidden().then((h) => { if (on) setHidden(h); }); return () => { on = false; }; }, []);
   const chosen = ctx.demo.images && ctx.demo.images[k];
   const libId = typeof chosen === "string" && chosen.startsWith("lib:") ? chosen.slice(4) : null;
@@ -122,6 +123,13 @@ export function Img({ k, word, n = 0, className = "", round = false, editable = 
   const pick = libId ? { id: libId, alt: "" } : pickFor(ctx.demo, k, word, n, hidden || new Set());
   const id = pick.id;
   useEffect(() => { setStage(0); setLoaded(false); }, [id, own]);
+  // 29.12: a picture that finished before its "load" was heard (seen on phones) still shows
+  useEffect(() => {
+    const el = imgRef.current;
+    if (el && el.complete && el.naturalWidth > 0) setLoaded(true);
+    const t = setTimeout(() => { const e2 = imgRef.current; if (e2 && e2.complete && e2.naturalWidth > 0) setLoaded(true); }, 1500);
+    return () => clearTimeout(t);
+  }, [id, own, stage]);
   const from = stage === 0 && ourUrl(id, 480) ? ourUrl : unsplashUrl;
   const big = k === "hero";
   const sizes = big ? "(max-width: 767px) 100vw, 60vw" : round ? "96px" : "(max-width: 639px) 100vw, 360px";
@@ -129,9 +137,9 @@ export function Img({ k, word, n = 0, className = "", round = false, editable = 
   const show = own || stage < 2;
   return (
     <div ref={box} className={(className.includes("absolute") ? "" : "relative ") + "overflow-hidden group/img " + (round ? "rounded-full " : "") + className} style={{ background: TONES[n % TONES.length] }}
-      onClick={canEdit ? (e) => { e.stopPropagation(); setPicking(true); } : undefined} data-img={k}>
+      onClick={canEdit ? (e) => { e.stopPropagation(); setPicking(true); } : undefined} data-img={k} data-stage={own ? "own" : stage === 0 && ourUrl(id, 480) ? "ours" : stage < 2 ? "unsplash" : "failed"}>
       {show && (
-        <img src={own || from(id, big ? 1400 : 480)} srcSet={own ? undefined : srcSetOf(id, from)} sizes={own ? undefined : sizes} alt={pick.alt || ""} loading={big ? "eager" : "lazy"} decoding="async"
+        <img ref={imgRef} src={own || from(id, big ? 1400 : 480)} srcSet={own ? undefined : srcSetOf(id, from)} sizes={own ? undefined : sizes} alt={pick.alt || ""} loading={big ? "eager" : "lazy"} decoding="async"
           className={"relative w-full h-full object-cover transition-opacity duration-300 " + (own || loaded ? "opacity-100" : "opacity-0")}
           style={{ objectPosition: word === "portrait" ? "center 30%" : "center" }}
           onLoad={() => setLoaded(true)} onError={() => { if (!own) setStage((s) => (s === 0 && ourUrl(id, 480) ? 1 : 2)); }} />
@@ -242,3 +250,27 @@ export const ago = (t) => {
   if (h < 24) return `${h} h ago`;
   return `${Math.round(h / 24)} d ago`;
 };
+
+/** 29.12: ?debug=img on a demo page: a small list of how each picture loaded (for the founder's phone). */
+export function ImgDebug() {
+  const [rows, setRows] = useState([]);
+  const [on, setOn] = useState(false);
+  useEffect(() => { try { setOn(new URLSearchParams(window.location.search).get("debug") === "img"); } catch {} }, []);
+  useEffect(() => {
+    if (!on) return undefined;
+    const look = () => setRows([...document.querySelectorAll("[data-img]")].slice(0, 12).map((b) => {
+      const i = b.querySelector("img");
+      let host = "-";
+      try { host = i && i.currentSrc ? new URL(i.currentSrc).host.split(".")[0] + " " + (i.currentSrc.match(/-(480|1400)\.jpg|w=(\d+)/) || [""])[0] : "-"; } catch {}
+      return { k: b.getAttribute("data-img"), stage: b.getAttribute("data-stage"), host, done: i ? (i.complete ? (i.naturalWidth > 0 ? "ok " + i.naturalWidth : "broken") : "loading") : "no img", shown: i ? getComputedStyle(i).opacity : "-" };
+    }));
+    look(); const t = setInterval(look, 1500); return () => clearInterval(t);
+  }, [on]);
+  if (!on) return null;
+  return (
+    <div data-img-debug style={{ position: "fixed", left: 8, top: 8, zIndex: 9999, background: "rgba(0,0,0,.85)", color: "#fff", font: "11px/1.35 monospace", padding: 8, borderRadius: 8, maxWidth: "95vw" }}>
+      <div>pictures · {typeof window !== "undefined" ? window.innerWidth + "px x" + (window.devicePixelRatio || 1) : ""}</div>
+      {rows.map((r, n) => <div key={n}>{r.k}: {r.stage} | {r.host} | {r.done} | shown {r.shown}</div>)}
+    </div>
+  );
+}

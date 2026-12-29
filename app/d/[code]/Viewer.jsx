@@ -1,6 +1,7 @@
 // ============================================================
 // FILE DESTINATION: app/d/[code]/Viewer.jsx  (NEW file)
 // Created: 2026-12-25
+// Changed: 2026-12-29: sign in and sign up go to the Lab's own page (/lab/join), not the old /login and /register.
 // The client side of a shared demo page: connects the engine's SharedDemo to the site
 // (the Supabase session, the sign-in pages with ?next= back here, and the existing Google button).
 // ============================================================
@@ -27,7 +28,7 @@ export default function Viewer({ code }) {
   const ask = async (prompt) => { const r = await InvokeLLM({ prompt, creditType: "sys" }); return r && r.response; };
   return (
     <SharedDemo code={code} load={load} send={send} ask={ask}
-      loginHref={`/login?next=${encodeURIComponent(here)}`} registerHref={`/register?next=${encodeURIComponent(here)}`}
+      loginHref={`/lab/join?next=${encodeURIComponent(here)}`} registerHref={`/lab/join?mode=new&next=${encodeURIComponent(here)}`}
       google={<GoogleSignInButton next={here} />} />
   );
 }

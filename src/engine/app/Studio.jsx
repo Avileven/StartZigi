@@ -4,6 +4,8 @@
 // Changed: 2026-12-27: a request with several things builds each one (tabs first, then screens that can show their records).
 // Changed: 2026-12-26: the live builder – while the demo is built, the app is drawn as it is decided (BuildPreview.jsx).
 // Created: 2026-12-21. Changed 2026-12-25: Share (a link, the owner's question, email invites, the feedback that came in).
+// Changed: 2026-12-29 (later): on a phone the demo takes the whole screen and the panel opens from an "Edit" button
+//   as a sheet from the bottom; the header keeps only My demos, Share and Design.
 // Changed: 2026-12-29: a Feedback tab next to Features and Modules (FeedbackPanel.jsx), a dot on Share and on that tab when
 //   new feedback came, the email link opens a demo on that tab (/lab?demo=<id>&tab=feedback), and the left panel can be made wider.
 // Changed: 2026-12-28: a Desktop / Tablet / Phone switch shows the demo at that width (DeviceFrame.jsx).
@@ -109,6 +111,15 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
   const [approved, setApproved] = useState([]);
   // 29.12: how many answers came since the owner last opened the Feedback tab, and the left panel's width
   const [unseen, setUnseen] = useState(0);
+  // 29.12: a phone (below 768px): the panel is a sheet, opened by the Edit button
+  const [phone, setPhone] = useState(false);
+  const [sheet, setSheet] = useState(false);
+  useEffect(() => {
+    let m; try { m = window.matchMedia("(max-width: 767px)"); } catch { return undefined; }
+    const on = () => setPhone(m.matches); on();
+    if (m.addEventListener) m.addEventListener("change", on); else m.addListener(on);
+    return () => { if (m.removeEventListener) m.removeEventListener("change", on); else m.removeListener(on); };
+  }, []);
   const [panelW, setPanelW] = useState(PANEL_MIN);
   const reqRef = useRef(null);
   const sideRef = useRef("customer");
@@ -208,6 +219,7 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
     setFocus((f) => ({ link: t.link, n: (f ? f.n : 0) + 1 }));
   }
   function add(id) {
+    setSheet(false); // on a phone: back to the demo, to see what was added
     const d = demoRef.current;
     const r = addPart(d.parts, id, d.base);
     if (r.error) { say(r.error); return; }
@@ -538,31 +550,9 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
     );
   };
 
-  return (
-    <div className="h-screen flex flex-col bg-zinc-100 text-zinc-900" dir="ltr">
-      <header className="h-16 shrink-0 bg-white border-b border-zinc-200 flex items-center px-5 gap-3">
-        <button type="button" onClick={backToDemos} className="flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-900"><ArrowLeft size={16} />My demos</button>
-        <span className="font-extrabold">Start<span className="text-rose-600">Zig</span></span>
-        <button type="button" onClick={() => setDrawer("understood")} className="text-xs text-zinc-500 hover:text-zinc-900 flex items-center gap-1 ml-2"><Info size={14} />What we understood</button>
-        <div className="flex-1" />
-        <Seg value={mode} onChange={setMode} options={[["edit", "Edit"], ["try", "Preview"]]} />
-        <div className="flex bg-zinc-100 rounded-xl p-1" data-device-switch>
-          {DEVICES.map((x) => { const I = { desktop: Monitor, tablet: Tablet, phone: Smartphone }[x.id]; return (
-            <button key={x.id} type="button" aria-pressed={device === x.id} title={x.name} aria-label={x.name} onClick={() => setDevice(x.id)}
-              className={"px-2.5 py-1.5 rounded-lg " + (device === x.id ? "bg-white shadow-sm" : "text-zinc-500")}><I size={16} /></button>
-          ); })}
-        </div>
-        <div className="flex-1" />
-        {share
-          ? <button type="button" onClick={() => setDrawer("share")} className="relative h-10 px-4 rounded-xl border border-zinc-300 bg-white font-semibold text-sm flex items-center gap-2"><Share2 size={16} />Share{unseen > 0 && <Dot n={unseen} />}</button>
-          : <button type="button" onClick={() => say("Sharing is coming soon")} className="h-10 px-4 rounded-xl border border-zinc-300 bg-white font-semibold text-sm flex items-center gap-2">Share <Soon /></button>}
-        <button type="button" onClick={() => setDrawer("design")} className="h-10 px-4 rounded-xl bg-zinc-900 text-white font-semibold text-sm flex items-center gap-2"><Palette size={16} />Design · {getDesign(demo.blueprint.design).name}</button>
-      </header>
-
-      <div className="flex-1 flex min-h-0">
-        {mode === "edit" && (
-          <>
-          <aside data-panel className="shrink-0 bg-white p-4 overflow-y-auto" style={{ width: panelW }}>
+  // the panel's content: beside the demo on a computer, in the Edit sheet on a phone
+  const panelBody = (
+    <>
             <div className="flex gap-1 bg-zinc-100 rounded-xl p-1 mb-4">
               {[["features", "Features", Puzzle], ["modules", "Modules", Boxes], ...(share ? [["feedback", "Feedback", MessageSquareHeart]] : [])].map(([k, l, Icon]) => (
                 <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)} className={"relative flex-1 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1 " + (tab === k ? "bg-white shadow-sm" : "text-zinc-500")}><Icon size={14} />{l}{k === "feedback" && unseen > 0 && <Dot n={unseen} />}</button>
@@ -572,8 +562,37 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
             {tab === "modules" && <><div className="text-xs text-zinc-500 mb-3">How the app reaches people outside it.</div>{panel(MODULES.filter((m) => m.id === "mod.email" || m.id === "mod.sms"))}</>}
             {tab === "feedback" && share && (
               <FeedbackPanel demo={demo} api={share} say={say} onSeen={() => setUnseen(0)} openShare={() => setDrawer("share")}
-                onAddFeature={(t) => { setReqText(t.slice(0, 300)); setReqNote(""); setTab("features"); setTimeout(() => { const el = reqRef.current; if (el) { el.scrollIntoView({ block: "center", behavior: "smooth" }); el.focus(); } }, 50); }} />
+                onAddFeature={(t) => { setReqText(t.slice(0, 300)); setReqNote(""); setTab("features"); setSheet(true); setTimeout(() => { const el = reqRef.current; if (el) { el.scrollIntoView({ block: "center", behavior: "smooth" }); el.focus(); } }, 50); }} />
             )}
+    </>
+  );
+
+  return (
+    <div className="h-screen flex flex-col bg-zinc-100 text-zinc-900" dir="ltr">
+      <header className="h-16 shrink-0 bg-white border-b border-zinc-200 flex items-center px-3 md:px-5 gap-2 md:gap-3">
+        <button type="button" onClick={backToDemos} className="flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-900"><ArrowLeft size={16} />My demos</button>
+        <span className="font-extrabold hidden md:inline">Start<span className="text-rose-600">Zig</span></span>
+        <button type="button" onClick={() => setDrawer("understood")} className="text-xs text-zinc-500 hover:text-zinc-900 hidden md:flex items-center gap-1 ml-2"><Info size={14} />What we understood</button>
+        <div className="flex-1" />
+        {!phone && <Seg value={mode} onChange={setMode} options={[["edit", "Edit"], ["try", "Preview"]]} />}
+        <div className="hidden md:flex bg-zinc-100 rounded-xl p-1" data-device-switch>
+          {DEVICES.map((x) => { const I = { desktop: Monitor, tablet: Tablet, phone: Smartphone }[x.id]; return (
+            <button key={x.id} type="button" aria-pressed={device === x.id} title={x.name} aria-label={x.name} onClick={() => setDevice(x.id)}
+              className={"px-2.5 py-1.5 rounded-lg " + (device === x.id ? "bg-white shadow-sm" : "text-zinc-500")}><I size={16} /></button>
+          ); })}
+        </div>
+        <div className="flex-1" />
+        {share
+          ? <button type="button" onClick={() => setDrawer("share")} className="relative h-10 px-3 md:px-4 rounded-xl border border-zinc-300 bg-white font-semibold text-sm flex items-center gap-2"><Share2 size={16} />Share{unseen > 0 && <Dot n={unseen} />}</button>
+          : <button type="button" onClick={() => say("Sharing is coming soon")} className="h-10 px-4 rounded-xl border border-zinc-300 bg-white font-semibold text-sm flex items-center gap-2">Share <Soon /></button>}
+        <button type="button" onClick={() => setDrawer("design")} aria-label={phone ? "Design" : undefined} className="h-10 px-3 md:px-4 rounded-xl bg-zinc-900 text-white font-semibold text-sm flex items-center gap-2"><Palette size={16} />{phone ? null : <>Design · {getDesign(demo.blueprint.design).name}</>}</button>
+      </header>
+
+      <div className="flex-1 flex min-h-0">
+        {mode === "edit" && !phone && (
+          <>
+          <aside data-panel className="shrink-0 bg-white p-4 overflow-y-auto" style={{ width: panelW }}>
+            {panelBody}
           </aside>
           <div role="separator" aria-orientation="vertical" aria-label="Panel width" title="Drag to make the panel wider" tabIndex={0} data-panel-handle
             onPointerDown={startResize} onDoubleClick={() => keepW(PANEL_MIN)}
@@ -581,19 +600,38 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
             className="w-1.5 shrink-0 cursor-col-resize bg-zinc-200 hover:bg-zinc-400 active:bg-zinc-500 transition-colors" />
           </>
         )}
-        <main className={"flex-1 overflow-y-auto p-5 " + (mode === "try" && device === "desktop" ? "px-16" : "")}
+        <main className={"flex-1 overflow-y-auto " + (phone ? "p-0" : "p-5 ") + (!phone && mode === "try" && device === "desktop" ? "px-16" : "")}
           onDragOver={(e) => { if (dragging) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; } }}
           onDrop={(e) => { if (!dragging) return; e.preventDefault(); const id = e.dataTransfer.getData("text/plain") || dragging; setDragging(null); if (id) add(id); }}>
           <div className={"rounded-2xl transition " + (dragging ? "outline outline-[3px] outline-dashed outline-rose-500 outline-offset-4" : "")}>
             {dragging && <div className="text-center text-sm font-semibold text-rose-600 mb-2">Drop here to add {getPart(dragging)?.name}</div>}
-            <DeviceFrame device={device}><DemoApp ctx={ctx} /></DeviceFrame>
+            {phone ? <DemoApp ctx={ctx} /> : <DeviceFrame device={device}><DemoApp ctx={ctx} /></DeviceFrame>}
           </div>
+          {phone && <div className="h-20" />}
         </main>
       </div>
 
+      {phone && !sheet && (
+        <button type="button" onClick={() => setSheet(true)} data-edit-open
+          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 h-12 px-6 rounded-full bg-zinc-900 text-white font-semibold text-sm flex items-center gap-2 shadow-xl">
+          <Puzzle size={16} />Edit{unseen > 0 && <Dot n={unseen} />}
+        </button>
+      )}
+      {phone && sheet && (
+        <div className="fixed inset-0 z-40 bg-black/40 flex items-end" onClick={() => setSheet(false)}>
+          <div data-sheet className="w-full h-[82vh] bg-white rounded-t-2xl flex flex-col" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Edit your demo">
+            <div className="flex items-center justify-between px-4 pt-3 pb-2 shrink-0">
+              <button type="button" onClick={() => { setSheet(false); setDrawer("understood"); }} className="text-xs text-zinc-500 flex items-center gap-1"><Info size={14} />What we understood</button>
+              <button type="button" aria-label="Close" onClick={() => setSheet(false)} className="w-9 h-9 rounded-full bg-zinc-100 flex items-center justify-center"><X size={18} /></button>
+            </div>
+            <div className="flex-1 overflow-y-auto px-4 pb-6" data-panel-phone>{panelBody}</div>
+          </div>
+        </div>
+      )}
+
       {drawer && (
         <div className="fixed inset-0 z-50 bg-black/40 flex justify-end" onClick={() => setDrawer(null)}>
-          <div className="w-[480px] h-full bg-white p-5 overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+          <div className="w-full max-w-[480px] h-full bg-white p-5 overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-1"><h2 className="text-xl font-extrabold">{drawer === "outbox" ? "Outbox" : drawer === "design" ? "Design" : drawer === "share" ? "Share your demo" : "What we understood"}</h2><button type="button" aria-label="Close" onClick={() => setDrawer(null)}><X size={20} /></button></div>
             {drawer === "share" ? (
               <div className="mt-4"><SharePanel demo={demo} api={share} say={say} onShared={(code) => mutate((x) => { x.share = { code }; })} /></div>

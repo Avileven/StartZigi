@@ -16,7 +16,9 @@ export default function LayoutWrapper({ children }) {
   // dashboard, where the terms dialog is shown; after accepting, a user with no venture continues to
   // create one. Sign-in pages, the terms pages and public venture pages are left alone.
   useEffect(() => {
-    const open = ["/dashboard", "/login", "/register", "/terms", "/privacypolicy", "/disclaimer", "/auth", "/reset-password"];
+    // [NEW 2026-12-29] the Demo Lab (/lab) and its shared demos (/d/<code>) have their own sign-up and are not
+    // sent to the old dashboard's terms dialog.
+    const open = ["/dashboard", "/login", "/register", "/terms", "/privacypolicy", "/disclaimer", "/auth", "/reset-password", "/lab", "/d"];
     const skip =
       open.some((p) => pathname === p || pathname?.startsWith(p + "/")) ||
       pathname?.includes("venture-landing") ||
@@ -63,6 +65,11 @@ export default function LayoutWrapper({ children }) {
 
   // [NEW 2026-12-21] The language lab (/lab) is a full screen of its own, like the arena.
   if (pathname === "/lab" || pathname?.startsWith("/lab/")) {
+    return <>{children}</>;
+  }
+
+  // [NEW 2026-12-29] A shared demo (/d/<code>) is a full screen of its own too: no dashboard, no mobile bar.
+  if (pathname?.startsWith("/d/")) {
     return <>{children}</>;
   }
 

@@ -1,6 +1,8 @@
 "use client";
 // StartZig Language - a shared demo (startzig.com/d/<code>)
 // Created: 2026-12-25 (approved 25.12)
+// Changed: 2026-12-29 (later): on a phone the feedback button is a round icon, so it doesn't hide the demo;
+//   ?debug=img shows how each picture loaded.
 // Changed: 2026-12-29: one more, optional question: "What feature would you consider adding?".
 // Target path in the project: src/engine/app/SharedDemo.jsx
 //
@@ -162,8 +164,9 @@ export default function SharedDemo({ code, load, send, loginHref, registerHref, 
             </div>
           )}
           <button type="button" data-give onClick={() => { setOpen(true); setNudge(false); if (step !== "login") setStep("form"); }}
-            className="h-12 px-5 rounded-full bg-zinc-900 text-white font-bold shadow-lg flex items-center gap-2 hover:bg-zinc-800">
-            <MessageSquareHeart size={18} />{info.mine ? "Update feedback" : "Give feedback"}
+            aria-label={info.mine ? "Update feedback" : "Give feedback"}
+            className="h-12 w-12 sm:w-auto sm:px-5 justify-center rounded-full bg-zinc-900 text-white font-bold shadow-lg flex items-center gap-2 hover:bg-zinc-800">
+            <MessageSquareHeart size={18} /><span className="hidden sm:inline">{info.mine ? "Update feedback" : "Give feedback"}</span>
           </button>
         </div>
       )}
