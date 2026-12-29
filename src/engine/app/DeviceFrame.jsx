@@ -44,6 +44,10 @@ function Frame({ d, children }) {
       observer.observe(document.head, { childList: true });
       doc.documentElement.className = document.documentElement.className;
       doc.body.className = document.body.className;
+      // a real phone or tablet shows no grey scrollbars; the frame on a computer would
+      const st = doc.createElement("style");
+      st.textContent = "html,body{scrollbar-width:none}html::-webkit-scrollbar,body::-webkit-scrollbar{display:none}";
+      doc.head.appendChild(st);
       doc.body.style.margin = "0";
       doc.body.style.background = "#fff";
       setMount(doc.body);

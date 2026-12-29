@@ -1,7 +1,8 @@
 "use client";
 // StartZig Language - Demo app v0.3
 // Created: 2026-12-22
-// Changed: 2026-12-28: fits phones: the menu becomes a bar at the bottom (first 4 tabs + "More"), smaller titles, one-column grids.
+// Changed: 2026-12-28: fits phones: a ☰ menu opens all tabs from the side, smaller titles, one-column grids;
+// the top menu hides its scrollbar and shows an arrow when more tabs are hidden.
 // Changed: 2026-12-27: a "Viewing as <role> | <role>" switch on top replaces the hidden "Admin" link; viewing as the other
 // side of a marketplace, the top menu is theirs; in a marketplace that side gets a clear "Add a <thing>" bar on its first page.
 // Target path in the project: src/engine/app/DemoApp.jsx
@@ -11,7 +12,7 @@
 // Every screen is real and every button works. No AI here, except the AI tool section (ctx.ask).
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Bell, Sparkles, LayoutGrid, Users, Wand2, Home, Mail, Flame, BookOpen } from "lucide-react";
+import { Bell, Sparkles, LayoutGrid, Users, Wand2, Home, Mail, Flame, BookOpen, Menu, X, ChevronRight } from "lucide-react";
 import { DemoCtx, Text, Img, Zone, useDemo } from "./kit";
 import { makeActions, pagesFor, sidesOf, roleName, mainEntity } from "./runtime.js";
 import { SECTION_VIEWS } from "./sections/index.js";
@@ -85,12 +86,23 @@ function Shell() {
   const page = nav.screen ? null : (pages.find((p) => p.id === nav.page) || (admin ? adminPages[0] : pages[0]));
   const current = page ? page.id : null;
 
+  // 28.12: the phone menu panel, and the arrow that shows when the top menu has more tabs than fit
+  const [drawer, setDrawer] = useState(false);
+  const navRef = useRef(null);
+  const [more, setMore] = useState(false);
+  const measure = () => { const n = navRef.current; if (n) setMore(n.scrollWidth - n.clientWidth - n.scrollLeft > 8); };
   // 28.12: one list of menu items: the top menu on wide screens, a bar at the bottom on phones (before: the top menu
   // squeezed to nothing on a phone and the tabs could not be reached)
   const menu = swapMenu
     ? provPages.map((p) => ({ key: p.id, feature: p.feature, on: current === p.id && !nav.screen, go: () => go({ page: p.id }), label: <Text p={`nav.provider.${p.id}`} d={p.name} dbl /> }))
     : userPages.map((p) => ({ key: p.id, feature: p.feature, on: !admin && current === p.id && !nav.screen, go: () => switchTo("customer", { page: p.id }),
         badge: !admin && p.sections.some((s) => s.type === "conversation") ? unreadMsgs : 0, label: <Text p={`nav.customer.${p.id}`} d={p.name} dbl /> }));
+
+  useEffect(() => {
+    measure();
+    const n = navRef.current; if (!n || typeof ResizeObserver === "undefined") return undefined;
+    const ro = new ResizeObserver(measure); ro.observe(n); return () => ro.disconnect();
+  }, [menu.length, admin]); // eslint-disable-line react-hooks/exhaustive-deps
 
   let body;
   switch (nav.screen) {
@@ -114,10 +126,10 @@ function Shell() {
       {adminPages.length > 0 && (
         // 27.12: the demo shows both sides of the idea; say so, with the roles' own names (before: a hidden "Admin" link)
         <div className="flex items-center gap-2 px-4 md:px-6 py-2 bg-zinc-900 text-white text-xs whitespace-nowrap overflow-x-auto" data-view-as>
-          <span className="opacity-70">Viewing as</span>
+          <span className="opacity-70 hidden sm:inline">Viewing as</span>
           {[["customer", userPages[0]?.id], ["provider", adminPages[0].id]].map(([sd, pg]) => (
             <button key={sd} type="button" data-side-btn={sd} onClick={() => switchTo(sd, { page: pg })}
-              className={"rounded-full px-3 h-7 font-semibold " + ((sd === "provider") === admin ? "bg-white text-zinc-900" : "text-white/80 hover:text-white")}>
+              className={"rounded-full px-2.5 sm:px-3 h-6 sm:h-7 font-semibold " + ((sd === "provider") === admin ? "bg-white text-zinc-900" : "text-white/80 hover:text-white")}>
               {sd === "provider" ? <Text p="nav.admin" d={roleName(bp, "provider")} dbl /> : <Text p="nav.user" d={roleName(bp, "customer")} dbl />}
             </button>
           ))}
@@ -125,11 +137,13 @@ function Shell() {
         </div>
       )}
       <header className="sz-head flex items-center gap-3 md:gap-6 px-4 md:px-6 h-16 border-b border-zinc-100">
+        {menu.length > 1 && <button type="button" aria-label="Menu" onClick={() => setDrawer(true)} className="md:hidden -ml-1 w-9 h-9 rounded-lg flex items-center justify-center hover:bg-black/5" data-menu-btn><Menu size={22} /></button>}
         <button type="button" onClick={() => switchTo("customer", { page: userPages[0]?.id })} className="group flex items-center gap-2 whitespace-nowrap min-w-0 shrink">
           <span className="sz-logo w-8 h-8 rounded-full flex items-center justify-center"><Logo size={16} /></span>
           <span className="sz-name text-xl font-extrabold truncate"><Text p="app.name" d={bp.names.app} dbl /></span>
         </button>
-        <nav className="sz-menu hidden md:flex items-center gap-1 flex-1 min-w-0 overflow-x-auto" data-admin-tabs={swapMenu ? "" : undefined}>
+        <div className="relative hidden md:flex flex-1 min-w-0 items-center">
+        <nav ref={navRef} onScroll={measure} className="sz-menu flex items-center gap-1 flex-1 min-w-0 overflow-x-auto" data-admin-tabs={swapMenu ? "" : undefined}>
           {menu.map((m) => (
             <button key={m.key} type="button" data-feature={m.feature || undefined} onClick={m.go}
               className={"group flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap " + (m.on ? "bg-zinc-100 text-zinc-900" : "text-zinc-500 hover:text-zinc-900") + (m.feature && c.flash === m.feature ? " ring-4 ring-amber-400" : "")}>
@@ -138,6 +152,9 @@ function Shell() {
             </button>
           ))}
         </nav>
+        {more && <button type="button" aria-label="More tabs" onClick={() => navRef.current && navRef.current.scrollBy({ left: 220, behavior: "smooth" })}
+          className="absolute right-0 w-8 h-8 rounded-full bg-white border border-zinc-200 shadow-sm flex items-center justify-center text-zinc-700" data-menu-more><ChevronRight size={16} /></button>}
+        </div>
         <div className="flex-1 md:hidden" />
         {(c.has("mod.email") || c.has("mod.sms")) && (
           <Zone f={c.has("mod.email") ? "mod.email" : "mod.sms"} inline>
@@ -158,7 +175,7 @@ function Shell() {
           <span className="font-semibold hidden lg:inline">{me?.name}</span>
         </button>
       </header>
-      <main className="sz-main flex-1 p-4 pb-24 md:p-6 bg-zinc-50/50">
+      <main className="sz-main flex-1 p-4 md:p-6 bg-zinc-50/50">
         {admin && bp.base === "base.marketplace" && !nav.screen && current === adminPages[0].id && (() => {
           const e = mainEntity(bp);
           return (
@@ -181,36 +198,31 @@ function Shell() {
         {body}
       </main>
       <Footer />
-      <PhoneMenu items={menu} />
+      {drawer && <PhoneDrawer items={menu} name={<Text p="app.name" d={bp.names.app} />} close={() => setDrawer(false)} />}
     </div>
   );
 }
 
-/** 28.12: on a phone the menu is a bar at the bottom, like an app; more than 5 tabs: the first 4 and "More". */
-function PhoneMenu({ items }) {
-  const [open, setOpen] = useState(false);
-  if (items.length < 2) return null;
-  const shown = items.length <= 5 ? items : items.slice(0, 4);
-  const rest = items.length <= 5 ? [] : items.slice(4);
-  const btn = "flex-1 min-w-0 px-1 py-2.5 text-[12px] font-semibold truncate";
+/** 28.12 (founder: "a hamburger menu"): on a phone the ☰ in the header opens all the tabs in a panel from the side. */
+function PhoneDrawer({ items, name, close }) {
   return (
-    <div className="md:hidden" data-phone-menu>
-      {open && <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />}
-      {open && (
-        <div className="fixed inset-x-0 bottom-14 z-50 bg-white border-t border-zinc-200 shadow-lg p-2 grid grid-cols-2 gap-1" data-phone-more>
-          {rest.map((m) => (
-            <button key={m.key} type="button" onClick={() => { setOpen(false); m.go(); }} className={"text-left px-3 py-2.5 rounded-lg text-sm font-semibold " + (m.on ? "bg-zinc-100" : "")}>{m.label}</button>
+    <div className="md:hidden fixed inset-0 z-[60]" data-phone-menu>
+      <div className="absolute inset-0 bg-black/40" onClick={close} />
+      <nav className="absolute inset-y-0 left-0 w-[78%] max-w-xs bg-white shadow-2xl flex flex-col">
+        <div className="flex items-center justify-between h-16 px-4 border-b border-zinc-100">
+          <span className="text-lg font-extrabold truncate">{name}</span>
+          <button type="button" aria-label="Close menu" onClick={close} className="w-9 h-9 rounded-lg flex items-center justify-center hover:bg-black/5"><X size={20} /></button>
+        </div>
+        <div className="flex-1 overflow-y-auto p-2">
+          {items.map((m) => (
+            <button key={m.key} type="button" data-feature={m.feature || undefined} onClick={() => { close(); m.go(); }}
+              className={"w-full flex items-center gap-2 text-left px-4 py-3 rounded-xl text-base font-semibold " + (m.on ? "bg-zinc-100 text-zinc-900" : "text-zinc-600")}
+              style={m.on ? { boxShadow: "inset 3px 0 0 var(--primary)" } : undefined}>
+              <span className="flex-1 min-w-0 truncate">{m.label}</span>
+              {m.badge ? <span className="rounded-full bg-rose-600 text-white text-[11px] px-1.5">{m.badge}</span> : null}
+            </button>
           ))}
         </div>
-      )}
-      <nav className="fixed inset-x-0 bottom-0 z-50 h-14 bg-white border-t border-zinc-200 flex items-stretch">
-        {shown.map((m) => (
-          <button key={m.key} type="button" data-feature={m.feature || undefined} onClick={() => { setOpen(false); m.go(); }} className={btn + " relative " + (m.on ? "text-zinc-900" : "text-zinc-500")} style={m.on ? { boxShadow: "inset 0 2px 0 var(--primary)" } : undefined}>
-            {m.label}
-            {m.badge ? <span className="absolute top-1 right-2 rounded-full bg-rose-600 text-white text-[10px] px-1.5">{m.badge}</span> : null}
-          </button>
-        ))}
-        {rest.length > 0 && <button type="button" onClick={() => setOpen((o) => !o)} className={btn + (rest.some((m) => m.on) ? " text-zinc-900" : " text-zinc-500")} data-phone-more-btn>More</button>}
       </nav>
     </div>
   );
@@ -220,7 +232,9 @@ function PhoneMenu({ items }) {
 // get smaller, the hero picture goes under the text. Media queries, so they work the same in a real phone and in the
 // Studio's phone frame (which is a page of that width).
 const NARROW_CSS = `
-@media (max-width: 1279px) { .sz .sz-menu { -webkit-mask-image: linear-gradient(to right, #000 88%, transparent); mask-image: linear-gradient(to right, #000 88%, transparent); padding-right: 1.5rem; } }
+.sz .sz-menu { scrollbar-width: none; }
+.sz .sz-menu::-webkit-scrollbar { display: none; }
+@media (max-width: 1279px) { .sz .sz-menu { padding-right: 2.25rem; } }
 @media (max-width: 767px) {
   .sz .sz-main .-mx-6 { margin-left: -1rem; margin-right: -1rem; }
   .sz .sz-main .-mt-6 { margin-top: -1rem; }
@@ -239,6 +253,8 @@ const NARROW_CSS = `
 @media (max-width: 639px) {
   .sz .sz-main .grid.grid-cols-2:not([data-keep]), .sz .sz-main .grid.grid-cols-3, .sz .sz-main .grid[class*="grid-cols-["] { grid-template-columns: minmax(0, 1fr) !important; }
   .sz .sz-main .grid.grid-cols-4, .sz .sz-main .grid.grid-cols-5, .sz .sz-main .grid.grid-cols-6 { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .sz .sz-main form.flex { flex-wrap: wrap; }
+  .sz .sz-main form.flex > input { min-width: 0; flex: 1 1 140px; }
 }`;
 
 function Page({ page }) {

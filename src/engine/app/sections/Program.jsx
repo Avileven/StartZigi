@@ -1,6 +1,7 @@
 "use client";
 // StartZig Language - Guided program sections v0.1
 // Created: 2026-12-25
+// Changed 2026-12-28: a step of the path never sticks out past the screen (its width takes off its step-in).
 // Target path in the project: src/engine/app/sections/Program.jsx
 //
 // The screens of the Guided program template, on what Duolingo and coaching apps share:
@@ -60,8 +61,8 @@ export function Path() {
                 const locked = !done && !cur;
                 return (
                   <button key={s.id} type="button" data-step={s.id} data-state={done ? "done" : cur ? "current" : "locked"} onClick={() => !locked && setOpen(s.id)}
-                    style={{ marginLeft: `${[0, 28, 56, 28][si % 4]}px` }}
-                    className={"flex items-center gap-3 w-[min(100%,420px)] rounded-2xl border px-3 py-2.5 text-left " + (cur ? "border-zinc-900 bg-white shadow-sm" : done ? "border-zinc-200 bg-white" : "border-dashed border-zinc-300 text-zinc-400 cursor-default")}>
+                    style={{ marginLeft: `${[0, 28, 56, 28][si % 4]}px`, width: `min(420px, calc(100% - ${[0, 28, 56, 28][si % 4]}px))` }}
+                    className={"flex items-center gap-3 rounded-2xl border px-3 py-2.5 text-left " + (cur ? "border-zinc-900 bg-white shadow-sm" : done ? "border-zinc-200 bg-white" : "border-dashed border-zinc-300 text-zinc-400 cursor-default")}>
                     <span className={"w-10 h-10 rounded-full flex items-center justify-center shrink-0 " + (done ? "bg-emerald-500 text-white" : cur ? "bg-zinc-900 text-white" : "bg-zinc-100")}>{done ? <Check size={18} /> : locked ? <Lock size={16} /> : <Play size={16} />}</span>
                     <span className="min-w-0"><span className="block font-semibold truncate">{tx(c, `prog.step.${s.id}`, s.title)}</span><span className="block text-xs text-zinc-500">{s.minutes} min</span></span>
                   </button>
