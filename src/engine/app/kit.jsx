@@ -2,8 +2,8 @@
 // StartZig Language - Demo building blocks v0.2
 // Created: 2026-12-21. Changed 2026-12-22: a feature's label no longer blocks clicks on small buttons under it
 // Changed 2026-12-30: RemoveX, an X that removes one item of a list in Edit mode (never the last one).
-// Changed 2026-12-30: Abstract, a drawing in the demo's colours instead of a photo for topics that are ideas (and where
-//   plain is set); the picker offers it too ("abstract").
+// Changed 2026-12-30 (later): minimal look: no picture by default, only where the person adds one (AddPicture);
+//   TopicIcon, a small icon by topic, takes the picture's place in cards. (The abstract drawings of the morning are gone.)
 // Changed 2026-12-28: pictures come from our photo library by topic (library/images.js); in Edit mode a click opens the
 // library to pick another photo or upload one (before: a random photo service that mostly failed, then drawn squares).
 // Target path in the project: src/engine/app/kit.jsx
@@ -13,9 +13,10 @@
 
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { X, ImagePlus, Pencil } from "lucide-react";
+import { X, ImagePlus, Pencil, Utensils, Croissant, Coffee, UtensilsCrossed, Dumbbell, Flower2, Moon, HeartPulse, Sparkles, Shirt, Sofa, House, Plane, BedDouble, Tent, Car, PawPrint, Baby,
+  GraduationCap, BookOpen, Music, CalendarDays, Clapperboard, Palette, Gamepad2, Trophy, Users, Briefcase, Code, BarChart3, Wallet, Bitcoin, ShoppingBag, Package, Gift, Sprout, Wrench, Truck, UsersRound, Cpu, Lightbulb, Circle } from "lucide-react";
 import { getPart } from "../library/library.js";
-import { LIBRARY, TOPICS, pickFor, topicFor, demoTopics, ourUrl, unsplashUrl, srcSetOf, loadHidden } from "../library/images.js";
+import { LIBRARY, TOPICS, pickFor, topicFor, topicsOf, demoTopics, ourUrl, unsplashUrl, srcSetOf, loadHidden } from "../library/images.js";
 
 export const DemoCtx = createContext(null);
 export const useDemo = () => useContext(DemoCtx);
@@ -111,40 +112,9 @@ export function imageSrc(v, w = 480) {
 /** A picture (28.12): the person's own (uploaded, or picked from the library), otherwise a photo from our library
  *  that fits the idea's topic. Two sizes; the browser takes the one the screen needs. If a file cannot load: our copy,
  *  then Unsplash's server, then a plain colour (no drawn shapes any more). In Edit mode a click opens the library. */
-// 30.12 (founder): fewer ordinary photos. A drawing made of simple shapes in the demo's own colours (the design's
-// CSS variables), with a shape that fits the topic: links (community, sharing), bars (data), rings (money),
-// grid (code), waves (AI, tech), blocks (work). The same place always gets the same drawing. Nothing to load.
-const H = (x) => { let h = 2166136261; for (const ch of String(x)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0; return h; };
-export function Abstract({ motif, seed, className = "", style }) {
-  const r = (i, a, b) => a + ((H(seed + ":" + i) % 1000) / 1000) * (b - a);
-  const P = "var(--primary, #18181b)", A = "var(--accent, #e11d48)";
-  let shapes = null;
-  if (motif === "links") {
-    const pts = Array.from({ length: 7 }, (_, i) => [r(i, 60, 340), r(i + 50, 50, 250), r(i + 90, 8, 26)]);
-    shapes = <>
-      {pts.map((p, i) => pts.slice(i + 1, i + 3).map((q, j) => <line key={i + "-" + j} x1={p[0]} y1={p[1]} x2={q[0]} y2={q[1]} stroke={P} strokeOpacity=".18" strokeWidth="2.5" />))}
-      {pts.map((p, i) => <circle key={i} cx={p[0]} cy={p[1]} r={p[2]} fill={i === 0 ? A : P} fillOpacity={i === 0 ? ".8" : ".22"} />)}
-    </>;
-  } else if (motif === "bars") {
-    shapes = Array.from({ length: 8 }, (_, i) => { const h = r(i, 50, 230); return <rect key={i} x={28 + i * 45} y={280 - h} width="30" height={h} rx="8" fill={i === Math.floor(r(99, 0, 8)) ? A : P} fillOpacity={i === Math.floor(r(99, 0, 8)) ? ".8" : ".2"} />; });
-  } else if (motif === "rings") {
-    shapes = Array.from({ length: 4 }, (_, i) => <circle key={i} cx={r(i, 80, 320)} cy={r(i + 9, 70, 230)} r={r(i + 19, 50, 120)} fill="none" stroke={i === 1 ? A : P} strokeOpacity={i === 1 ? ".7" : ".18"} strokeWidth={r(i + 29, 8, 20)} />);
-  } else if (motif === "grid") {
-    const on = new Set(Array.from({ length: 6 }, (_, i) => Math.floor(r(i, 0, 60))));
-    shapes = Array.from({ length: 60 }, (_, i) => { const x = 22 + (i % 10) * 38, y = 30 + Math.floor(i / 10) * 42; return on.has(i) ? <rect key={i} x={x - 10} y={y - 10} width="20" height="20" rx="5" fill={i % 3 === 0 ? A : P} fillOpacity={i % 3 === 0 ? ".75" : ".25"} /> : <circle key={i} cx={x} cy={y} r="3" fill={P} fillOpacity=".18" />; });
-  } else if (motif === "waves") {
-    shapes = Array.from({ length: 4 }, (_, i) => { const y = 90 + i * 50, a = r(i, 20, 50); return <path key={i} d={`M0 ${y} C 100 ${y - a}, 200 ${y + a}, 300 ${y} S 400 ${y - a}, 500 ${y}`} fill="none" stroke={i === 1 ? A : P} strokeOpacity={i === 1 ? ".7" : ".18"} strokeWidth={r(i + 7, 6, 14)} strokeLinecap="round" />; });
-  } else {
-    shapes = Array.from({ length: 5 }, (_, i) => <rect key={i} x={r(i, 10, 260)} y={r(i + 5, 10, 180)} width={r(i + 11, 90, 180)} height={r(i + 17, 60, 130)} rx="18" fill={i === 2 ? A : P} fillOpacity={i === 2 ? ".7" : ".15"} transform={`rotate(${r(i + 23, -12, 12)} 200 150)`} />);
-  }
-  return (
-    <svg viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" className={"block w-full h-full " + className} style={{ background: "linear-gradient(135deg, var(--soft, #f4f4f5), var(--surface, #ffffff))", ...style }} aria-hidden="true" data-abstract={motif}>
-      {shapes}
-    </svg>
-  );
-}
-
-export function Img({ k, word, n = 0, className = "", round = false, editable = true, plain = false }) {
+// 30.12 (founder, later): minimal look. No picture by default (no photo, no drawing): only where the person added
+// one (Add picture: the library or an upload). Small round faces next to names stay.
+export function Img({ k, word, n = 0, className = "", round = false, editable = true }) {
   const ctx = useDemo();
   const [stage, setStage] = useState(0); // 0: our copy, 1: Unsplash's server, 2: nothing loads
   const [loaded, setLoaded] = useState(false);
@@ -155,13 +125,10 @@ export function Img({ k, word, n = 0, className = "", round = false, editable = 
   useEffect(() => { let on = true; loadHidden().then((h) => { if (on) setHidden(h); }); return () => { on = false; }; }, []);
   const chosen = ctx.demo.images && ctx.demo.images[k];
   const libId = typeof chosen === "string" && chosen.startsWith("lib:") ? chosen.slice(4) : null;
-  const wantAbstract = chosen === "abstract";
-  const own = chosen && !libId && !wantAbstract ? chosen : null;
-  const auto = pickFor(ctx.demo, k, word, n, hidden || new Set());
-  const pick = libId ? { id: libId, alt: "" } : auto;
-  // 30.12: a drawing instead of a photo: chosen in the library, a topic that is an idea, or a place that takes no photo by default
-  const drawn = !own && !libId && word !== "portrait" && (wantAbstract || auto.abstract || plain);
+  const own = chosen && !libId && chosen !== "abstract" ? chosen : null;
+  const pick = libId ? { id: libId, alt: "", topic: null } : pickFor(ctx.demo, k, word, n, hidden || new Set());
   const id = pick.id;
+  const none = !own && !libId && word !== "portrait";
   useEffect(() => { setStage(0); setLoaded(false); }, [id, own]);
   // 29.12: a picture that finished before its "load" was heard (seen on phones) still shows
   useEffect(() => {
@@ -175,20 +142,7 @@ export function Img({ k, word, n = 0, className = "", round = false, editable = 
   const sizes = big ? "(max-width: 767px) 100vw, 60vw" : round ? "96px" : "(max-width: 639px) 100vw, 360px";
   const canEdit = ctx.mode === "edit" && editable;
   const show = own || stage < 2;
-  if (drawn) return (
-    <div ref={box} className={(className.includes("absolute") ? "" : "relative ") + "overflow-hidden group/img " + (round ? "rounded-full " : "") + className}
-      onClick={canEdit ? (e) => { e.stopPropagation(); setPicking(true); } : undefined} data-img={k} data-stage="drawn">
-      <Abstract motif={auto.motif} seed={k} className="absolute inset-0" />
-      {canEdit && (
-        <div className="absolute inset-0 hidden group-hover/img:flex items-center justify-center bg-black/40 text-white text-xs font-semibold gap-1 cursor-pointer">
-          <ImagePlus size={16} /> {round ? "" : "Change picture"}
-        </div>
-      )}
-      {picking && box.current && createPortal(
-        <Library topic={auto.topic} demo={ctx.demo} word={word} close={() => setPicking(false)} drawing={{ motif: auto.motif, seed: k }}
-          choose={(v) => { setPicking(false); ctx.setImage(k, v); }} />, box.current.ownerDocument.body)}
-    </div>
-  );
+  if (none) return null;
   return (
     <div ref={box} className={(className.includes("absolute") ? "" : "relative ") + "overflow-hidden group/img " + (round ? "rounded-full " : "") + className} style={{ background: TONES[n % TONES.length] }}
       onClick={canEdit ? (e) => { e.stopPropagation(); setPicking(true); } : undefined} data-img={k} data-photo={own ? "own" : id} data-stage={own ? "own" : stage === 0 && ourUrl(id, 480) ? "ours" : stage < 2 ? "unsplash" : "failed"}>
@@ -204,7 +158,7 @@ export function Img({ k, word, n = 0, className = "", round = false, editable = 
         </div>
       )}
       {picking && box.current && createPortal(
-        <Library topic={libId ? null : pick.topic} demo={ctx.demo} word={word} close={() => setPicking(false)} drawing={word === "portrait" ? null : { motif: auto.motif, seed: k }}
+        <Library topic={libId ? null : pick.topic} demo={ctx.demo} word={word} close={() => setPicking(false)}
           choose={(v) => { setPicking(false); ctx.setImage(k, v); }} />, box.current.ownerDocument.body)}
     </div>
   );
@@ -223,7 +177,7 @@ function Thumb({ id, alt, on, pick }) {
 }
 
 /** The picture library window: the photos of this picture's topic, the demo's other topics, all topics, or an upload. */
-function Library({ topic, demo, word, choose, close, drawing }) {
+function Library({ topic, demo, word, choose, close }) {
   const [hidden, setHidden] = useState(new Set());
   useEffect(() => { loadHidden().then(setHidden); }, []);
   const mine = [...new Set([topic || topicFor(demo, word), ...demoTopics(demo)].filter((t) => LIBRARY[t]))];
@@ -245,18 +199,11 @@ function Library({ topic, demo, word, choose, close, drawing }) {
           </select>
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2" data-keep>
-          {drawing && (
-            <button type="button" onClick={() => choose("abstract")} title="A drawing in your demo's colours" data-lib-abstract
-              className="relative aspect-[4/3] rounded-lg overflow-hidden bg-zinc-100 hover:ring-2 hover:ring-zinc-400">
-              <Abstract motif={drawing.motif} seed={drawing.seed} className="absolute inset-0" />
-              <span className="absolute bottom-1 left-1 rounded bg-white/90 px-1.5 py-0.5 text-[11px] font-semibold text-zinc-800">Abstract</span>
-            </button>
-          )}
           {list.map(([id, alt]) => <Thumb key={id} id={id} alt={alt} pick={() => choose(`lib:${id}`)} />)}
         </div>
         <div className="flex flex-wrap items-center gap-2 mt-4">
           <button type="button" onClick={() => input.current && input.current.click()} className="h-10 px-4 rounded-xl bg-zinc-900 text-white font-semibold text-sm flex items-center gap-2"><ImagePlus size={16} />Upload your own</button>
-          <button type="button" onClick={() => choose(null)} className="h-10 px-4 rounded-xl border border-zinc-300 font-semibold text-sm">Back to automatic</button>
+          <button type="button" onClick={() => choose(null)} className="h-10 px-4 rounded-xl border border-zinc-300 font-semibold text-sm">No picture</button>
           <span className="text-xs text-zinc-400 ml-auto">Photos: Unsplash</span>
           <input ref={input} type="file" accept="image/*" className="hidden" onChange={async (e) => { const f = e.target.files && e.target.files[0]; if (f) choose(await readPicture(f)); e.target.value = ""; }} />
         </div>
@@ -349,5 +296,48 @@ export function ImgDebug() {
       <div>pictures · {typeof window !== "undefined" ? window.innerWidth + "px x" + (window.devicePixelRatio || 1) : ""}</div>
       {rows.map((r, n) => <div key={n}>{r.k}: {r.stage} | {r.host} | {r.done} | shown {r.shown}</div>)}
     </div>
+  );
+}
+
+/** 30.12: is there a picture the person added here? */
+export const hasPicture = (c, k) => { const v = c && c.demo && c.demo.images && c.demo.images[k]; return !!v && v !== "abstract"; };
+
+/** 30.12: in Edit mode, a small button that adds a picture (the library or an upload). Nothing in View mode. */
+export function AddPicture({ k, word, className = "", label = "Add picture" }) {
+  const c = useDemo();
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  if (c.mode !== "edit" || !c.setImage) return null;
+  return (
+    <>
+      <button ref={ref} type="button" data-add-picture={k} onClick={(e) => { e.stopPropagation(); e.preventDefault(); setOpen(true); }}
+        className={"inline-flex items-center gap-1 rounded-full border border-dashed border-zinc-400 bg-white/90 px-2.5 py-1 text-[11px] font-semibold text-zinc-600 hover:border-zinc-700 hover:text-zinc-900 " + className}>
+        <ImagePlus size={13} />{label}
+      </button>
+      {open && ref.current && createPortal(
+        <Library topic={null} demo={c.demo} word={word} close={() => setOpen(false)} choose={(v) => { setOpen(false); if (v) c.setImage(k, v); }} />, ref.current.ownerDocument.body)}
+    </>
+  );
+}
+
+// 30.12: a small icon by topic, where a picture used to be
+const TOPIC_ICON = { food: Utensils, bakery: Croissant, cafe: Coffee, restaurant: UtensilsCrossed, fitness: Dumbbell, wellness: Flower2, sleep: Moon, health: HeartPulse,
+  beauty: Sparkles, fashion: Shirt, home: Sofa, realestate: House, travel: Plane, hotel: BedDouble, outdoor: Tent, cars: Car, pets: PawPrint, kids: Baby, education: GraduationCap,
+  books: BookOpen, music: Music, events: CalendarDays, video: Clapperboard, art: Palette, gaming: Gamepad2, sports: Trophy, team: Users, work: Briefcase, code: Code, data: BarChart3,
+  money: Wallet, crypto: Bitcoin, shop: ShoppingBag, products: Package, gifts: Gift, garden: Sprout, tools: Wrench, delivery: Truck, people: UsersRound, tech: Cpu };
+export function iconOf(demo, ...words) {
+  const text = words.filter(Boolean).join(" ");
+  if (/\bideas?\b/i.test(text)) return Lightbulb;
+  for (const w of words) { if (!w) continue; const t = topicsOf(String(w))[0]; if (TOPIC_ICON[t]) return TOPIC_ICON[t]; }
+  const d = demoTopics(demo)[0];
+  return TOPIC_ICON[d] || Circle;
+}
+export function TopicIcon({ words = [], size = 18, className = "" }) {
+  const c = useDemo();
+  const I = iconOf(c.demo, ...words);
+  return (
+    <span className={"inline-flex items-center justify-center rounded-xl shrink-0 " + className} style={{ background: "var(--soft, #f4f4f5)", color: "var(--primary, #18181b)" }} data-topic-icon aria-hidden="true">
+      <I size={size} />
+    </span>
   );
 }

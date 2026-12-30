@@ -1,5 +1,6 @@
 "use client";
 // StartZig Language - Publication sections v0.1
+// Changed 2026-12-30 (later): articles show a picture only if the person added one.
 // Created: 2026-12-25
 // Target path in the project: src/engine/app/sections/Publication.jsx
 //
@@ -15,7 +16,7 @@
 
 import { useState } from "react";
 import { Heart, MessageCircle, Lock, Pin, Search } from "lucide-react";
-import { Text, Img, useDemo } from "../kit";
+import { hasPicture, Text, Img, useDemo } from "../kit";
 import { Btn } from "./ui";
 import { LineChart } from "./Metrics";
 import { daily } from "../series.js";
@@ -42,8 +43,8 @@ function Subscribe({ compact = false }) {
 function PostCard({ p, big = false, onOpen, n }) {
   const c = useDemo();
   return (
-    <button type="button" data-post={p.id} onClick={() => onOpen(p.id)} className={"text-left w-full group " + (big ? card + " overflow-hidden grid md:grid-cols-2" : "flex gap-4 py-4 border-b border-zinc-100 last:border-0")}>
-      <Img k={`pub.${p.id}`} word={p.tag || p.title} n={n} editable={false} className={big ? "h-64 md:h-full w-full" : "w-28 h-20 rounded-xl shrink-0"} />
+    <button type="button" data-post={p.id} onClick={() => onOpen(p.id)} className={"text-left w-full group " + (big ? card + " overflow-hidden grid " + (hasPicture(c, `pub.${p.id}`) ? "md:grid-cols-2" : "") : "flex gap-4 py-4 border-b border-zinc-100 last:border-0")}>
+      {hasPicture(c, `pub.${p.id}`) && <Img k={`pub.${p.id}`} word={p.tag || p.title} n={n} editable={false} className={big ? "h-64 md:h-full w-full" : "w-28 h-20 rounded-xl shrink-0"} />}
       <div className={big ? "p-6" : "min-w-0"}>
         {big && <div className="text-xs font-bold text-zinc-500 flex items-center gap-1 mb-2"><Pin size={12} />PINNED</div>}
         <div className={(big ? "text-2xl" : "text-lg") + " font-extrabold leading-snug group-hover:underline"}>{(c.demo.texts && c.demo.texts[`pub.title.${p.id}`]) || p.title}</div>

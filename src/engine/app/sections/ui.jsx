@@ -1,12 +1,13 @@
 "use client";
 // StartZig Language - Shared pieces of the sections v0.3
+// Changed 2026-12-30 (later): a card shows a picture only if the person added one; otherwise a small topic icon (Add picture in Edit mode).
 // Created: 2026-12-22
 // Changed 2026-12-30: in Edit mode a card has an X that removes the record (with Undo; never the last one).
 // Target path in the project: src/engine/app/sections/ui.jsx
 
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Heart, Star, ExternalLink, FileText, Play } from "lucide-react";
-import { RemoveX, Img, Zone, money, useDemo, glow } from "../kit";
+import { TopicIcon, AddPicture, hasPicture, RemoveX, Img, Zone, money, useDemo, glow } from "../kit";
 import { MediaPlayer, MediaInput } from "./Media";
 import { roles, val, titleOf, spotsLeft, ratingOf } from "../runtime.js";
 
@@ -73,13 +74,14 @@ export function Card({ entity, rec }) {
   const r = ratingOf(d, [rec.id]);
   const owner = d.users.find((u) => u.id === rec.ownerId);
   const left = has("f.capacity") && market ? (rec.dates.length && has("f.calendar") ? rec.dates.reduce((s, x) => s + spotsLeft(d, rec, x.id), 0) : spotsLeft(d, rec, null)) : null;
-  const showImg = market || R.image || has("f.images");
+  // 30.12 (founder): minimal look: a picture only if the person added one; otherwise a small icon by topic
+  const showImg = hasPicture(c, `rec.${rec.id}`);
   const sub = [R.cat && val(rec, R.cat), R.place && val(rec, R.place)].filter(Boolean).join(" · ");
   const others = entity.fields.filter((f) => ![R.title, R.desc, R.price, R.place, R.cat, R.image].includes(f)).slice(0, 2);
   return (
     <div role="button" tabIndex={0} onClick={() => go({ screen: "record", id: rec.id })} onKeyDown={(e) => { if (e.key === "Enter") go({ screen: "record", id: rec.id }); }}
       className="relative text-left rounded-2xl bg-white border border-zinc-200 overflow-hidden hover:shadow-md transition cursor-pointer" data-rec={rec.id}>
-      <RemoveX count={(d.records[entity.id] || []).length} label={`Remove ${titleOf(entity, rec) || "this item"}`} onRemove={() => c.A.deleteRecord(entity.id, rec.id)} className={showImg && has("f.favorites") ? "!right-12" : ""} />
+      <RemoveX count={(d.records[entity.id] || []).length} label={`Remove ${titleOf(entity, rec) || "this item"}`} onRemove={() => c.A.deleteRecord(entity.id, rec.id)} className={showImg && has("f.favorites") ? "!right-12" : "!top-4"} />
       {showImg && (
         <div className="relative">
           <Img k={`rec.${rec.id}`} word={entity.name} n={rec.n} className="h-44" />
@@ -88,6 +90,19 @@ export function Card({ entity, rec }) {
             <button type="button" aria-label={fav ? "Remove from saved" : "Save"} onClick={(e) => { e.stopPropagation(); c.A.toggleFav(rec.id); }}
               className="w-8 h-8 rounded-full bg-white/90 flex items-center justify-center text-rose-600"><Heart size={16} fill={fav ? "currentColor" : "none"} /></button>
           </Zone>
+        </div>
+      )}
+      {!showImg && (
+        <div className="flex items-center gap-2 px-4 pt-4" data-card-head>
+          <TopicIcon words={[R.cat && val(rec, R.cat), entity.name]} className="w-9 h-9" />
+          {R.cat && val(rec, R.cat) && <span className="sz-tag px-2.5 py-1 text-[11px] font-bold">{val(rec, R.cat)}</span>}
+          <span className="ml-auto flex items-center gap-1 mr-8">
+            <AddPicture k={`rec.${rec.id}`} word={entity.name} label="Picture" />
+            <Zone f="f.favorites" inline>
+              <button type="button" aria-label={fav ? "Remove from saved" : "Save"} onClick={(e) => { e.stopPropagation(); c.A.toggleFav(rec.id); }}
+                className="w-8 h-8 rounded-full flex items-center justify-center text-rose-600 hover:bg-rose-50"><Heart size={16} fill={fav ? "currentColor" : "none"} /></button>
+            </Zone>
+          </span>
         </div>
       )}
       <div className="p-4 relative group/card">
@@ -105,7 +120,7 @@ export function Card({ entity, rec }) {
             </span>
           </div>
         )}
-        {!showImg && <Zone f="f.favorites" inline className="mt-2">
+        {false && <Zone f="f.favorites" inline className="mt-2">
           <button type="button" aria-label={fav ? "Remove from saved" : "Save"} onClick={(e) => { e.stopPropagation(); c.A.toggleFav(rec.id); }} className="text-rose-600 text-xs font-semibold flex items-center gap-1"><Heart size={14} fill={fav ? "currentColor" : "none"} />{fav ? "Saved" : "Save"}</button>
         </Zone>}
       </div>

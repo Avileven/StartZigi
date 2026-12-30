@@ -1,7 +1,7 @@
 "use client";
 // StartZig Language - Guided program sections v0.1
 // Created: 2026-12-25
-// Changed 2026-12-30: the pictures of steps and chapters are drawings in the demo's colours (founder: fewer ordinary photos).
+// Changed 2026-12-30: steps and challenges have no pictures (founder: minimal look).
 // Changed 2026-12-28: a step of the path never sticks out past the screen (its width takes off its step-in).
 // Target path in the project: src/engine/app/sections/Program.jsx
 //
@@ -117,7 +117,6 @@ function StepPage({ step, back, onNext, all }) {
     <div data-step-page={step.id} className="max-w-3xl">
       <button type="button" onClick={back} className="text-sm font-semibold text-zinc-500 mb-3">← Back to the path</button>
       <div className={card + " overflow-hidden"}>
-        <Img k={`prog.img.${step.id}`} word={step.title} n={i} plain className="h-44 w-full" />
         <div className="p-6">
           <div className="text-xs font-bold text-zinc-500">{tx(c, `prog.unit.${step.unit.id}`, step.unit.name)} · {step.minutes} min</div>
           <h2 className="text-2xl font-extrabold mt-1"><Text p={`prog.step.${step.id}`} d={step.title} /></h2>
@@ -222,7 +221,6 @@ export function Challenges() {
         const on = joined.includes(ch.id);
         return (
           <div key={ch.id} data-challenge={ch.id} className={card + " overflow-hidden"}>
-            <Img k={`prog.chimg.${ch.id}`} word={ch.name} n={i + 2} plain className="h-32 w-full" />
             <div className="p-4">
               <div className="font-semibold text-lg"><Text p={`prog.ch.${ch.id}`} d={ch.name} /></div>
               <div className="text-xs text-zinc-500 mt-0.5">{ch.days === 1 ? "1 day" : `${ch.days} days`} · {12 + i * 7 + (on ? 1 : 0)} joined</div>

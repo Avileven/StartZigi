@@ -1,5 +1,6 @@
 "use client";
 // StartZig Language - Detail section v0.3 (the full page of one record)
+// Changed 2026-12-30 (later): no big picture unless the person added one (Add picture in Edit mode).
 // Created: 2026-12-22
 // Target path in the project: src/engine/app/sections/Detail.jsx
 //
@@ -9,7 +10,7 @@
 import { useState } from "react";
 import { CommunityOnRecord } from "./Community";
 import { Heart, Share2, MapPin, Check, Users, Clock, MessageCircle, HelpCircle, Pencil, ThumbsUp, Trash2 } from "lucide-react";
-import { Img, Text, Zone, money, ago, useDemo } from "../kit";
+import { AddPicture, hasPicture, Img, Text, Zone, money, ago, useDemo } from "../kit";
 import { Back, Btn, Empty, FieldValue, EditableValue, Stars, nameOfUser } from "./ui";
 import { roles, val, titleOf, spotsLeft, ratingOf, findRecord, entityOf, mainEntity } from "../runtime.js";
 import { RecordBlocks, BuyBlocks } from "./Features";
@@ -48,8 +49,8 @@ function Plain({ entity, rec, embedded }) {
   return (
     <div className={embedded ? "" : "max-w-6xl"}>
       {!embedded && <Back />}
-      {R.image ? <Img k={`rec.${rec.id}`} word={entity.name} n={rec.n} className="h-56 rounded-2xl mb-5" />
-        : <Zone f="f.images"><Img k={`rec.${rec.id}`} word={entity.name} n={rec.n} className="h-56 rounded-2xl mb-5" /></Zone>}
+      {hasPicture(c, `rec.${rec.id}`) ? <Img k={`rec.${rec.id}`} word={entity.name} n={rec.n} className="h-56 rounded-2xl mb-5" />
+        : <div className="mb-3"><AddPicture k={`rec.${rec.id}`} word={entity.name} /></div>}
       <div className="flex items-start justify-between gap-4">
         <div>
           <div className="text-sm text-zinc-500">{entity.name} · {nameOfUser(d, rec.ownerId)} · {ago(rec.createdAt)}</div>
@@ -151,7 +152,7 @@ function MarketItem({ entity, item, embedded }) {
       {!embedded && <Back />}
       <div className="grid grid-cols-[1fr_340px] gap-8">
         <div>
-          <Img k={`rec.${item.id}`} word={entity.name} n={item.n} className="h-72 rounded-2xl" />
+          {hasPicture(c, `rec.${item.id}`) ? <Img k={`rec.${item.id}`} word={entity.name} n={item.n} className="h-72 rounded-2xl" /> : <AddPicture k={`rec.${item.id}`} word={entity.name} />}
           <div className="flex items-start justify-between mt-5 gap-4">
             <div>
               {R.cat && <div className="text-sm text-zinc-500"><EditableValue entityId={entity.id} rec={item} field={R.cat}>{val(item, R.cat)}</EditableValue></div>}

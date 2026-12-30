@@ -1,6 +1,7 @@
 "use client";
 // StartZig Language - Hero section v0.4 (the top banner)
 // Changed 2026-12-30: in Edit mode each highlight under the hero has an X that removes it (with Undo; never the last one).
+// Changed 2026-12-30 (later): minimal look: no picture unless the person adds one (Add picture in Edit mode); the hero is then text only.
 // Created: 2026-12-22. Changed 2026-12-22 evening: five layouts, one per design, with the brand words
 // Changed 2026-12-27: in a marketplace, a second button "Join as a <the other role>" shows the demo from that side.
 // Changed 2026-12-29: on the home page the button goes into the app (onCta).
@@ -11,7 +12,7 @@
 // After the banner: a strip of four highlights.
 
 import { ArrowRight, Sparkles, MapPin, Users, Star, Heart, Zap, ShieldCheck, Clock } from "lucide-react";
-import { Img, Text, useDemo, RemoveX, isHidden } from "../kit";
+import { AddPicture, hasPicture, Img, Text, useDemo, RemoveX, isHidden } from "../kit";
 import { mainEntity, sidesOf, roleName } from "../runtime.js";
 import { brandOf } from "../skin.js";
 import { getDesign } from "../../library/designs.js";
@@ -65,14 +66,18 @@ export default function Hero({ onCta } = {}) {
       {hls.map(([h, i]) => { const I = pickIcon(h, i); return <div key={i} className="relative flex items-center justify-center gap-2 py-3 text-sm font-semibold" data-hl={i}><RemoveX k={`hero.hl.${i}`} count={hls.length} className="!top-1/2 !-translate-y-1/2 !right-1 !w-6 !h-6" /><I size={17} /><Text as="span" p={`hero.hl.${i}`} d={h} /></div>; })}
     </div>
   );
+  // 30.12 (founder): minimal look. A picture only if the person added one; otherwise the hero is text only.
+  const pic = hasPicture(c, "hero");
   const img = (cls) => <Img k="hero" word={e.name} n={0} className={cls} />;
+  const add = !pic && <div className="absolute top-3 right-3 z-20"><AddPicture k="hero" word={e.name} /></div>;
 
   let banner;
   if (D.hero === "split") {
     banner = (
-      <div className="relative -mx-6 -mt-6 mb-0 overflow-hidden" style={{ background: "var(--hero)", color: "var(--heroInk)", minHeight: 400 }}>
-        <div className="absolute inset-y-0 right-0 w-[58%]" data-hero-img>{img("absolute inset-0")}<div className="absolute inset-0 pointer-events-none" style={{ background: "linear-gradient(90deg, var(--hero) 0%, rgba(0,0,0,0) 45%)" }} /></div>
-        <div className="relative z-10 px-10 py-14 max-w-xl">
+      <div className="relative -mx-6 -mt-6 mb-0 overflow-hidden" style={{ background: "var(--hero)", color: "var(--heroInk)", minHeight: pic ? 400 : 0 }}>
+        {pic && <div className="absolute inset-y-0 right-0 w-[58%]" data-hero-img>{img("absolute inset-0")}<div className="absolute inset-0 pointer-events-none" style={{ background: "linear-gradient(90deg, var(--hero) 0%, rgba(0,0,0,0) 45%)" }} /></div>}
+        {add}
+        <div className={"relative z-10 px-10 py-14 " + (pic ? "max-w-xl" : "max-w-3xl")}>
           <span className="inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-xs font-semibold tracking-[0.16em] uppercase" style={{ borderColor: "var(--heroAccent)", color: "var(--heroAccent)" }}><Sparkles size={13} />{eyebrow}</span>
           <div className="mt-6">{title("text-6xl")}</div>
           {sub("text-lg")}{cta()}
@@ -81,26 +86,28 @@ export default function Hero({ onCta } = {}) {
     );
   } else if (D.hero === "card") {
     banner = (
-      <div className="-mx-6 -mt-6 px-10 py-12 grid grid-cols-2 gap-10 items-center" style={{ background: "var(--hero)", color: "var(--heroInk)" }}>
+      <div className={"relative -mx-6 -mt-6 px-10 py-12 grid gap-10 items-center " + (pic ? "grid-cols-2" : "grid-cols-1")} style={{ background: "var(--hero)", color: "var(--heroInk)" }}>
+        {add}
         <div>
           <div className="text-sm font-semibold" style={{ color: "var(--heroAccent)" }}>{eyebrow}</div>
           <div className="mt-3">{title("text-5xl")}</div>
           {sub()}{cta()}
         </div>
-        <div className="rounded-lg overflow-hidden shadow-lg border border-white">{img("h-72")}</div>
+        {pic && <div className="rounded-lg overflow-hidden shadow-lg border border-white" data-hero-img>{img("h-72")}</div>}
       </div>
     );
   } else if (D.hero === "grid") {
     banner = (
       <div className="relative -mx-6 -mt-6 px-10 py-16 overflow-hidden border-b" style={{ background: "var(--hero)", color: "var(--heroInk)", borderColor: "var(--line)", backgroundImage: "linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px)", backgroundSize: "44px 44px" }}>
         <div className="absolute -top-24 right-24 w-96 h-96 rounded-full pointer-events-none" style={{ background: "radial-gradient(circle, rgba(124,242,156,.28), transparent 65%)" }} />
-        <div className="relative grid grid-cols-[1.2fr_1fr] gap-10 items-center">
+        {add}
+        <div className={"relative grid gap-10 items-center " + (pic ? "grid-cols-[1.2fr_1fr]" : "grid-cols-1")}>
           <div>
             <div className="text-xs" style={{ fontFamily: "var(--eyebrow)", color: "var(--heroAccent)" }}>{"// "}{eyebrow}</div>
             <div className="mt-4">{title("text-6xl tracking-tight")}</div>
             {sub()}{cta()}
           </div>
-          <div className="border p-2" style={{ borderColor: "var(--line)", borderRadius: "var(--rc)" }}>{img("h-64")}</div>
+          {pic && <div className="border p-2" style={{ borderColor: "var(--line)", borderRadius: "var(--rc)" }} data-hero-img>{img("h-64")}</div>}
         </div>
       </div>
     );
@@ -109,23 +116,25 @@ export default function Hero({ onCta } = {}) {
       <div className="relative mb-6 px-10 py-12 overflow-hidden" style={{ background: "var(--hero)", color: "var(--heroInk)", borderRadius: "var(--rc)" }}>
         <div className="absolute right-4 -bottom-16 w-40 h-40 rounded-full pointer-events-none" style={{ background: "var(--heroAccent)", opacity: 0.9 }} />
         <div className="absolute right-[38%] -top-10 w-28 h-28 rounded-full pointer-events-none" style={{ background: "var(--primary)" }} />
-        <div className="relative grid grid-cols-[1.3fr_1fr] gap-8 items-center">
+        {add}
+        <div className={"relative grid gap-8 items-center " + (pic ? "grid-cols-[1.3fr_1fr]" : "grid-cols-1")}>
           <div>
             <span className="inline-block rounded-full px-4 py-1 text-sm font-bold" style={{ background: "var(--heroAccent)", color: "var(--ink)" }}>{eyebrow}</span>
             <div className="mt-4">{title("text-6xl")}</div>
             {sub()}{cta("shadow-[0_5px_0_rgba(0,0,0,.18)]")}
           </div>
-          <div className="w-72 h-72 rounded-full overflow-hidden border-8 justify-self-center" style={{ borderColor: "var(--heroAccent)" }}>{img("w-full h-full")}</div>
+          {pic && <div className="w-72 h-72 rounded-full overflow-hidden border-8 justify-self-center" style={{ borderColor: "var(--heroAccent)" }} data-hero-img>{img("w-full h-full")}</div>}
         </div>
       </div>
     );
   } else {
     banner = (
-      <div className="mb-6 pt-6">
+      <div className="relative mb-6 pt-6">
+        {add}
         <div className="text-xs font-semibold tracking-[0.2em] uppercase" style={{ color: "var(--muted)" }}>{eyebrow}</div>
         <div className="mt-4">{title("text-8xl tracking-tighter")}</div>
         <div className="flex items-end justify-between gap-6">{sub("text-lg")}{cta()}</div>
-        <div className="mt-8">{img("h-80")}</div>
+        {pic && <div className="mt-8" data-hero-img>{img("h-80")}</div>}
       </div>
     );
   }

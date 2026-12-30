@@ -1,5 +1,6 @@
 "use client";
 // StartZig Language - Feed section v0.3 (posts)
+// Changed 2026-12-30 (later): a post shows a picture only if the person added one.
 // Changed 2026-12-30: in Edit mode a post has an X that removes it (with Undo; never the last one).
 // Created: 2026-12-22
 // Target path in the project: src/engine/app/sections/Feed.jsx
@@ -8,7 +9,7 @@
 
 import { useState } from "react";
 import { ThumbsUp, MessageCircle, ImagePlus } from "lucide-react";
-import { Img, ago, pickPicture, useDemo, Zone, RemoveX } from "../kit";
+import { hasPicture, Img, ago, pickPicture, useDemo, Zone, RemoveX } from "../kit";
 import { Btn, Empty, FieldValue, nameOfUser } from "./ui";
 import { Comments } from "./Detail";
 import { roles, val, titleOf, entityOf, mainEntity } from "../runtime.js";
@@ -62,7 +63,7 @@ export default function Feed({ section }) {
             {head && <button type="button" onClick={() => c.go({ screen: "record", id: r.id })} className="block text-left text-lg font-bold mb-1 hover:underline">{String(head)}</button>}
             <button type="button" onClick={() => c.go({ screen: "record", id: r.id })} className="text-left w-full whitespace-pre-line">{String(val(r, body) || titleOf(entity, r))}</button>
             {extra.length > 0 && <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2">{extra.map((f) => <span key={f.id} className="text-sm text-zinc-500"><span className="text-zinc-400">{f.name}</span> <FieldValue field={f} value={val(r, f)} /></span>)}</div>}
-            {(own || (R.image && val(r, R.image))) && <Img k={`rec.${r.id}`} word={entity.name} n={r.n} className="h-64 rounded-xl mt-3" />}
+            {hasPicture(c, `rec.${r.id}`) && <Img k={`rec.${r.id}`} word={entity.name} n={r.n} className="h-64 rounded-xl mt-3" />}
             <div className="flex gap-4 mt-3 text-sm text-zinc-500">
               <Zone f="f.reactions" inline><button type="button" onClick={() => A.react(r.id)} className={"flex items-center gap-1 " + (liked ? "text-rose-600 font-semibold" : "")}><ThumbsUp size={15} fill={liked ? "currentColor" : "none"} />{likes} Like</button></Zone>
               <Zone f="f.comments" inline><button type="button" onClick={() => setOpen(open === r.id ? null : r.id)} className="flex items-center gap-1"><MessageCircle size={15} />{comments} Comment</button></Zone>

@@ -2,6 +2,7 @@
 // StartZig Demo Lab - the demo's home page (the product's website)
 // Changed: 2026-12-30: in Edit mode each feature, step, peek card and quote has an X that removes it from the home page
 //   (with Undo; never the last one).
+// Changed 2026-12-30 (later): peek cards show a picture only if the person added one; otherwise a small topic icon.
 // Created: 2026-12-29
 // Target path in the project: src/engine/app/sections/Home.jsx
 //
@@ -13,7 +14,7 @@
 
 import { ArrowRight, Quote, Sparkles, Search, CalendarDays, Bell, MessageCircle, Heart, Star, CreditCard, BarChart3, Users, Wand2, Tag, Image as ImageIcon, Clock, ShieldCheck, LayoutGrid, Zap } from "lucide-react";
 import { useEffect, useRef } from "react";
-import { RemoveX, isHidden, Img, Text, useDemo } from "../kit";
+import { TopicIcon, hasPicture, RemoveX, isHidden, Img, Text, useDemo } from "../kit";
 import Hero from "./Hero";
 import { FaqList } from "./Site.jsx";
 import { mainEntity, pagesFor, titleOf as recTitle } from "../runtime.js";
@@ -123,7 +124,7 @@ export default function Home() {
               <div key={r.id} className="relative" data-home-peekcard={r.id}>
               <RemoveX k={`home.peek.${r.id}`} count={peek.length} />
               <button type="button" onClick={enter} className="w-full h-full text-left rounded-2xl border border-zinc-200 bg-white overflow-hidden hover:shadow-md transition-shadow">
-                <Img k={`rec.${r.id}`} word={e.name} n={i} className="aspect-[4/3] w-full" />
+                {hasPicture(c, `rec.${r.id}`) ? <Img k={`rec.${r.id}`} word={e.name} n={i} className="aspect-[4/3] w-full" /> : <div className="px-4 pt-4"><TopicIcon words={[titleOf(r), e.name]} className="w-10 h-10" /></div>}
                 <div className="p-4"><div className="font-bold truncate">{titleOf(r)}</div>{subOf(r) && <div className="text-sm text-zinc-500 truncate">{subOf(r)}</div>}</div>
               </button>
               </div>

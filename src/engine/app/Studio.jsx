@@ -7,8 +7,8 @@
 // Changed: 2026-12-30 (later): "More directions for this demo" (3 other ways to build the same idea, a small AI
 //   call after the build); building one makes a VERSION of the same venture (version picker, one card in My demos);
 //   in Edit mode items of a list can be removed (X), with Undo.
-// Changed: 2026-12-30: My demos is one column on a phone (the card no longer spills); on a phone an eye / pencil
-//   button switches between Edit and View (it opens in Edit, as before).
+// Changed: 2026-12-30: My demos is one column on a phone (the card no longer spills); on a phone a bar at the bottom
+//   has Edit | View and Features (opens the panel); it opens in Edit, as before.
 // Changed: 2026-12-29 (later): on a phone the demo takes the whole screen and the panel opens from an "Edit" button
 //   as a sheet from the bottom; the header keeps only My demos, Share and Design.
 // Changed: 2026-12-29: a Feedback tab next to Features and Modules (FeedbackPanel.jsx), a dot on Share and on that tab when
@@ -668,11 +668,7 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
         <button type="button" onClick={() => setDrawer("understood")} className="text-xs text-zinc-500 hover:text-zinc-900 hidden md:flex items-center gap-1 ml-2"><Info size={14} />What we understood</button>
         <div className="flex-1" />
         {!phone && <Seg value={mode} onChange={setMode} options={[["edit", "Edit"], ["try", "Preview"]]} />}
-        {phone && (
-          <button type="button" data-view-toggle onClick={() => { setSheet(false); setMode(mode === "edit" ? "try" : "edit"); }}
-            aria-label={mode === "edit" ? "View" : "Edit"} title={mode === "edit" ? "View as a user" : "Back to editing"}
-            className="w-10 h-10 rounded-xl border border-zinc-300 bg-white flex items-center justify-center">{mode === "edit" ? <Eye size={18} /> : <Pencil size={18} />}</button>
-        )}
+
         <div className="hidden md:flex bg-zinc-100 rounded-xl p-1" data-device-switch>
           {DEVICES.map((x) => { const I = { desktop: Monitor, tablet: Tablet, phone: Smartphone }[x.id]; return (
             <button key={x.id} type="button" aria-pressed={device === x.id} title={x.name} aria-label={x.name} onClick={() => setDevice(x.id)}
@@ -730,11 +726,20 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
         </main>
       </div>
 
-      {phone && !sheet && mode === "edit" && (
-        <button type="button" onClick={() => setSheet(true)} data-edit-open
-          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 h-12 px-6 rounded-full bg-zinc-900 text-white font-semibold text-sm flex items-center gap-2 shadow-xl">
-          <Puzzle size={16} />Edit{unseen > 0 && <Dot n={unseen} />}
-        </button>
+      {/* 30.12 (founder): on a phone, one bar at the bottom: Edit | View, and Features (in Edit) */}
+      {phone && !sheet && (
+        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 rounded-full bg-zinc-900 p-1.5 shadow-xl" data-phone-bar>
+          <div className="flex rounded-full bg-zinc-800 p-0.5" role="group" aria-label="Mode">
+            {[["edit", "Edit", Pencil], ["try", "View", Eye]].map(([k, l, I]) => (
+              <button key={k} type="button" aria-pressed={mode === k} data-mode={k} onClick={() => setMode(k)}
+                className={"h-9 px-3.5 rounded-full text-sm font-semibold flex items-center gap-1.5 " + (mode === k ? "bg-white text-zinc-900" : "text-zinc-300")}><I size={14} />{l}</button>
+            ))}
+          </div>
+          {mode === "edit" && (
+            <button type="button" onClick={() => setSheet(true)} data-edit-open
+              className="relative h-9 px-4 rounded-full bg-white/10 text-white text-sm font-semibold flex items-center gap-1.5"><Puzzle size={14} />Features{unseen > 0 && <Dot n={unseen} />}</button>
+          )}
+        </div>
       )}
       {phone && sheet && (
         <div className="fixed inset-0 z-40 bg-black/40 flex items-end" onClick={() => setSheet(false)}>
