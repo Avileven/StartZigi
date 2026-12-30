@@ -1,5 +1,6 @@
 "use client";
 // StartZig Language - Collection section v0.3 (a list of records)
+// Changed 2026-12-30: in Edit mode a row has an X that removes the record (with Undo; never the last one).
 // Created: 2026-12-22
 // Changed 2026-12-28: on a phone a list row wraps (title on top, details under it) and a table scrolls sideways.
 // Target path in the project: src/engine/app/sections/Collection.jsx
@@ -12,7 +13,7 @@
 
 import { useState } from "react";
 import { Search, Plus, Pencil, Trash2, Check, X, Receipt } from "lucide-react";
-import { Img, Text, Zone, money, useDemo } from "../kit";
+import { Img, Text, Zone, money, useDemo, RemoveX } from "../kit";
 import { Btn, Card, Empty, FieldValue, OptionChips, statusChip, nameOfUser } from "./ui";
 import { roles, val, titleOf, mainEntity, entityOf, LIVE } from "../runtime.js";
 import { ExportButton } from "./Features";
@@ -101,7 +102,8 @@ function Row({ entity, rec }) {
   const extra = entity.fields.filter((f) => f !== R.title && f.type !== "longtext" && f.type !== "image").slice(0, 3);
   return (
     <div role="button" tabIndex={0} data-rec={rec.id} onClick={() => c.go({ screen: "record", id: rec.id })} onKeyDown={(e) => { if (e.key === "Enter") c.go({ screen: "record", id: rec.id }); }}
-      className="flex flex-wrap md:flex-nowrap items-center gap-x-4 gap-y-2 rounded-2xl border border-zinc-200 bg-white p-3 cursor-pointer hover:bg-zinc-50">
+      className="relative flex flex-wrap md:flex-nowrap items-center gap-x-4 gap-y-2 rounded-2xl border border-zinc-200 bg-white p-3 pr-10 cursor-pointer hover:bg-zinc-50">
+      <RemoveX count={(c.data.records[entity.id] || []).length} label="Remove this item" onRemove={() => c.A.deleteRecord(entity.id, rec.id)} className="!top-1/2 !-translate-y-1/2" />
       {R.image ? <Img k={`rec.${rec.id}`} word={entity.name} n={rec.n} className="w-16 h-12 rounded-lg" editable={false} />
         : <Zone f="f.images" inline><Img k={`rec.${rec.id}`} word={entity.name} n={rec.n} className="w-16 h-12 rounded-lg" editable={false} /></Zone>}
       <div className="flex-1 min-w-0 font-semibold">{titleOf(entity, rec)}</div>

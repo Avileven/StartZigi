@@ -1,5 +1,6 @@
 // ============================================================
 // FILE DESTINATION: app/api/_ai/common.js  (NEW file)
+// Changed: 2026-12-30: the kind "lab: directions" (app/api/lab-directions).
 // Changed: 2026-12-27: labels for the new request prompt and for AI screens on the usage page.
 // Created: 2026-12-24. Changed 2026-12-24 evening: the kind "lab: feature request" and the owner check ownerOf.
 //
@@ -60,6 +61,7 @@ export function kindOf(prompt, creditType) {
   if (prompt.startsWith("You are the AI inside the app")) return "lab: AI tool run";
   if (prompt.startsWith("You add one feature to an existing app demo") || prompt.startsWith("You add what the person asked for")) return "lab: feature request";
   if (prompt.startsWith("You build one screen") || prompt.startsWith("You plan one screen")) return "lab: new screen";
+  if (prompt.startsWith("You suggest other directions")) return "lab: directions";
   return creditType ? `app: ${creditType}` : "app: other";
 }
 

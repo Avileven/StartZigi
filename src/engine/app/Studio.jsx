@@ -4,6 +4,11 @@
 // Changed: 2026-12-27: a request with several things builds each one (tabs first, then screens that can show their records).
 // Changed: 2026-12-26: the live builder – while the demo is built, the app is drawn as it is decided (BuildPreview.jsx).
 // Created: 2026-12-21. Changed 2026-12-25: Share (a link, the owner's question, email invites, the feedback that came in).
+// Changed: 2026-12-30 (later): "More directions for this demo" (3 other ways to build the same idea, a small AI
+//   call after the build); building one makes a VERSION of the same venture (version picker, one card in My demos);
+//   in Edit mode items of a list can be removed (X), with Undo.
+// Changed: 2026-12-30: My demos is one column on a phone (the card no longer spills); on a phone an eye / pencil
+//   button switches between Edit and View (it opens in Edit, as before).
 // Changed: 2026-12-29 (later): on a phone the demo takes the whole screen and the panel opens from an "Edit" button
 //   as a sheet from the bottom; the header keeps only My demos, Share and Design.
 // Changed: 2026-12-29: a Feedback tab next to Features and Modules (FeedbackPanel.jsx), a dot on Share and on that tab when
@@ -33,7 +38,7 @@ import {
   Users, CreditCard, Receipt, BarChart3, ListChecks, StickyNote, Share2, ShoppingCart, BadgeCheck, Repeat, Package, UserCheck, AlarmClock,
   Newspaper, ThumbsUp, GraduationCap, Wallet, HeartHandshake, FileSignature, Split, Sparkles, History, Download, Bookmark, ShieldCheck,
   KeyRound, HardDrive, Map, RefreshCw, Bot, Palette, Lock, UsersRound, Wand2, Monitor, Tablet, Smartphone,
-  MessageSquareHeart,
+  MessageSquareHeart, Eye, Pencil,
 } from "lucide-react";
 import { RETIRED, FEATURES, MODULES, getPart, levelOf, addPart, removePart, blurbOf } from "../library/library.js";
 import { getEntry } from "../dictionary/dictionary.js";
@@ -59,6 +64,14 @@ function db() {
   if (!dbp) dbp = import("dexie").then(({ default: Dexie }) => { const x = new Dexie("startzig_demos"); x.version(1).stores({ demos: "id, updatedAt" }); return x; }).catch(() => null);
   return dbp;
 }
+// 30.12: versions of one venture, and the names of the templates for the directions
+const BASE_LABEL = { "base.marketplace": "Marketplace", "base.community": "Community", "base.personal": "Personal tool", "base.team": "Team tool", "base.ai": "AI tool",
+  "base.program": "Program", "base.publication": "Publication", "base.data": "Dashboard", "base.automation": "Automation", "base.devtool": "Developer tool", "base.widget": "Widget" };
+const baseLabel = (b) => BASE_LABEL[b] || BASE_LABEL["base." + b] || "Version";
+const familyOf = (d) => (d && (d.family || d.id)) || null;
+const versionsOf = (list, d) => { const f = familyOf(d); return list.filter((x) => familyOf(x) === f).sort((a, b) => (a.versionNo || 1) - (b.versionNo || 1)); };
+const versionName = (d) => `V${d.versionNo || 1} · ${d.versionLabel || baseLabel(d.blueprint && d.blueprint.base)}`;
+
 // 29.12: the left panel can be dragged wider (founder: to read more in it); the demo keeps at least 420px.
 const PANEL_MIN = 320, PANEL_KEY = "sz-panel-w";
 const clampW = (w) => Math.round(Math.max(PANEL_MIN, Math.min(w, (typeof window !== "undefined" ? window.innerWidth : 1400) - 420, 900)));
@@ -83,11 +96,12 @@ const nameOf = (id) => (getEntry(id) && getEntry(id).name) || id;
 // requestFeature({ text, summary, ready }) -> { id, use, recipe, screen }   (the server: app/api/feature-request)
 // generateScreen({ spec, summary, look, data, html?, instruction?, error? }) -> { html } (the server: app/api/feature-screen, 26.12)
 // loadApproved() -> [{ id, recipe }]   (recipes the founder approved for the library)
-export default function Studio({ interpret, interpretStream = null, ask = null, examples = [], requestFeature = null, generateScreen = null, loadApproved = null, share = null }) {
+export default function Studio({ interpret, interpretStream = null, ask = null, examples = [], requestFeature = null, generateScreen = null, loadApproved = null, share = null, directions = null }) {
   const [screen, setScreen] = useState("loading");
   const [demos, setDemos] = useState([]);
   const [idea, setIdea] = useState("");
   const [busy, setBusy] = useState(false);
+  const [dirBusy, setDirBusy] = useState(false); // 30.12: asking for more directions
   const [progress, setProgress] = useState(null);
   const [error, setError] = useState("");
   const [demo, setDemoState] = useState(null);
@@ -155,7 +169,15 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
   }, [demo && demo.id, sharedCode, screen]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (loadApproved) loadApproved().then((l) => setApproved(Array.isArray(l) ? l.filter((x) => x && x.recipe && x.recipe.id) : [])).catch(() => {}); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const say = (m) => { setToast(m); clearTimeout(timers.current.toast); timers.current.toast = setTimeout(() => setToast(""), 2000); };
+  const say = (m) => { setToast(m); setUndo(null); clearTimeout(timers.current.toast); timers.current.toast = setTimeout(() => setToast(""), 2000); };
+  // 30.12: a removal can be taken back for a few seconds
+  const [undo, setUndo] = useState(null);
+  const removeWithUndo = (fn, text = "Removed") => {
+    const before = typeof structuredClone === "function" ? structuredClone(demoRef.current) : JSON.parse(JSON.stringify(demoRef.current));
+    fn();
+    setToast(text); setUndo(() => () => { setDemo({ ...before }); setToast(""); setUndo(null); });
+    clearTimeout(timers.current.toast); timers.current.toast = setTimeout(() => { setToast(""); setUndo(null); }, 6000);
+  };
   const setDemo = (next) => {
     demoRef.current = next; setDemoState(next);
     clearTimeout(saveTimer.current);
@@ -174,8 +196,9 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
   };
 
   /* ---------------- idea -> demo ---------------- */
-  async function build() {
-    const text = idea.trim();
+  async function build(opts = {}) {
+    // 30.12: opts.text / opts.family / opts.label / opts.no / opts.idea: a new VERSION of a venture, built from a direction
+    const text = (opts.text || idea).trim();
     if (!text) { setError("Write your idea first"); return; }
     setBusy(true); setError(""); setProgress(interpretStream ? { at: 0, details: {} } : null);
     // the AI is told the names of the other demos, so it does not give this one the same name
@@ -193,7 +216,9 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
         }
       } else r = await interpret(text);
       const built = r.blueprint ? r : { ...blueprintFromContent(r.content, r.words), words: r.words };
-      const d = newDemo({ ...built, idea: text });
+      const d = newDemo({ ...built, idea: opts.idea || text });
+      if (opts.family) { d.family = opts.family; d.versionNo = opts.no; d.versionLabel = opts.label; d.direction = opts.direction || null; }
+      else { d.family = d.id; d.versionNo = 1; d.versionLabel = baseLabel(d.blueprint.base); }
       if (streamed) {
         // the live builder's last step (26.12): the real tabs, and what the engine added, one line at a time
         const fin = { tabs: pagesFor(d, "customer").map((p) => p.name), added: addedLines(d.blueprint) };
@@ -202,9 +227,50 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
       }
       setFocus(null); setFlashF(null);
       setDemo(d); setMode("edit"); setSide("customer"); setTab("features"); setScreen("editor");
+      await saveDemo({ ...d, updatedAt: Date.now() }); setDemos(await loadDemos());
+      if (!opts.family) askDirections(d);
     } catch (e) {
       setError(e && e.message === "NO_CREDITS" ? "You have no credits left." : e && e.message === "AI_LIMIT" ? "The AI limit for this month was reached." : (e && e.message) || "Something went wrong. Try again.");
     } finally { setBusy(false); setProgress(null); }
+  }
+  // 30.12: three other ways to build the same idea (a small AI call); kept on the venture's first version
+  async function askDirections(d) {
+    if (!directions || !d) return;
+    setDirBusy(true);
+    try {
+      const list = await directions({ idea: d.idea, app: (d.texts && d.texts["app.name"]) || d.blueprint.names.app, base: d.blueprint.base, story: d.blueprint.story || "" });
+      if (Array.isArray(list) && list.length) {
+        if (demoRef.current && demoRef.current.id === d.id) mutate((x) => { x.directions = list; });
+        else { const all = await loadDemos(); const o = all.find((x) => x.id === d.id); if (o) await saveDemo({ ...o, directions: list }); }
+        setDemos(await loadDemos());
+      }
+    } catch { /* the section offers to try again */ }
+    setDirBusy(false);
+  }
+  async function buildVersion(dir) {
+    const cur = demoRef.current; if (!cur) return;
+    const fam = familyOf(cur);
+    if (!cur.family) mutate((x) => { x.family = x.id; x.versionNo = 1; x.versionLabel = x.versionLabel || baseLabel(x.blueprint.base); });
+    await saveDemo({ ...demoRef.current, updatedAt: Date.now() });
+    const all = await loadDemos();
+    const vs = versionsOf(all, demoRef.current);
+    const first = vs[0] || demoRef.current;
+    const no = Math.max(...vs.map((v) => v.versionNo || 1)) + 1;
+    setIdea(first.idea); setScreen("idea");
+    await build({ text: `${first.idea}\n\nBuild it this way: ${dir.title}. ${dir.line}`, idea: first.idea, family: fam, no, label: dir.title, direction: dir });
+  }
+  async function switchVersion(id) {
+    if (demoRef.current) await saveDemo({ ...demoRef.current, updatedAt: Date.now() });
+    const all = await loadDemos(); setDemos(all);
+    const t = all.find((x) => x.id === id); if (t) openDemo(t);
+  }
+  async function deleteVersion() {
+    const cur = demoRef.current; if (!cur) return;
+    const vs = versionsOf(demos, cur); if (vs.length < 2) return;
+    await deleteDemo(cur.id);
+    const all = await loadDemos(); setDemos(all);
+    const next = versionsOf(all, cur)[0]; if (next) openDemo(next);
+    say("Version deleted");
   }
   function openDemo(d) { setFocus(null); setFlashF(null); const m0 = migrateDemo(d); const m = m0 && m0.parts.some((p) => RETIRED.has(p)) ? { ...m0, parts: m0.parts.filter((p) => !RETIRED.has(p)) } : m0; demoRef.current = m; setDemoState(m); setMode("edit"); setSide("customer"); setScreen("editor"); }
   async function backToDemos() { if (demoRef.current) await saveDemo({ ...demoRef.current, updatedAt: Date.now() }); setDemos(await loadDemos()); setScreen("demos"); }
@@ -346,6 +412,10 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
         x.changes = (x.changes || 0) + 1;
       }); },
       removePart: remove,
+      // 30.12: an item of a list (a home step, a quote, a highlight...) can be removed in Edit mode, with Undo
+      hidden: demo.hiddenItems || {},
+      hideItem: (k) => removeWithUndo(() => mutate((x) => { x.hiddenItems = { ...(x.hiddenItems || {}), [k]: true }; x.changes = (x.changes || 0) + 1; })),
+      removeWithUndo,
       changeScreen: generateScreen ? changeScreen : null,
       setSide,
     };
@@ -356,30 +426,38 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
   if (screen === "loading") return <Frame />;
 
   if (screen === "demos") {
+    // 30.12: one card per venture; it opens the version worked on last
+    const families = [];
+    for (const x of demos) {
+      const f = familyOf(x);
+      if (families.some((g) => g.f === f)) continue;
+      const vs = versionsOf(demos, x);
+      families.push({ f, d: vs[0] || x, latest: x, n: vs.length });
+    }
     return (
       <Frame>
-        <div className="max-w-4xl mx-auto pt-14 px-6">
-          <div className="flex items-center justify-between mb-6">
-            <h1 className="text-4xl font-extrabold tracking-tight">My demos</h1>
-            <button type="button" onClick={() => { setIdea(""); setError(""); setScreen("idea"); }} className="h-12 px-6 rounded-2xl bg-zinc-900 text-white font-bold flex items-center gap-2"><Plus size={18} />New idea</button>
+        <div className="max-w-4xl mx-auto pt-8 md:pt-14 px-4 md:px-6">
+          <div className="flex items-center justify-between gap-3 mb-6">
+            <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight">My demos</h1>
+            <button type="button" onClick={() => { setIdea(""); setError(""); setScreen("idea"); }} className="h-11 md:h-12 px-4 md:px-6 rounded-2xl bg-zinc-900 text-white font-bold flex items-center gap-2 whitespace-nowrap shrink-0"><Plus size={18} />New idea</button>
           </div>
-          <div className="grid grid-cols-2 gap-4">
-            {demos.map((d) => (
-              <div key={d.id} className="rounded-2xl bg-white border border-zinc-200 p-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4" data-demo-list>
+            {families.map(({ d, latest, n }) => (
+              <div key={d.id} className="rounded-2xl bg-white border border-zinc-200 p-5 min-w-0" data-demo-card>
                 <div className="flex items-start justify-between gap-3">
-                  <button type="button" onClick={() => openDemo(d)} className="text-left flex-1">
-                    <div className="text-xl font-extrabold">{(d.texts && d.texts["app.name"]) || d.blueprint.names.app}</div>
+                  <button type="button" onClick={() => openDemo(latest)} className="text-left flex-1 min-w-0">
+                    <div className="text-xl font-extrabold break-words">{(d.texts && d.texts["app.name"]) || d.blueprint.names.app}</div>
                     <div className="text-sm text-zinc-500 mt-1 line-clamp-2">{d.idea}</div>
-                    <div className="text-xs text-zinc-400 mt-2">{d.parts.filter((p) => !p.startsWith("mod.")).length} features</div>
+                    <div className="text-xs text-zinc-400 mt-2">{n > 1 ? <span className="font-semibold text-zinc-600" data-versions-count>{n} versions</span> : `${d.parts.filter((p) => !p.startsWith("mod.")).length} features`}</div>
                   </button>
                   {confirmDel === d.id ? (
-                    <span className="flex items-center gap-2 text-sm">
-                      <button type="button" onClick={async () => { await deleteDemo(d.id); setConfirmDel(null); const l = await loadDemos(); setDemos(l); if (!l.length) setScreen("idea"); }} className="rounded-lg bg-rose-600 text-white px-3 py-1 font-semibold">Delete for good</button>
+                    <span className="flex flex-wrap justify-end items-center gap-2 text-sm">
+                      <button type="button" onClick={async () => { for (const v of versionsOf(demos, d)) await deleteDemo(v.id); setConfirmDel(null); const l = await loadDemos(); setDemos(l); if (!l.length) setScreen("idea"); }} className="rounded-lg bg-rose-600 text-white px-3 py-1 font-semibold">{n > 1 ? `Delete all ${n} versions` : "Delete for good"}</button>
                       <button type="button" onClick={() => setConfirmDel(null)} className="rounded-lg border border-zinc-300 px-3 py-1">Keep</button>
                     </span>
-                  ) : <button type="button" aria-label="Delete demo" onClick={() => setConfirmDel(d.id)} className="text-zinc-400 hover:text-rose-600"><Trash2 size={18} /></button>}
+                  ) : <button type="button" aria-label="Delete demo" onClick={() => setConfirmDel(d.id)} className="shrink-0 text-zinc-400 hover:text-rose-600"><Trash2 size={18} /></button>}
                 </div>
-                <button type="button" onClick={() => openDemo(d)} className="mt-4 h-10 px-4 rounded-xl border border-zinc-300 font-semibold text-sm">Continue</button>
+                <button type="button" onClick={() => openDemo(latest)} className="mt-4 h-10 px-4 rounded-xl border border-zinc-300 font-semibold text-sm">Continue</button>
               </div>
             ))}
           </div>
@@ -550,6 +628,11 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
     );
   };
 
+  // 30.12: the versions of this venture, and the directions not built yet (kept on the first version)
+  const fam = versionsOf(demos.filter((x) => x.id !== demo.id).concat(demo), demo);
+  const dirSource = (fam[0] && fam[0].directions) || demo.directions || [];
+  const dirs = dirSource.filter((dd) => !fam.some((v) => v.versionLabel === dd.title));
+
   // the panel's content: beside the demo on a computer, in the Edit sheet on a phone
   const panelBody = (
     <>
@@ -570,11 +653,26 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
   return (
     <div className="h-screen flex flex-col bg-zinc-100 text-zinc-900" dir="ltr">
       <header className="h-16 shrink-0 bg-white border-b border-zinc-200 flex items-center px-3 md:px-5 gap-2 md:gap-3">
-        <button type="button" onClick={backToDemos} className="flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-900"><ArrowLeft size={16} />My demos</button>
+        <button type="button" onClick={backToDemos} className="flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-900"><ArrowLeft size={16} />{phone && fam.length > 1 ? "" : "My demos"}</button>
         <span className="font-extrabold hidden md:inline">Start<span className="text-rose-600">Zig</span></span>
+        {fam.length > 1 && (
+          <span className="flex items-center gap-1" data-versions>
+            <select aria-label="Version" value={demo.id} onChange={(e) => switchVersion(e.target.value)} className="h-9 max-w-[7.5rem] md:max-w-[14rem] rounded-xl border border-zinc-300 bg-white px-2 text-sm font-semibold truncate">
+              {fam.map((v) => <option key={v.id} value={v.id}>{versionName(v)}</option>)}
+            </select>
+            {confirmDel === "version" ? (
+              <span className="flex items-center gap-1 text-xs"><button type="button" onClick={() => { setConfirmDel(null); deleteVersion(); }} className="rounded-lg bg-rose-600 text-white px-2 py-1 font-semibold">Delete version</button><button type="button" onClick={() => setConfirmDel(null)} className="rounded-lg border border-zinc-300 px-2 py-1">Keep</button></span>
+            ) : <button type="button" aria-label="Delete this version" title="Delete this version" onClick={() => setConfirmDel("version")} className="w-8 h-8 rounded-lg text-zinc-400 hover:text-rose-600 flex items-center justify-center"><Trash2 size={16} /></button>}
+          </span>
+        )}
         <button type="button" onClick={() => setDrawer("understood")} className="text-xs text-zinc-500 hover:text-zinc-900 hidden md:flex items-center gap-1 ml-2"><Info size={14} />What we understood</button>
         <div className="flex-1" />
         {!phone && <Seg value={mode} onChange={setMode} options={[["edit", "Edit"], ["try", "Preview"]]} />}
+        {phone && (
+          <button type="button" data-view-toggle onClick={() => { setSheet(false); setMode(mode === "edit" ? "try" : "edit"); }}
+            aria-label={mode === "edit" ? "View" : "Edit"} title={mode === "edit" ? "View as a user" : "Back to editing"}
+            className="w-10 h-10 rounded-xl border border-zinc-300 bg-white flex items-center justify-center">{mode === "edit" ? <Eye size={18} /> : <Pencil size={18} />}</button>
+        )}
         <div className="hidden md:flex bg-zinc-100 rounded-xl p-1" data-device-switch>
           {DEVICES.map((x) => { const I = { desktop: Monitor, tablet: Tablet, phone: Smartphone }[x.id]; return (
             <button key={x.id} type="button" aria-pressed={device === x.id} title={x.name} aria-label={x.name} onClick={() => setDevice(x.id)}
@@ -583,7 +681,7 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
         </div>
         <div className="flex-1" />
         {share
-          ? <button type="button" onClick={() => setDrawer("share")} className="relative h-10 px-3 md:px-4 rounded-xl border border-zinc-300 bg-white font-semibold text-sm flex items-center gap-2"><Share2 size={16} />Share{unseen > 0 && <Dot n={unseen} />}</button>
+          ? <button type="button" onClick={() => setDrawer("share")} aria-label="Share" className="relative h-10 px-3 md:px-4 rounded-xl border border-zinc-300 bg-white font-semibold text-sm flex items-center gap-2"><Share2 size={16} />{phone && fam.length > 1 ? null : "Share"}{unseen > 0 && <Dot n={unseen} />}</button>
           : <button type="button" onClick={() => say("Sharing is coming soon")} className="h-10 px-4 rounded-xl border border-zinc-300 bg-white font-semibold text-sm flex items-center gap-2">Share <Soon /></button>}
         <button type="button" onClick={() => setDrawer("design")} aria-label={phone ? "Design" : undefined} className="h-10 px-3 md:px-4 rounded-xl bg-zinc-900 text-white font-semibold text-sm flex items-center gap-2"><Palette size={16} />{phone ? null : <>Design · {getDesign(demo.blueprint.design).name}</>}</button>
       </header>
@@ -607,11 +705,32 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
             {dragging && <div className="text-center text-sm font-semibold text-rose-600 mb-2">Drop here to add {getPart(dragging)?.name}</div>}
             {phone ? <DemoApp ctx={ctx} /> : <DeviceFrame device={device}><DemoApp ctx={ctx} /></DeviceFrame>}
           </div>
+          {mode === "edit" && (directions || dirs.length > 0) && (
+            <section className={"max-w-5xl mx-auto " + (phone ? "px-4 py-6" : "mt-8 mb-4")} data-directions>
+              <div className="flex items-baseline justify-between gap-3 mb-3">
+                <h2 className="text-lg font-extrabold">More directions for this demo</h2>
+                <span className="text-xs text-zinc-500">Each one is built as a new version of this venture</span>
+              </div>
+              {dirs.length > 0 ? (
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  {dirs.map((dd) => (
+                    <div key={dd.title} className="rounded-2xl bg-white border border-zinc-200 p-4 flex flex-col" data-direction={dd.title}>
+                      <span className="text-[11px] font-bold uppercase tracking-wide text-zinc-400">{baseLabel(dd.base)}</span>
+                      <div className="font-extrabold mt-1">{dd.title}</div>
+                      <div className="text-sm text-zinc-600 mt-1 flex-1">{dd.line}</div>
+                      <button type="button" onClick={() => buildVersion(dd)} disabled={busy} className="mt-3 h-10 rounded-xl bg-zinc-900 text-white font-semibold text-sm flex items-center justify-center gap-2 disabled:opacity-50"><Wand2 size={15} />Build this version</button>
+                    </div>
+                  ))}
+                </div>
+              ) : dirBusy ? <div className="text-sm text-zinc-500" data-directions-busy>Finding other directions…</div>
+                : <button type="button" onClick={() => askDirections(fam[0] || demo)} className="h-10 px-4 rounded-xl border border-zinc-300 bg-white font-semibold text-sm">Suggest 3 directions</button>}
+            </section>
+          )}
           {phone && <div className="h-20" />}
         </main>
       </div>
 
-      {phone && !sheet && (
+      {phone && !sheet && mode === "edit" && (
         <button type="button" onClick={() => setSheet(true)} data-edit-open
           className="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 h-12 px-6 rounded-full bg-zinc-900 text-white font-semibold text-sm flex items-center gap-2 shadow-xl">
           <Puzzle size={16} />Edit{unseen > 0 && <Dot n={unseen} />}
@@ -655,7 +774,7 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
           </div>
         </div>
       )}
-      {toast && <div role="status" className="fixed bottom-6 left-1/2 -translate-x-1/2 rounded-xl bg-zinc-900 text-white px-4 py-2.5 text-sm z-50 flex items-center gap-2"><Check size={14} />{toast}</div>}
+      {toast && <div role="status" className="fixed bottom-6 left-1/2 -translate-x-1/2 rounded-xl bg-zinc-900 text-white px-4 py-2.5 text-sm z-50 flex items-center gap-2"><Check size={14} />{toast}{undo && <button type="button" onClick={undo} className="ml-2 rounded-lg bg-white/15 hover:bg-white/25 px-2.5 py-1 font-semibold" data-undo>Undo</button>}</div>}
     </div>
   );
 }

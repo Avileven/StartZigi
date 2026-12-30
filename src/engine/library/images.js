@@ -12,6 +12,12 @@
 // (480 and 1400 wide) into our own Supabase storage (bucket "lab-images"), and the demo loads them from there.
 // Before that, or if a file is missing, the same photo loads from Unsplash's image server; if that fails too, a
 // plain colour shows (no more drawn squares).
+//
+// Changed 2026-12-30 (founder: too many ordinary photos, "this is not the 2000s"; a photo of a crowd hugging on an
+// idea-sharing platform looked like a disaster): photos only where they show something real (food, travel, pets,
+// homes, products...). Topics that are ideas rather than things (community, work, team, data, money, code, AI)
+// get an abstract drawing in the demo's own colours instead (kit.jsx Abstract), with a shape that fits the
+// topic. The same photo is not repeated on a page: the hero takes the first, the records the next ones in order.
 
 /** topic -> [unsplash photo id, what it shows] */
 export const LIBRARY = {
@@ -53,7 +59,7 @@ export const LIBRARY = {
   garden: [["1527451668186-d17acdb68207", "Flower field"], ["1783236307381-8057502b2383", "Garden with coneflowers"], ["1444392061186-9fc38f84f726", "Leaf close-up"], ["1778594006034-230d11763ebb", "Blooming garden"], ["1533792344354-ed5e8fc12494", "Plants in pots from above"], ["1594886551831-610f739902e9", "Red and yellow flowers"], ["1782468765600-97b61d323209", "Roses in a garden"], ["1581773340073-0d6c32f500a4", "Red flowers in a pot"]],
   tools: [["1645651964715-d200ce0939cc", "Tools on a table"], ["1581783898377-1c85bf937427", "Hammer and screwdriver"], ["1426927308491-6380b6a9936f", "Tools on a rack"], ["1676311396794-f14881e9daaa", "Variety of tools"], ["1567361808960-dec9cb578182", "Carpentry tools"], ["1606676539940-12768ce0e762", "Drill and hammer"], ["1518709414768-a88981a4515d", "Cordless drill"], ["1508873535684-277a3cbcc4e8", "Hand tools on a board"]],
   delivery: [["1617347454431-f49d7ff5c3b1", "Driver on a scooter at night"], ["1766040923580-16ad32fae8b4", "Pile of boxes"], ["1566576721346-d4a3b4eaeb55", "Handing over a box"], ["1543499459-d1460946bdc6", "Carrying boxes"], ["1580674285054-bed31e145f59", "Boxes in a van"], ["1768638687895-b5ee4a586c7f", "Yellow delivery truck"], ["1620455800201-7f00aeef12ed", "Loading a van"], ["1760786841098-06a0a1a5d661", "Delivery truck in the city"]],
-  people: [["1697490251788-21888514f669", "Group of people together"], ["1763901326436-256ad090a6c9", "Friends at a picnic"], ["1569292567777-e5d61a759322", "Group photo"], ["1772724317077-a41e81c70cb3", "Friends on a rooftop"], ["1758272133803-1cbb513689ca", "Friends taking a selfie"], ["1761666520005-3ffcf13e74c8", "People sitting together"], ["1785835394980-8c395e26ebdb", "Dancing in a square"], ["1764006195843-e6f9a5781500", "People on a couch"]],
+  people: [["1763901326436-256ad090a6c9", "Friends at a picnic"], ["1569292567777-e5d61a759322", "Group photo"], ["1772724317077-a41e81c70cb3", "Friends on a rooftop"], ["1758272133803-1cbb513689ca", "Friends taking a selfie"], ["1761666520005-3ffcf13e74c8", "People sitting together"], ["1785835394980-8c395e26ebdb", "Dancing in a square"], ["1764006195843-e6f9a5781500", "People on a couch"]],
   tech: [["1644088379091-d574269d422f", "Lines and dots on blue"], ["1727434032773-af3cd98375ba", "Circuit board"], ["1689443111130-6e9c7dfd8f9e", "Purple geometric design"], ["1660165458059-57cfb6cc87e5", "Blue and purple prisms"], ["1655635643486-a17bc48771ff", "Blue and pink cubes"], ["1650473395434-8674d953ef2f", "Purple and orange shapes"], ["1550751827-4bd374c3f58b", "Teal LED panel"], ["1685388180103-9b01db9d8521", "Curved shape"]],
   portrait: [["1489278353717-f64c6ee8a4d2", "Smiling woman"], ["1494790108377-be9c29b29330", "Smiling woman"], ["1758691737646-79dbce8e25fb", "Man with glasses"], ["1611695434369-a8f5d76ceb7b", "Laughing person"], ["1562337404-3044c84ac061", "Smiling woman"], ["1758876204244-930299843f07", "Man with glasses and long hair"], ["1548382131-e0ebb1f0cdea", "Woman in a white top"], ["1758599543111-36ce5c34fceb", "Woman with glasses"], ["1757744705465-ea08b0ddc38a", "Young man in a blue sweater"], ["1568602471122-7832951cc4c5", "Man with glasses and a beard"], ["1570840934347-4dc56c98b8ef", "Smiling woman"], ["1567516364473-233c4b6fcfbe", "Smiling woman"]]
 };
@@ -144,6 +150,14 @@ export function topicFor(demo, word) {
   return t && LIBRARY[t] ? t : "work";
 }
 
+/** Topics that are ideas, not things: an abstract drawing instead of a photo. */
+export const ABSTRACT_TOPICS = new Set(["people", "team", "work", "data", "money", "crypto", "code", "tech"]);
+/** The shape of the abstract drawing for a topic. */
+export const MOTIF = { people: "links", team: "links", data: "bars", money: "rings", crypto: "rings", code: "grid", tech: "waves", work: "blocks" };
+const MOTIFS = ["links", "bars", "rings", "grid", "waves", "blocks"];
+/** The abstract drawing for a place: by topic, else one picked from the place's name. */
+export const motifFor = (topic, k) => MOTIF[topic] || MOTIFS[hash(k) % MOTIFS.length];
+
 const hash = (s) => { let h = 0; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h; };
 
 /** The library picture for one place in the demo (the same place always gets the same picture). */
@@ -151,8 +165,10 @@ export function pickFor(demo, k, word, n = 0, hidden = new Set()) {
   const topic = topicFor(demo, word);
   const list = LIBRARY[topic].filter(([id]) => !hidden.has(id));
   const all = list.length ? list : LIBRARY[topic];
-  const [id, alt] = all[(n + (k === "hero" ? 0 : hash(k) % 5)) % all.length];
-  return { id, alt, topic };
+  // 30.12: no repeats on a page: the hero has the first photo, the records the next ones in their order
+  const at = k === "hero" ? 0 : String(k).startsWith("rec.") ? 1 + n : n + (hash(k) % 5);
+  const [id, alt] = all[at % all.length];
+  return { id, alt, topic, abstract: word !== "portrait" && ABSTRACT_TOPICS.has(topic), motif: motifFor(topic, k) };
 }
 
 export const SIZES = [480, 1400];

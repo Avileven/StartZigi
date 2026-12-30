@@ -1,11 +1,12 @@
 "use client";
 // StartZig Language - Shared pieces of the sections v0.3
 // Created: 2026-12-22
+// Changed 2026-12-30: in Edit mode a card has an X that removes the record (with Undo; never the last one).
 // Target path in the project: src/engine/app/sections/ui.jsx
 
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Heart, Star, ExternalLink, FileText, Play } from "lucide-react";
-import { Img, Zone, money, useDemo, glow } from "../kit";
+import { RemoveX, Img, Zone, money, useDemo, glow } from "../kit";
 import { MediaPlayer, MediaInput } from "./Media";
 import { roles, val, titleOf, spotsLeft, ratingOf } from "../runtime.js";
 
@@ -77,7 +78,8 @@ export function Card({ entity, rec }) {
   const others = entity.fields.filter((f) => ![R.title, R.desc, R.price, R.place, R.cat, R.image].includes(f)).slice(0, 2);
   return (
     <div role="button" tabIndex={0} onClick={() => go({ screen: "record", id: rec.id })} onKeyDown={(e) => { if (e.key === "Enter") go({ screen: "record", id: rec.id }); }}
-      className="text-left rounded-2xl bg-white border border-zinc-200 overflow-hidden hover:shadow-md transition cursor-pointer" data-rec={rec.id}>
+      className="relative text-left rounded-2xl bg-white border border-zinc-200 overflow-hidden hover:shadow-md transition cursor-pointer" data-rec={rec.id}>
+      <RemoveX count={(d.records[entity.id] || []).length} label={`Remove ${titleOf(entity, rec) || "this item"}`} onRemove={() => c.A.deleteRecord(entity.id, rec.id)} className={showImg && has("f.favorites") ? "!right-12" : ""} />
       {showImg && (
         <div className="relative">
           <Img k={`rec.${rec.id}`} word={entity.name} n={rec.n} className="h-44" />

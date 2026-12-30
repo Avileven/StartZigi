@@ -1,5 +1,6 @@
 "use client";
 // StartZig Language - Feed section v0.3 (posts)
+// Changed 2026-12-30: in Edit mode a post has an X that removes it (with Undo; never the last one).
 // Created: 2026-12-22
 // Target path in the project: src/engine/app/sections/Feed.jsx
 //
@@ -7,7 +8,7 @@
 
 import { useState } from "react";
 import { ThumbsUp, MessageCircle, ImagePlus } from "lucide-react";
-import { Img, ago, pickPicture, useDemo, Zone } from "../kit";
+import { Img, ago, pickPicture, useDemo, Zone, RemoveX } from "../kit";
 import { Btn, Empty, FieldValue, nameOfUser } from "./ui";
 import { Comments } from "./Detail";
 import { roles, val, titleOf, entityOf, mainEntity } from "../runtime.js";
@@ -52,7 +53,8 @@ export default function Feed({ section }) {
         const head = R.title && R.title !== body ? val(r, R.title) : "";
         const extra = entity.fields.filter((f) => f !== body && f !== R.title && f.type !== "image" && val(r, f) !== undefined && val(r, f) !== "").slice(0, 3);
         return (
-          <article key={r.id} data-rec={r.id} className="rounded-2xl border border-zinc-200 bg-white p-4 mb-3">
+          <article key={r.id} data-rec={r.id} className="relative rounded-2xl border border-zinc-200 bg-white p-4 mb-3">
+            <RemoveX count={(d.records[entity.id] || []).length} label="Remove this post" onRemove={() => c.A.deleteRecord(entity.id, r.id)} />
             <div className="flex items-center gap-2 mb-2">
               <Img k={`user.${r.ownerId}`} word="portrait" n={2} round className="w-8 h-8" editable={false} />
               <button type="button" onClick={() => c.go({ screen: "person", id: r.ownerId })} className="text-sm font-bold hover:underline">{nameOfUser(d, r.ownerId)}</button><span className="text-xs text-zinc-400">{ago(r.createdAt)}</span>

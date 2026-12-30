@@ -1,5 +1,7 @@
 "use client";
 // StartZig Demo Lab - the demo's home page (the product's website)
+// Changed: 2026-12-30: in Edit mode each feature, step, peek card and quote has an X that removes it from the home page
+//   (with Undo; never the last one).
 // Created: 2026-12-29
 // Target path in the project: src/engine/app/sections/Home.jsx
 //
@@ -11,7 +13,7 @@
 
 import { ArrowRight, Quote, Sparkles, Search, CalendarDays, Bell, MessageCircle, Heart, Star, CreditCard, BarChart3, Users, Wand2, Tag, Image as ImageIcon, Clock, ShieldCheck, LayoutGrid, Zap } from "lucide-react";
 import { useEffect, useRef } from "react";
-import { Img, Text, useDemo } from "../kit";
+import { RemoveX, isHidden, Img, Text, useDemo } from "../kit";
 import Hero from "./Hero";
 import { FaqList } from "./Site.jsx";
 import { mainEntity, pagesFor, titleOf as recTitle } from "../runtime.js";
@@ -66,7 +68,11 @@ export default function Home() {
   // what the idea added first (advanced parts), then the template's own; never the plumbing (profiles, catalog, records)
   const usable = (c.demo.parts || []).filter((id) => !isModule(id) && getPart(id) && !["f.items", "f.profiles", "f.catalog", "f.faq"].includes(id));
   const parts = [...usable.filter((id) => levelOf(id, c.demo.base) === "advanced"), ...usable.filter((id) => levelOf(id, c.demo.base) !== "advanced")].slice(0, 6);
-  const quotes = (bp.community || []).filter((q) => q && q.text).slice(0, 3);
+  // 30.12: what was removed in Edit mode is not shown
+  const shownParts = parts.filter((id) => !isHidden(c, `home.feat.${id}`));
+  const steps = stepsOf(bp).map(([t, d], i) => [t, d, i]).filter(([, , i]) => !isHidden(c, `home.step.${i}`));
+  const peek = recs.filter((r) => !isHidden(c, `home.peek.${r.id}`));
+  const quotes = (bp.community || []).filter((q) => q && q.text).slice(0, 3).map((q, i) => ({ ...q, i })).filter((q) => !isHidden(c, `home.q.${q.i}`));
   const hasFaq = !c.has || c.has("f.faq");
   const faqRef = useRef(null);
   // the footer's "FAQ" (and adding the feature) brings you here, at the questions
@@ -79,12 +85,13 @@ export default function Home() {
     <div className="-mx-4 md:-mx-6 -mt-4 md:-mt-6 -mb-4 md:-mb-6" data-home>
       <div className="px-4 md:px-6 pt-4 md:pt-6 bg-white"><Hero onCta={enter} /></div>
 
-      {parts.length > 0 && (
+      {shownParts.length > 0 && (
         <Band data-home-features>
           <Title eyebrow="Features" p="home.features" d={`Everything you need in ${app}`} />
           <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 max-w-5xl mx-auto">
-            {parts.map((id, i) => { const I = PART_ICON[id] || [Sparkles, Zap, Star][i % 3]; return (
-              <div key={id} className="rounded-2xl border border-zinc-200 bg-white p-5">
+            {shownParts.map((id, i) => { const I = PART_ICON[id] || [Sparkles, Zap, Star][i % 3]; return (
+              <div key={id} className="relative rounded-2xl border border-zinc-200 bg-white p-5" data-home-feat={id}>
+                <RemoveX k={`home.feat.${id}`} count={shownParts.length} />
                 <span className="w-10 h-10 rounded-xl flex items-center justify-center mb-3" style={{ background: "var(--primary)", color: "var(--primaryInk)" }}><I size={18} /></span>
                 <div className="font-bold"><Text p={`home.feat.${id}`} d={getPart(id).name} dbl /></div>
                 <div className="text-sm text-zinc-500 mt-1"><Text p={`home.featb.${id}`} d={blurbOf(id, c.demo.base) || ""} dbl /></div>
@@ -96,10 +103,11 @@ export default function Home() {
 
       <Band tint data-home-how>
         <Title eyebrow="How it works" p="home.how" d="Up and running in three steps" />
-        <div className="grid grid-cols-3 gap-6 max-w-5xl mx-auto">
-          {stepsOf(bp).map(([t, d], i) => (
-            <div key={i} className="text-center">
-              <div className="w-12 h-12 mx-auto rounded-full flex items-center justify-center text-lg font-extrabold mb-3" style={{ background: "var(--primary)", color: "var(--primaryInk)" }}>{i + 1}</div>
+        <div className={"grid gap-6 max-w-5xl mx-auto " + (steps.length === 3 ? "grid-cols-3" : steps.length === 2 ? "grid-cols-2" : "grid-cols-1")}>
+          {steps.map(([t, d, i]) => (
+            <div key={i} className="relative text-center" data-home-step={i}>
+              <RemoveX k={`home.step.${i}`} count={steps.length} className="!top-0 !right-0" />
+              <div className="w-12 h-12 mx-auto rounded-full flex items-center justify-center text-lg font-extrabold mb-3" style={{ background: "var(--primary)", color: "var(--primaryInk)" }}>{steps.findIndex((x) => x[2] === i) + 1}</div>
               <div className="font-bold text-lg"><Text p={`home.step.${i}`} d={t} dbl /></div>
               <div className="text-sm text-zinc-500 mt-1"><Text p={`home.stepb.${i}`} d={d} dbl /></div>
             </div>
@@ -107,15 +115,18 @@ export default function Home() {
         </div>
       </Band>
 
-      {recs.length > 0 && (
+      {peek.length > 0 && (
         <Band data-home-peek>
           <Title eyebrow="Take a look" p="home.peek" d={`Inside ${app}`} />
           <div className="grid grid-cols-3 gap-4 max-w-5xl mx-auto">
-            {recs.map((r, i) => (
-              <button key={r.id} type="button" onClick={enter} className="text-left rounded-2xl border border-zinc-200 bg-white overflow-hidden hover:shadow-md transition-shadow">
+            {peek.map((r, i) => (
+              <div key={r.id} className="relative" data-home-peekcard={r.id}>
+              <RemoveX k={`home.peek.${r.id}`} count={peek.length} />
+              <button type="button" onClick={enter} className="w-full h-full text-left rounded-2xl border border-zinc-200 bg-white overflow-hidden hover:shadow-md transition-shadow">
                 <Img k={`rec.${r.id}`} word={e.name} n={i} className="aspect-[4/3] w-full" />
                 <div className="p-4"><div className="font-bold truncate">{titleOf(r)}</div>{subOf(r) && <div className="text-sm text-zinc-500 truncate">{subOf(r)}</div>}</div>
               </button>
+              </div>
             ))}
           </div>
           <div className="text-center mt-6"><button type="button" onClick={enter} className="inline-flex items-center gap-2 font-semibold hover:underline"><Text as="span" p="home.peek.all" d={`See all ${String(e.plural || "").toLowerCase()}`} dbl /><ArrowRight size={16} /></button></div>
@@ -126,8 +137,9 @@ export default function Home() {
         <Band tint data-home-quotes>
           <Title eyebrow="What people say" p="home.quotes" d="Loved by early users" />
           <div className="grid grid-cols-3 gap-4 max-w-5xl mx-auto">
-            {quotes.map((q, i) => (
-              <figure key={i} className="rounded-2xl bg-white border border-zinc-200 p-5 flex flex-col">
+            {quotes.map((q) => { const i = q.i; return (
+              <figure key={i} className="relative rounded-2xl bg-white border border-zinc-200 p-5 flex flex-col" data-home-quote={i}>
+                <RemoveX k={`home.q.${i}`} count={quotes.length} />
                 <Quote size={20} className="text-zinc-300 mb-2" />
                 <blockquote className="text-sm leading-relaxed flex-1"><Text p={`home.q.${i}`} d={q.text} dbl /></blockquote>
                 <figcaption className="flex items-center gap-3 mt-4">
@@ -135,7 +147,7 @@ export default function Home() {
                   <span className="text-xs text-zinc-500 min-w-0 truncate"><Text p={`home.qa.${i}`} d={q.about || "Early user"} dbl /></span>
                 </figcaption>
               </figure>
-            ))}
+            ); })}
           </div>
         </Band>
       )}

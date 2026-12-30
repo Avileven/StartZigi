@@ -4,12 +4,13 @@
 // Target path in the project: src/engine/app/sections/Community.jsx
 //
 // Founder 24.12: a community, like almost every product has today, in any kind of venture.
+// Changed 2026-12-30: in Edit mode a post has an X that removes it (with Undo; never the last one).
 // A Community tab: people write posts, like them and comment. A post can be about one item of the demo,
 // and the item's page shows the posts about it ("From the community"). The starting posts come from the AI.
 
 import { useState } from "react";
 import { Heart, MessageCircle, Send } from "lucide-react";
-import { Img, Zone, ago, useDemo } from "../kit";
+import { Img, Zone, ago, useDemo, RemoveX } from "../kit";
 import { Btn, nameOfUser } from "./ui";
 import { communityOf, mainEntity, roles, val } from "../runtime.js";
 
@@ -28,7 +29,7 @@ function usePosts() {
 }
 
 function Post({ p, showAbout = true }) {
-  const { c, likes, comments, act } = usePosts();
+  const { c, posts, likes, comments, act } = usePosts();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const main = mainEntity(c.bp);
@@ -38,7 +39,8 @@ function Post({ p, showAbout = true }) {
   const nLikes = likes.filter((l) => l.postId === p.id).length;
   const list = comments.filter((x) => x.postId === p.id);
   return (
-    <article data-post={p.id} className="rounded-2xl border border-zinc-200 bg-white p-4 mb-3">
+    <article data-post={p.id} className="relative rounded-2xl border border-zinc-200 bg-white p-4 mb-3">
+      <RemoveX count={posts.length} label="Remove this post" onRemove={() => act((d) => { d.posts = d.posts.filter((x) => x.id !== p.id); })} />
       <div className="flex items-center gap-2 mb-2">
         <Img k={`user.${p.userId}`} word="portrait" n={3} round className="w-8 h-8" editable={false} />
         <button type="button" onClick={() => c.go({ screen: "person", id: p.userId })} className="text-sm font-bold hover:underline">{nameOfUser(c.data, p.userId)}</button>

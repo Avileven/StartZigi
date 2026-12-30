@@ -1,5 +1,6 @@
 "use client";
 // StartZig Language - Hero section v0.4 (the top banner)
+// Changed 2026-12-30: in Edit mode each highlight under the hero has an X that removes it (with Undo; never the last one).
 // Created: 2026-12-22. Changed 2026-12-22 evening: five layouts, one per design, with the brand words
 // Changed 2026-12-27: in a marketplace, a second button "Join as a <the other role>" shows the demo from that side.
 // Changed 2026-12-29: on the home page the button goes into the app (onCta).
@@ -10,7 +11,7 @@
 // After the banner: a strip of four highlights.
 
 import { ArrowRight, Sparkles, MapPin, Users, Star, Heart, Zap, ShieldCheck, Clock } from "lucide-react";
-import { Img, Text, useDemo } from "../kit";
+import { Img, Text, useDemo, RemoveX, isHidden } from "../kit";
 import { mainEntity, sidesOf, roleName } from "../runtime.js";
 import { brandOf } from "../skin.js";
 import { getDesign } from "../../library/designs.js";
@@ -32,6 +33,9 @@ export default function Hero({ onCta } = {}) {
   const c = useDemo();
   const D = getDesign(c.bp.design);
   const b = brandOf(c.demo);
+  // 30.12: a highlight removed in Edit mode is not shown
+  const hls = b.highlights.map((h, i) => [h, i]).filter(([, i]) => !isHidden(c, `hero.hl.${i}`));
+  const cols = ["grid-cols-1", "grid-cols-1", "grid-cols-2", "grid-cols-3", "grid-cols-4"][Math.min(hls.length, 4)];
   const e = mainEntity(c.bp);
   const go = onCta || (() => { const el = document.querySelector("[data-after-hero]"); if (el && el.scrollIntoView) el.scrollIntoView({ behavior: "smooth", block: "start" }); });
   const eyebrow = <Text as="span" p="hero.eyebrow" d={b.eyebrow} />;
@@ -57,8 +61,8 @@ export default function Hero({ onCta } = {}) {
     </span>
   );
   const strip = (
-    <div className="sz-strip grid grid-cols-4 border-y mb-8 -mx-6" data-strip>
-      {b.highlights.map((h, i) => { const I = pickIcon(h, i); return <div key={i} className="flex items-center justify-center gap-2 py-3 text-sm font-semibold"><I size={17} /><Text as="span" p={`hero.hl.${i}`} d={h} /></div>; })}
+    <div className={"sz-strip grid " + cols + " border-y mb-8 -mx-6"} data-strip>
+      {hls.map(([h, i]) => { const I = pickIcon(h, i); return <div key={i} className="relative flex items-center justify-center gap-2 py-3 text-sm font-semibold" data-hl={i}><RemoveX k={`hero.hl.${i}`} count={hls.length} className="!top-1/2 !-translate-y-1/2 !right-1 !w-6 !h-6" /><I size={17} /><Text as="span" p={`hero.hl.${i}`} d={h} /></div>; })}
     </div>
   );
   const img = (cls) => <Img k="hero" word={e.name} n={0} className={cls} />;
@@ -128,7 +132,7 @@ export default function Hero({ onCta } = {}) {
   return (
     <div data-hero={D.hero}>
       {banner}
-      {D.hero === "split" || D.hero === "card" || D.hero === "grid" ? strip : <div className="sz-strip grid grid-cols-4 border mb-8" style={{ borderRadius: "var(--rc)" }} data-strip>{b.highlights.map((h, i) => { const I = pickIcon(h, i); return <div key={i} className="flex items-center justify-center gap-2 py-3 text-sm font-semibold"><I size={17} /><Text as="span" p={`hero.hl.${i}`} d={h} /></div>; })}</div>}
+      {D.hero === "split" || D.hero === "card" || D.hero === "grid" ? strip : <div className={"sz-strip grid " + cols + " border mb-8"} style={{ borderRadius: "var(--rc)" }} data-strip>{hls.map(([h, i]) => { const I = pickIcon(h, i); return <div key={i} className="relative flex items-center justify-center gap-2 py-3 text-sm font-semibold" data-hl={i}><RemoveX k={`hero.hl.${i}`} count={hls.length} className="!top-1/2 !-translate-y-1/2 !right-1 !w-6 !h-6" /><I size={17} /><Text as="span" p={`hero.hl.${i}`} d={h} /></div>; })}</div>}
       <div data-after-hero />
     </div>
   );
