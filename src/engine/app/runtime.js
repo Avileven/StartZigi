@@ -2,6 +2,7 @@
 // StartZig Language - Demo runtime v0.3
 // Created: 2026-12-22
 // Changed: 2026-12-26: features the lexicon brings into another template start with one record (orders, applications, approval).
+// Changed 2026-12-31: quotes link to a record also when the AI wrote a category or part of a name (matchRecord).
 // Changed 2026-12-30: the Messages chat uses the domain's own lines when the build picked a domain.
 // Changed 2026-12-29: every demo gets f.faq (questions & answers) once; adding it shows the home page's questions.
 // Target path in the project: src/engine/app/runtime.js
@@ -37,6 +38,30 @@ export const IMPLEMENTED = new Set([
  * Written from the names when the AI gave none. Authors are the demo's other people, in turn.
  * @param {any} demo
  */
+/* 31.12: link a quote to a record even when the AI wrote a category ("Tents") or part of a name ("tent")
+   instead of the exact record title. Order: exact title, a choice value (category), shared words. Records already
+   linked to another quote are taken last. No match -> null (the quote stays unlinked, as before). */
+export function matchRecord(about, list, titleOfRow, entity, used = new Set()) {
+  const a = String(about || '').trim().toLowerCase();
+  if (!a || !list || !list.length) return null;
+  const order = [...list.filter((r) => !used.has(r.id)), ...list.filter((r) => used.has(r.id))];
+  const exact = order.find((r) => titleOfRow(r).toLowerCase() === a);
+  if (exact) return exact;
+  const choices = ((entity && entity.fields) || []).filter((f) => f.type === 'choice');
+  const byCat = order.find((r) => choices.some((f) => String(r.v[f.id] || '').toLowerCase() === a));
+  if (byCat) return byCat;
+  const stem = (w) => w.replace(/(ies)$/, 'y').replace(/(es|s)$/, '');
+  const words = a.split(/[^a-z0-9]+/).filter((w) => w.length >= 3).map(stem);
+  if (!words.length) return null;
+  let best = null, top = 0;
+  for (const r of order) {
+    const t = titleOfRow(r).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).map(stem);
+    const n = words.filter((w) => t.includes(w)).length;
+    if (n > top) { top = n; best = r; }
+  }
+  return best;
+}
+
 export function communityOf(demo) {
   const d = demo.data, bp = demo.blueprint;
   if (d.posts) return d.posts;
@@ -49,8 +74,10 @@ export function communityOf(demo) {
     about: titleOfRow(r),
     text: [`Just tried "${titleOfRow(r)}". Worth it, would do it again.`, `Anyone else here into "${titleOfRow(r)}"? Would love some tips.`, `Sharing my first week with ${bp.names.app}: "${titleOfRow(r)}" was the highlight.`][i % 3],
   })));
+  const used = new Set();
   return from.slice(0, 6).map((x, i) => {
-    const rec = x.about ? list.find((r) => titleOfRow(r).toLowerCase() === String(x.about).toLowerCase()) : null;
+    const rec = x.about ? matchRecord(x.about, list, titleOfRow, main, used) : null;
+    if (rec) used.add(rec.id);
     const author = people.length ? people[i % people.length] : d.users[0];
     return { id: `post${i + 1}`, userId: author ? author.id : null, recId: rec ? rec.id : null, text: x.text, createdAt: Date.now() - (i + 1) * 3 * 3600e3 };
   });

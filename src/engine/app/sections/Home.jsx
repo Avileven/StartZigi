@@ -1,5 +1,6 @@
 "use client";
 // StartZig Demo Lab - the demo's home page (the product's website)
+// Changed: 2026-12-31: under each quote, the record it is about, also when the AI wrote a category (matchRecord).
 // Changed: 2026-12-30: in Edit mode each feature, step, peek card and quote has an X that removes it from the home page
 //   (with Undo; never the last one).
 // Changed 2026-12-30 (later): peek cards show a picture only if the person added one; otherwise a small topic icon.
@@ -17,7 +18,7 @@ import { useEffect, useRef } from "react";
 import { TopicIcon, hasPicture, RemoveX, isHidden, Img, Text, useDemo } from "../kit";
 import Hero from "./Hero";
 import { FaqList } from "./Site.jsx";
-import { mainEntity, pagesFor, titleOf as recTitle } from "../runtime.js";
+import { mainEntity, pagesFor, titleOf as recTitle, matchRecord } from "../runtime.js";
 import { getPart, blurbOf, isModule, levelOf } from "../../library/library.js";
 
 const PART_ICON = {
@@ -73,7 +74,14 @@ export default function Home() {
   const shownParts = parts.filter((id) => !isHidden(c, `home.feat.${id}`));
   const steps = stepsOf(bp).map(([t, d], i) => [t, d, i]).filter(([, , i]) => !isHidden(c, `home.step.${i}`));
   const peek = recs.filter((r) => !isHidden(c, `home.peek.${r.id}`));
-  const quotes = (bp.community || []).filter((q) => q && q.text).slice(0, 3).map((q, i) => ({ ...q, i })).filter((q) => !isHidden(c, `home.q.${q.i}`));
+  // 31.12: under each quote, the record it is about (also when the AI wrote a category or part of the name)
+  const allRecs = e ? ((c.data.records || {})[e.id] || []) : [];
+  const usedQ = new Set();
+  const quotes = (bp.community || []).filter((q) => q && q.text).slice(0, 3).map((q, i) => {
+    const r = q.about ? matchRecord(q.about, allRecs, (x) => recTitle(e, x), e, usedQ) : null;
+    if (r) usedQ.add(r.id);
+    return { ...q, about: r ? recTitle(e, r) : q.about, i };
+  }).filter((q) => !isHidden(c, `home.q.${q.i}`));
   const hasFaq = !c.has || c.has("f.faq");
   const faqRef = useRef(null);
   // the footer's "FAQ" (and adding the feature) brings you here, at the questions
