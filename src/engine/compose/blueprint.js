@@ -1,6 +1,7 @@
 // @ts-check
 // StartZig Language - Blueprint validator v0.3
 // Created: 2026-12-22
+// Changed: 2026-12-30: keeps "domain" and its ready Messages chat ("thread", 4 lines).
 // Changed: 2026-12-27: every thing of the idea is shown – extra entities get their own tab, on the side of the role in "for".
 // Changed: 2026-12-26: lexicon features may pass the template list (B015); other templates' screens bring their data; up to 14 pages.
 // Target path in the project: src/engine/compose/blueprint.js
@@ -414,7 +415,10 @@ export function validateBlueprint(input, hint = {}) {
   const data = base === 'base.data' ? cleanData(obj(raw.data), entities, content, note) : base === 'base.devtool' ? dataOfApi(api) : base === 'base.widget' ? dataOfWidget(widget)
     : uses('metrics', 'alerts', 'sources') ? cleanData(obj(raw.data), entities, content, note) : null;
 
-  const blueprint = { version: BLUEPRINT_VERSION, base, design, brand, names: { app, roles, ...extraNames }, entities, pages, features: [...features], offer, pricing, site, community, content, ai, data, api, program, automation, widget, publication, fit, gaps };
+  // 30.12: the domain the AI picked and its ready Messages chat (4 lines, {item} = a record title)
+  const domain = str(raw.domain).slice(0, 40);
+  const thread = arr(raw.thread).map((x) => str(x).slice(0, 200)).filter(Boolean);
+  const blueprint = { version: BLUEPRINT_VERSION, base, design, brand, names: { app, roles, ...extraNames }, entities, pages, features: [...features], offer, pricing, site, community, content, ai, data, api, program, automation, widget, publication, fit, gaps, ...(domain ? { domain } : {}), ...(thread.length === 4 ? { thread } : {}) };
   if (base === 'base.ai') blueprint.form = form;
   return { blueprint, log, ok: !log.some((l) => l.act === 'dropped') };
 }

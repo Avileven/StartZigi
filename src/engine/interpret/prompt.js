@@ -1,6 +1,7 @@
 // @ts-check
 // StartZig Language - Interpreter prompt and response schema v0.1
 // Created: 2026-12-21
+// Changed: 2026-12-30: the AI picks a "domain"; when it does, it skips pricing and the FAQ (ready ones come from /api/lab-bank).
 // Changed: 2026-12-27: one entity for each kind of thing in the main story; extra entities get their own tab ("for" = the role that keeps it).
 // Changed: 2026-12-26: the AI also names the phrases of the idea (lexicon) and may fill one more template's content block.
 // Target path in the project: src/engine/interpret/prompt.js
@@ -132,6 +133,7 @@ import { FIELD_TYPES } from '../library/fields.js';
 import { DESIGNS } from '../library/designs.js';
 import { levelOf, blurbOf, partsOf } from '../library/library.js';
 import { phraseList } from '../lexicon/lexicon.js';
+import { DOMAINS } from './domains.js';
 
 const sectionLine = (s) => {
   const need = [s.needs.entity ? 'needs "entity"' : '', s.needs.field ? `the entity needs a ${s.needs.field} field` : ''].filter(Boolean).join(', ');
@@ -223,9 +225,11 @@ RULES
    "eyebrow" (2 to 5 words, e.g. "The hands-on dinner club"), "headline" (2 to 4 words, ends with a period, e.g. "Cook together."),
    "accent" (2 to 4 words that finish the headline, e.g. "Eat together."), "subline" (one sentence, up to 20 words),
    "cta" (the main button, 2 to 3 words), "highlights" (4 very short facts, 2 to 3 words each, e.g. "Small groups").
-11. "pricing": 2 to 4 plans that fit this idea's business model: "name", "price" (a number per month, 0 for free),
+11a. "domain": the id from the DOMAINS list whose kind of product THIS idea is, or "none" when no domain fits it well.
+   When "domain" is not "none", do NOT write "pricing" and do NOT write "site.faq" (write only "site.contact"): the demo has ready ones.
+11. Only when "domain" is "none", "pricing": 2 to 4 plans that fit this idea's business model: "name", "price" (a number per month, 0 for free),
    "blurb" (one short line), "features" (3 to 5 short lines of what is included), "cta" (button text), "highlight" (true for one plan).
-12. "site": the FAQ and Contact pages of the app. "faq" = 5 questions a real customer of THIS app would ask, each { "q", "a" }
+12. "site": the FAQ and Contact pages of the app. Only when "domain" is "none", "faq" = 5 questions a real customer of THIS app would ask, each { "q", "a" }
    with a short, concrete answer (one or two sentences). "contact" = { "email" (at the app's own name), "phone", "hours" }.
 13. "community": 4 short posts that real users of THIS app would write in its community, each { "about", "text" }:
    "about" is the exact title of one of your sample records (or "" for a general post), "text" one or two sentences.
@@ -266,6 +270,9 @@ RULES
    selling, even if it says "grocery list". Use only ids from the list; leave out what the idea does not say.
 22. Answer with one JSON object only. No text before or after it, no code fences.
 
+DOMAINS (kinds of product with a ready FAQ and price plans)
+${DOMAINS.map(([id, label]) => `- ${id}: ${label}`).join('\n')}
+
 PHRASES (what an idea can mean)
 ${phraseList().join('\n')}
 
@@ -276,6 +283,7 @@ ANSWER FORMAT
   "base": "<base id>",
   "form": "<one|chat|agent, only for base.ai>",
   "design": "<design id>",
+  "domain": "<domain id or none>",
   "brand": { "eyebrow": "", "headline": "", "accent": "", "subline": "", "cta": "", "highlights": ["", "", "", ""] },
   "names": { "app": "<name>", "roles": ["<role>"] },
   "words": { "structure": "<id>", "jobs": ["<id>"], "traits": ["<id>"] },
@@ -283,8 +291,8 @@ ANSWER FORMAT
   "pages": "base",
   "features": ["<feature id>"],
   "offer": ["<feature id>"],
-  "pricing": { "plans": [ { "name": "", "price": 0, "blurb": "", "features": [""], "cta": "", "highlight": false } ] },
-  "site": { "faq": [ { "q": "", "a": "" } ], "contact": { "email": "", "phone": "", "hours": "" } },
+  "pricing": { "plans": [ { "name": "", "price": 0, "blurb": "", "features": [""], "cta": "", "highlight": false } ] }, <- only when domain is "none"
+  "site": { "faq": [ { "q": "", "a": "" } ] <- only when domain is "none", "contact": { "email": "", "phone": "", "hours": "" } },
   "community": [ { "about": "", "text": "" } ],
   "content": { "<Entity name>": [ { "<Field>": "<value>" } ] },
   "ai": { "task": "", "input": ["text"], "output": "text", "resultName": "", "examples": [ { "input": "", "label": "", "result": "" } ] },

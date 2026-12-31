@@ -2,6 +2,7 @@
 // StartZig Language - Demo runtime v0.3
 // Created: 2026-12-22
 // Changed: 2026-12-26: features the lexicon brings into another template start with one record (orders, applications, approval).
+// Changed 2026-12-30: the Messages chat uses the domain's own lines when the build picked a domain.
 // Changed 2026-12-29: every demo gets f.faq (questions & answers) once; adding it shows the home page's questions.
 // Target path in the project: src/engine/app/runtime.js
 //
@@ -278,7 +279,9 @@ export function seedData(bp, samples = []) {
     const about = list.find((r) => r.ownerId === other.id) || list[0];
     const th = { id: uid('t'), customerId: dana.id, providerId: other.id, itemId: market && about ? about.id : null };
     data.threads.push(th);
-    const said = [
+    // 30.12: a domain's own chat when the build picked one ({item} = this record's title)
+    const own = Array.isArray(bp.thread) && bp.thread.length === 4 ? bp.thread.map((x) => String(x).replace(/\{item\}/g, about ? titleOfRow(about) : main.name)) : null;
+    const said = own ? own.map((text, i) => [i % 2 ? other.id : dana.id, text]) : [
       [dana.id, about ? `Hi! I have a question about "${titleOfRow(about)}".` : 'Hi! Do you have a minute?'],
       [other.id, 'Sure, happy to help. What would you like to know?'],
       [dana.id, 'Is it still on for this week?'],

@@ -7,6 +7,7 @@
 // (base, brand, names, entities, features, pricing, FAQ, content), so the part written so far tells which
 // step is done and what was chosen. No AI and no guessing: only what is already in the text.
 // Changed: 2026-12-26: also returns `live` – what the live builder draws (template, design, name, things, features, sample titles).
+// Changed: 2026-12-30: a picked domain shows "Ready plans and FAQ" on the plans step.
 
 import { FEATURES } from '../library/library.js';
 
@@ -93,6 +94,9 @@ export function readProgress(text) {
   const plans = [...t.slice(Math.max(0, t.indexOf('"pricing"'))).matchAll(/"price"\s*:\s*(\d+)/g)].map((m) => Number(m[1]));
   if (t.indexOf('"pricing"') >= 0 && plans.length) details.pricing = `${plans.length} plan${plans.length > 1 ? 's' : ''}, from $${Math.min(...plans)}`;
 
+  // 30.12: a picked domain brings ready plans and FAQ, so this step has nothing to write
+  const dom = str(t, 'domain');
+  if (dom && dom !== 'none' && !details.pricing) details.pricing = 'Ready plans and FAQ';
   const contentAt = t.indexOf('"content"');
   if (contentAt >= 0) {
     at = 5;

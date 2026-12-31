@@ -2,6 +2,7 @@
 // StartZig Language - Interpreter call v0.3
 // Created: 2026-12-21
 // Changed: 2026-12-26: readBlueprint fits the template to the idea (compose/adapt.js).
+// Changed: 2026-12-30: when the AI picks a domain, the FAQ, price plans and Messages chat come from /api/lab-bank (fillFromBank).
 // Changed: 2026-12-28: a forgiving reader (a broken extra part is left out), and an unreadable build is asked once more on the old model.
 // Target path in the project: src/engine/interpret/interpret.js
 //
@@ -102,10 +103,32 @@ export function readBlueprint(raw, idea = '') {
   return { blueprint, log, words };
 }
 
+/* 30.12: when the AI picks a domain it does not write the FAQ and the price plans. They come from the
+   server (/api/lab-bank), with the domain's chat for Messages. If that fails, the demo makes its own from the names. */
+import { isDomain } from './domains.js';
+export async function fillFromBank(raw, get) {
+  if (!raw || typeof raw !== 'object') return raw;
+  const id = typeof raw.domain === 'string' ? raw.domain.trim() : '';
+  if (!isDomain(id)) { delete raw.domain; return raw; }
+  let d = null;
+  try {
+    const load = get || (async (x) => { const r = await fetch('/api/lab-bank?d=' + encodeURIComponent(x)); return r.ok ? r.json() : null; });
+    d = await load(id);
+  } catch { d = null; }
+  if (!d) return raw;
+  const site = raw.site && typeof raw.site === 'object' ? raw.site : {};
+  const hasFaq = Array.isArray(site.faq) && site.faq.filter((x) => x && x.q && x.a).length >= 3;
+  if (!hasFaq && Array.isArray(d.faq)) raw.site = { ...site, faq: d.faq };
+  const hasPlans = raw.pricing && Array.isArray(raw.pricing.plans) && raw.pricing.plans.length >= 2;
+  if (!hasPlans && Array.isArray(d.pricing)) raw.pricing = { plans: d.pricing };
+  if (Array.isArray(d.thread) && d.thread.length === 4) raw.thread = d.thread;
+  return raw;
+}
+
 /** @param {(a: {prompt: string, creditType: string}) => Promise<{response: string}>} invoke @param {string} idea */
 export async function composeIdea(invoke, idea) {
   const res = await invoke({ prompt: buildBlueprintPromptText(idea), creditType: 'sys' });
-  const raw = parseJsonAnswer(res && res.response);
+  const raw = await fillFromBank(parseJsonAnswer(res && res.response));
   if (!raw) throw new Error('The AI answer could not be read. Try again.');
   return readBlueprint(raw, idea);
 }
@@ -134,7 +157,7 @@ export async function composeIdeaStream(stream, idea, onProgress) {
       text += piece;
       if (onProgress) onProgress(readProgress(text));
     }, extra);
-    const raw = parseJsonAnswer(text);
+    const raw = await fillFromBank(parseJsonAnswer(text));
     if (!raw) return null;
     try { return { ...readBlueprint(raw, idea), meta, text }; } catch { return null; }
   };
