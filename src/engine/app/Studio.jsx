@@ -4,6 +4,8 @@
 // Changed: 2026-12-27: a request with several things builds each one (tabs first, then screens that can show their records).
 // Changed: 2026-12-26: the live builder – while the demo is built, the app is drawn as it is decided (BuildPreview.jsx).
 // Created: 2026-12-21. Changed 2026-12-25: Share (a link, the owner's question, email invites, the feedback that came in).
+// Changed: 2026-12-31: directions come from the engine (compose/directions.js): the same idea as other templates, built from the
+//   same blueprint with no AI call. The AI directions call is no longer used.
 // Changed: 2026-12-30 (later): "More directions for this demo" (3 other ways to build the same idea, a small AI
 //   call after the build); building one makes a VERSION of the same venture (version picker, one card in My demos);
 //   in Edit mode items of a list can be removed (X), with Undo.
@@ -56,6 +58,8 @@ import SharePanel from "./SharePanel";
 import FeedbackPanel from "./FeedbackPanel";
 import BuildPreview, { addedLines } from "./BuildPreview";
 import { shareMeta } from "./shareMeta.js";
+import { directionsFor, blueprintForDirection } from "../compose/directions.js";
+import { adaptBlueprint } from "../compose/adapt.js";
 
 /* ---------------- storage (this browser) ---------------- */
 let dbp = null;
@@ -101,7 +105,6 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
   const [demos, setDemos] = useState([]);
   const [idea, setIdea] = useState("");
   const [busy, setBusy] = useState(false);
-  const [dirBusy, setDirBusy] = useState(false); // 30.12: asking for more directions
   const [progress, setProgress] = useState(null);
   const [error, setError] = useState("");
   const [demo, setDemoState] = useState(null);
@@ -228,27 +231,14 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
       setFocus(null); setFlashF(null);
       setDemo(d); setMode("edit"); setSide("customer"); setTab("features"); setScreen("editor");
       await saveDemo({ ...d, updatedAt: Date.now() }); setDemos(await loadDemos());
-      if (!opts.family) askDirections(d);
     } catch (e) {
       setError(e && e.message === "NO_CREDITS" ? "You have no credits left." : e && e.message === "AI_LIMIT" ? "The AI limit for this month was reached." : (e && e.message) || "Something went wrong. Try again.");
     } finally { setBusy(false); setProgress(null); }
   }
-  // 30.12: three other ways to build the same idea (a small AI call); kept on the venture's first version
-  async function askDirections(d) {
-    if (!directions || !d) return;
-    setDirBusy(true);
-    try {
-      const list = await directions({ idea: d.idea, app: (d.texts && d.texts["app.name"]) || d.blueprint.names.app, base: d.blueprint.base, story: d.blueprint.story || "" });
-      if (Array.isArray(list) && list.length) {
-        if (demoRef.current && demoRef.current.id === d.id) mutate((x) => { x.directions = list; });
-        else { const all = await loadDemos(); const o = all.find((x) => x.id === d.id); if (o) await saveDemo({ ...o, directions: list }); }
-        setDemos(await loadDemos());
-      }
-    } catch { /* the section offers to try again */ }
-    setDirBusy(false);
-  }
+  // 31.12 (founder): a direction is the SAME idea as another kind of product. No AI: the engine builds it from
+  // the first version's blueprint (same things, records, brand, FAQ and plans), as a new version of the venture.
   async function buildVersion(dir) {
-    const cur = demoRef.current; if (!cur) return;
+    const cur = demoRef.current; if (!cur || busy) return;
     const fam = familyOf(cur);
     if (!cur.family) mutate((x) => { x.family = x.id; x.versionNo = 1; x.versionLabel = x.versionLabel || baseLabel(x.blueprint.base); });
     await saveDemo({ ...demoRef.current, updatedAt: Date.now() });
@@ -256,8 +246,17 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
     const vs = versionsOf(all, demoRef.current);
     const first = vs[0] || demoRef.current;
     const no = Math.max(...vs.map((v) => v.versionNo || 1)) + 1;
-    setIdea(first.idea); setScreen("idea");
-    await build({ text: `${first.idea}\n\nBuild it this way: ${dir.title}. ${dir.line}`, idea: first.idea, family: fam, no, label: dir.title, direction: dir });
+    setBusy(true); setError("");
+    try {
+      const { blueprint, log } = adaptBlueprint(blueprintForDirection(first.blueprint, dir.base), { idea: first.idea, words: first.words || {} });
+      const d = newDemo({ blueprint, log, words: first.words || {}, idea: first.idea });
+      d.aiCalls = 0;
+      d.texts = { ...(first.texts || {}) };
+      d.family = fam; d.versionNo = no; d.versionLabel = dir.title; d.direction = { base: dir.base, title: dir.title, line: dir.line };
+      setDemo(d); setMode("edit"); setSide("customer"); setTab("features"); setScreen("editor");
+      await saveDemo({ ...d, updatedAt: Date.now() }); setDemos(await loadDemos());
+    } catch (e) { setError((e && e.message) || "Something went wrong. Try again."); }
+    finally { setBusy(false); }
   }
   async function switchVersion(id) {
     if (demoRef.current) await saveDemo({ ...demoRef.current, updatedAt: Date.now() });
@@ -630,8 +629,8 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
 
   // 30.12: the versions of this venture, and the directions not built yet (kept on the first version)
   const fam = versionsOf(demos.filter((x) => x.id !== demo.id).concat(demo), demo);
-  const dirSource = (fam[0] && fam[0].directions) || demo.directions || [];
-  const dirs = dirSource.filter((dd) => !fam.some((v) => v.versionLabel === dd.title));
+  // 31.12: the engine's directions (same idea, other templates), minus templates already built in this venture
+  const dirs = directionsFor((fam[0] || demo).blueprint).filter((dd) => !fam.some((v) => v.blueprint && v.blueprint.base === dd.base));
 
   // the panel's content: beside the demo on a computer, in the Edit sheet on a phone
   const panelBody = (
@@ -701,13 +700,13 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
             {dragging && <div className="text-center text-sm font-semibold text-rose-600 mb-2">Drop here to add {getPart(dragging)?.name}</div>}
             {phone ? <DemoApp ctx={ctx} /> : <DeviceFrame device={device}><DemoApp ctx={ctx} /></DeviceFrame>}
           </div>
-          {mode === "edit" && (directions || dirs.length > 0) && (
+          {mode === "edit" && dirs.length > 0 && (
             <section className={"max-w-5xl mx-auto " + (phone ? "px-4 py-6" : "mt-8 mb-4")} data-directions>
               <div className="flex items-baseline justify-between gap-3 mb-3">
                 <h2 className="text-lg font-extrabold">More directions for this demo</h2>
-                <span className="text-xs text-zinc-500">Each one is built as a new version of this venture</span>
+                <span className="text-xs text-zinc-500">The same idea as another kind of product, built as a new version</span>
               </div>
-              {dirs.length > 0 ? (
+              {(
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                   {dirs.map((dd) => (
                     <div key={dd.title} className="rounded-2xl bg-white border border-zinc-200 p-4 flex flex-col" data-direction={dd.title}>
@@ -718,8 +717,7 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
                     </div>
                   ))}
                 </div>
-              ) : dirBusy ? <div className="text-sm text-zinc-500" data-directions-busy>Finding other directions…</div>
-                : <button type="button" onClick={() => askDirections(fam[0] || demo)} className="h-10 px-4 rounded-xl border border-zinc-300 bg-white font-semibold text-sm">Suggest 3 directions</button>}
+              )}
             </section>
           )}
           {phone && <div className="h-20" />}
