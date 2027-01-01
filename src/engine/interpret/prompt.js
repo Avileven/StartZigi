@@ -1,6 +1,7 @@
 // @ts-check
 // StartZig Language - Interpreter prompt and response schema v0.1
 // Created: 2026-12-21
+// Changed: 2027-01-01: "ideas" = 4-5 features specific to THIS idea, shown as "For your idea" in the Features panel.
 // Changed: 2026-12-30: the AI picks a "domain"; when it does, it skips pricing and the FAQ (ready ones come from /api/lab-bank).
 // Changed: 2026-12-27: one entity for each kind of thing in the main story; extra entities get their own tab ("for" = the role that keeps it).
 // Changed: 2026-12-26: the AI also names the phrases of the idea (lexicon) and may fill one more template's content block.
@@ -258,6 +259,10 @@ RULES
 19. Only for base.publication, "publication": "tagline" (one line), "author" (the writer's name), "about" (2 or 3 sentences),
    "tags" (3 or 4), "posts" = 5 posts of THIS publication, each { "title", "subtitle", "tag", "paid" (true for 1 or 2),
    "body" = 3 short paragraphs that read like the real post }.
+20a. "ideas": 4 or 5 features that products like THIS one often have and that THIS idea would gain from, which are NOT
+   already in "features" or "offer" - specific to the idea (a wine community: "Wine tags", "Tasting notes"), never generic.
+   Each { "name" (2 to 4 words), "line" (one sentence in the idea's words, at most 14 words), "part" (the feature id from
+   the FEATURES list when one really does it, otherwise "none") }.
 20. "actions": what the person mainly DOES in this product, 1 to 3 ids from this list, the main one first:
    find_book, buy, post_discuss, team_track, personal_log, run_tool, watch_numbers, use_api, follow_program, automate,
    widget, publish, play, compare_calc, device, edit_media, system_utility. Choose "base" to match the main action.
@@ -302,6 +307,7 @@ ANSWER FORMAT
   "widget": { "kind": "popup", "host": "store", "cta": "", "items": [ { "title": "", "text": "" } ], "settings": [ { "name": "", "type": "text", "options": [""], "value": "" } ] },
   "publication": { "tagline": "", "author": "", "about": "", "tags": [""], "posts": [ { "title": "", "subtitle": "", "tag": "", "paid": false, "body": ["", ""] } ] },
   "data": { "live": "", "metrics": [ { "name": "", "unit": "number", "good": "up", "typical": 0 } ], "breakdowns": [ { "name": "", "items": [""] } ], "events": [""], "sources": [""] },
+  "ideas": [ { "name": "", "line": "", "part": "<feature id or none>" } ],
   "gaps": ["<what the lists do not have, in words>"]
 }
 

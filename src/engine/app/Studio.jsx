@@ -4,6 +4,8 @@
 // Changed: 2026-12-27: a request with several things builds each one (tabs first, then screens that can show their records).
 // Changed: 2026-12-26: the live builder – while the demo is built, the app is drawn as it is decided (BuildPreview.jsx).
 // Created: 2026-12-21. Changed 2026-12-25: Share (a link, the owner's question, email invites, the feedback that came in).
+// Changed: 2027-01-01 (later): "For your idea" in the Features panel (the AI's 4-5 ideas for THIS product): Try it adds
+//   it (library: free; otherwise the feature request builds it), then Keep or Undo. History button: every real change, Go back.
 // Changed: 2027-01-01: while a marketplace is built, one question: how does a deal happen (pay / request / messages only).
 //   Unanswered -> asked once at the top of the editor. The answer sets payments, the booking box and the home steps. No AI.
 // Changed: 2026-12-31 (later): signed-in people's demos are saved on the server too (cloud prop, app/api/lab-demos):
@@ -41,7 +43,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft, Plus, Trash2, X, Check, Mail, MessageSquare, Inbox, Puzzle, Boxes, Info,
   User, List, LayoutGrid, Tags, Image, CalendarCheck, Search, Heart, Star, MessageSquareText, UserPlus, MessageCircle, Bell, CalendarDays,
-  Users, CreditCard, Receipt, BarChart3, ListChecks, StickyNote, Share2, ShoppingCart, BadgeCheck, Repeat, Package, UserCheck, AlarmClock,
+  Lightbulb, Users, CreditCard, Receipt, BarChart3, ListChecks, StickyNote, Share2, ShoppingCart, BadgeCheck, Repeat, Package, UserCheck, AlarmClock,
   Newspaper, ThumbsUp, GraduationCap, Wallet, HeartHandshake, FileSignature, Split, Sparkles, History, Download, Bookmark, ShieldCheck,
   KeyRound, HardDrive, Map, RefreshCw, Bot, Palette, Lock, UsersRound, Wand2, Monitor, Tablet, Smartphone,
   MessageSquareHeart, Eye, Pencil,
@@ -88,6 +90,8 @@ const loadDemos = async () => { const x = await db(); return x ? (await x.table(
 /* 31.12: a signed-in person's demos are kept on the server too (app/api/lab-demos), so "My demos" is the same on
    every computer and phone. The browser stays the working copy; the server gets each saved demo a moment later.
    Guests (not signed in) keep everything in the browser, as before. "syncedAt" = the last copy the server has. */
+// 1.1.2027: the server and the share link get the history list without the demo copies (kept in this browser)
+const lean = (d) => (d && d.history ? { ...d, history: d.history.map(({ snap, ...h }) => h) } : d); // eslint-disable-line no-unused-vars
 let CLOUD = null, CLOUD_OFF = false, WHO = null; // WHO = the signed-in account (from the server)
 const upTimers = {};
 const putLocal = async (demo) => { const x = await db(); if (x) await x.table("demos").put(demo); };
@@ -96,7 +100,7 @@ function upload(demo) {
   clearTimeout(upTimers[demo.id]);
   upTimers[demo.id] = setTimeout(async () => {
     if (demo.syncedBy && WHO && demo.syncedBy !== WHO) return; // another account's demo on this browser: leave it alone
-    const { syncedAt, syncedBy, ...clean } = demo; // eslint-disable-line no-unused-vars
+    const { syncedAt, syncedBy, ...clean } = lean(demo); // eslint-disable-line no-unused-vars
     const r = await CLOUD.save(clean).catch(() => ({ error: "FAILED" }));
     if (r && r.error === "SIGN_IN") { CLOUD_OFF = true; return; }
     if (r && r.ok) { if (r.who) WHO = r.who; const x = await db(); const cur = x && (await x.table("demos").get(demo.id)); if (cur && cur.updatedAt === demo.updatedAt) await putLocal({ ...cur, syncedAt: demo.updatedAt, syncedBy: r.who || WHO }); }
@@ -239,6 +243,7 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
   const [undo, setUndo] = useState(null);
   const removeWithUndo = (fn, text = "Removed") => {
     const before = typeof structuredClone === "function" ? structuredClone(demoRef.current) : JSON.parse(JSON.stringify(demoRef.current));
+    remember(text === "Removed" ? "Removed an item" : text);
     fn();
     setToast(text); setUndo(() => () => { setDemo({ ...before }); setToast(""); setUndo(null); });
     clearTimeout(timers.current.toast); timers.current.toast = setTimeout(() => { setToast(""); setUndo(null); }, 6000);
@@ -250,7 +255,7 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
     // a shared demo: the link shows the latest version (25.12)
     if (share && next && next.share && next.share.code) {
       clearTimeout(shareTimer.current);
-      shareTimer.current = setTimeout(() => { const d = demoRef.current; if (d && d.id === next.id) share.save(d.id, d, shareMeta(d)).catch(() => {}); }, 2500);
+      shareTimer.current = setTimeout(() => { const d = demoRef.current; if (d && d.id === next.id) share.save(d.id, lean(d), shareMeta(d)).catch(() => {}); }, 2500);
     }
   };
   const mutate = (fn) => {
@@ -259,6 +264,37 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
     setDemo(next);
     return out;
   };
+  /* 1.1.2027: the history of a demo - each real change (a feature added or removed, an item removed, the design,
+     the deal answer) keeps the demo as it was before it, so the person can go back to any point. Kept in this
+     browser only (the server and the share link get the list without the copies). Last 15 changes. */
+  const snapOf = (d) => { const { history, ...rest } = d; return typeof structuredClone === "function" ? structuredClone(rest) : JSON.parse(JSON.stringify(rest)); }; // eslint-disable-line no-unused-vars
+  const remember = (label) => {
+    const cur = demoRef.current; if (!cur) return;
+    demoRef.current = { ...cur, history: [...(cur.history || []), { at: Date.now(), label, snap: snapOf(cur) }].slice(-15) };
+  };
+  function goBack(i) {
+    const cur = demoRef.current; const h = cur.history || []; const e = h[i]; if (!e || !e.snap) return;
+    setDemo({ ...e.snap, id: cur.id, family: cur.family, versionNo: cur.versionNo, versionLabel: cur.versionLabel, share: cur.share, history: h.slice(0, i) });
+    setHistOpen(false); setTrial(null); say(`Back to before: ${e.label}`);
+  }
+  // an idea the person is trying: the demo before it, so Undo puts it back exactly
+  const [trial, setTrial] = useState(null);
+  const [histOpen, setHistOpen] = useState(false);
+  const [tryBusy, setTryBusy] = useState("");
+  async function tryIdea(idea) {
+    const d = demoRef.current; if (!d || tryBusy) return;
+    const before = snapOf(d); const hist = d.history || [];
+    const ready = FEATURES.filter((p) => fits(d, p.id) && !d.parts.includes(p.id)).map((p) => p.id);
+    if (idea.part && ready.includes(idea.part)) add(idea.part);
+    else { setTryBusy(idea.name); await requestNew(`${idea.name}: ${idea.line}`, idea.name); setTryBusy(""); }
+    if ((demoRef.current.changes || 0) !== (d.changes || 0)) setTrial({ name: idea.name, before, hist });
+  }
+  function keepTrial() { if (!trial) return; mutate((x) => { x.ideasDone = { ...(x.ideasDone || {}), [trial.name]: "kept" }; }); setTrial(null); }
+  function undoTrial() {
+    if (!trial) return; const cur = demoRef.current;
+    setDemo({ ...trial.before, id: cur.id, family: cur.family, versionNo: cur.versionNo, versionLabel: cur.versionLabel, share: cur.share, history: trial.hist });
+    setTrial(null); say(`Took back: ${trial.name}`);
+  }
 
   /* ---------------- idea -> demo ---------------- */
   async function build(opts = {}) {
@@ -345,7 +381,7 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
     if (v === "messages" && !x.parts.includes("f.messages")) { const r = addPart(x.parts, "f.messages", x.base); if (!r.error) x.parts = keep(r.list); }
     x.changes = (x.changes || 0) + 1;
   }
-  function answerDeal(v) { mutate((x) => { if (v === "skip") x.dealAsk = false; else applyDeal(x, v); }); }
+  function answerDeal(v) { if (v !== "skip") remember("How a deal happens"); mutate((x) => { if (v === "skip") x.dealAsk = false; else applyDeal(x, v); }); }
 
   async function backToDemos() {
     if (demoRef.current) await saveDemo({ ...demoRef.current, updatedAt: Date.now() });
@@ -368,6 +404,7 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
     const r = addPart(d.parts, id, d.base);
     if (r.error) { say(r.error); return; }
     if (!r.added.length) { show(id); return; }
+    remember(`Added ${getPart(id)?.name || id}`);
     mutate((x) => {
       x.parts = r.list.filter((p) => IMPLEMENTED.has(p) || p.startsWith("c.") || p.startsWith("s.")); x.changes = (x.changes || 0) + 1;
       // Email / SMS: everyone in the demo gets a first message at once, so the inbox has something real in it
@@ -386,25 +423,28 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
     const d = demoRef.current;
     const r = removePart(d.parts, id, d.base);
     if (r.error) { say(`${getPart(id).name}: ${r.error}`); return; }
+    remember(`Removed ${getPart(id)?.name || id}`);
     mutate((x) => { x.parts = r.list; if (x.why) delete x.why[id]; x.changes = (x.changes || 0) + 1; });
   }
 
   /* ---------------- features the person asked for (24.12) ---------------- */
   function addRecipe(recipe) {
+    remember(`Added ${recipe.name || "a feature"}`);
     const kept = mutate((x) => { const k = applyRecipe(x, recipe); x.changes = (x.changes || 0) + 1; return k; });
     say(`Added: ${kept.name}`);
     show(kept.id);
   }
-  function removeCustom(id) { mutate((x) => { removeRecipe(x, id); x.changes = (x.changes || 0) + 1; }); }
-  async function requestNew() {
-    const text = reqText.trim();
+  function removeCustom(id) { const r0 = (demoRef.current.custom || []).find((x) => x.id === id); remember(`Removed ${(r0 && r0.name) || "a feature"}`); mutate((x) => { removeRecipe(x, id); x.changes = (x.changes || 0) + 1; }); }
+  async function requestNew(asked, label) {
+    const text = (typeof asked === "string" ? asked : reqText).trim();
     if (!text || reqBusy) return;
     const d = demoRef.current;
     const ready = FEATURES.filter((p) => levelOf(p.id, d.base) === "advanced" && fits(d, p.id) && !d.parts.includes(p.id)).map((p) => ({ id: p.id, name: p.name, blurb: blurbOf(p.id, d.base) }));
     setReqBusy(true);
     let out = null;
     try { if (requestFeature) out = await requestFeature({ text, summary: demoSummary(d, pagesFor(d, "customer")), ready }); } catch { out = null; }
-    setReqBusy(false); setReqText("");
+    setReqBusy(false); if (typeof asked !== "string") setReqText("");
+    if (out) remember(`Added ${label || text.slice(0, 40)}`); // 1.1.2027: one step back takes the whole request back
     // 27.12: one request can ask for several things – each part in order: ready features and tabs first, then screens
     // (a screen sees the records of a tab made for the same request, e.g. a store page that shows "my branded products")
     if (out && Array.isArray(out.parts) && out.parts.length > 1) {
@@ -687,6 +727,8 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
       </form>
     </div>
   );
+  // 1.1.2027: the AI's ideas for THIS product, minus the ones kept or already in the demo
+  const ideasLeft = ((demo.blueprint && demo.blueprint.ideas) || []).filter((x) => !(demo.ideasDone || {})[x.name] && !(x.part && demo.parts.includes(x.part)) && !(trial && trial.name === x.name));
   const panel = (all, withCore = false) => {
     const list = offered(all);
     const on = list.filter((p) => demo.parts.includes(p.id));
@@ -695,6 +737,24 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
       <>
         <div className="text-xs font-bold text-zinc-500 uppercase tracking-wide mb-2">In your demo</div>
         <div className="grid grid-cols-[repeat(auto-fill,minmax(84px,1fr))] gap-2 mb-5">{core.map(coreTile)}{on.map((p) => tile(p, true))}{customOn.map((r) => customTile(r, true))}</div>
+        {ideasLeft.length > 0 && (
+          <div className="mb-5" data-ideas>
+            <div className="text-xs font-bold text-zinc-500 uppercase tracking-wide mb-2">For your idea</div>
+            <div className="space-y-2">
+              {ideasLeft.map((x) => (
+                <div key={x.name} className="rounded-xl border border-zinc-200 bg-white p-3" data-idea={x.name}>
+                  <div className="flex items-start gap-2">
+                    <Lightbulb size={16} className="text-amber-500 mt-0.5 shrink-0" />
+                    <div className="flex-1 min-w-0"><div className="font-semibold text-sm">{x.name}</div><div className="text-xs text-zinc-500 mt-0.5">{x.line}</div></div>
+                  </div>
+                  <button type="button" disabled={!!tryBusy || !!trial} onClick={() => tryIdea(x)} className="mt-2 w-full h-8 rounded-lg bg-zinc-900 text-white text-xs font-semibold disabled:opacity-50" data-try>
+                    {tryBusy === x.name ? "Building it…" : "Try it"}
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
         <div className="text-xs font-bold text-zinc-500 uppercase tracking-wide mb-2">Add · drag or click</div>
         {off.length || customOff.length ? <div className="grid grid-cols-[repeat(auto-fill,minmax(84px,1fr))] gap-2">{off.map((p) => tile(p, false))}{customOff.map((r) => customTile(r, false))}</div> : <div className="text-sm text-zinc-500">Everything is in your demo.</div>}
         {requestBox}
@@ -757,6 +817,24 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
           ); })}
         </div>
         <div className="flex-1" />
+        {(demo.history || []).length > 0 && (
+          <div className="relative">
+            <button type="button" onClick={() => setHistOpen((v) => !v)} aria-label="History" aria-expanded={histOpen} data-history-open
+              className="h-10 px-3 rounded-xl border border-zinc-300 bg-white font-semibold text-sm flex items-center gap-2"><History size={16} />{phone ? null : "History"}</button>
+            {histOpen && (
+              <div className="absolute right-0 top-12 z-50 w-80 max-h-96 overflow-auto rounded-2xl border border-zinc-200 bg-white shadow-xl p-2" data-history>
+                <div className="px-2 py-1.5 text-xs font-bold text-zinc-500 uppercase tracking-wide">Changes · newest first</div>
+                {[...(demo.history || [])].map((h, i) => ({ ...h, i })).reverse().map((h) => (
+                  <div key={h.at + "-" + h.i} className="flex items-center gap-2 rounded-xl px-2 py-2 hover:bg-zinc-50" data-history-item>
+                    <div className="flex-1 min-w-0"><div className="text-sm font-semibold truncate">{h.label}</div><div className="text-xs text-zinc-400">{new Date(h.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</div></div>
+                    {h.snap && <button type="button" onClick={() => goBack(h.i)} className="shrink-0 rounded-lg border border-zinc-300 px-2.5 py-1 text-xs font-semibold" data-go-back>Go back</button>}
+                  </div>
+                ))}
+                <div className="px-2 pt-1 text-[11px] text-zinc-400">Go back returns the demo to just before that change.</div>
+              </div>
+            )}
+          </div>
+        )}
         {share
           ? <button type="button" onClick={() => setDrawer("share")} aria-label="Share" className="relative h-10 px-3 md:px-4 rounded-xl border border-zinc-300 bg-white font-semibold text-sm flex items-center gap-2"><Share2 size={16} />{phone && fam.length > 1 ? null : "Share"}{unseen > 0 && <Dot n={unseen} />}</button>
           : <button type="button" onClick={() => say("Sharing is coming soon")} className="h-10 px-4 rounded-xl border border-zinc-300 bg-white font-semibold text-sm flex items-center gap-2">Share <Soon /></button>}
@@ -779,6 +857,14 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
           onDragOver={(e) => { if (dragging) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; } }}
           onDrop={(e) => { if (!dragging) return; e.preventDefault(); const id = e.dataTransfer.getData("text/plain") || dragging; setDragging(null); if (id) add(id); }}>
           <div className={"rounded-2xl transition " + (dragging ? "outline outline-[3px] outline-dashed outline-rose-500 outline-offset-4" : "")}>
+            {trial && (
+              <div className={"max-w-5xl mx-auto mb-4 rounded-2xl bg-zinc-900 text-white px-4 py-3 flex items-center gap-3 " + (phone ? "mx-3 mt-3" : "")} data-trial>
+                <Lightbulb size={18} className="text-amber-300 shrink-0" />
+                <div className="flex-1 min-w-0 text-sm"><b>Trying: {trial.name}</b><span className="text-zinc-400"> · keep it in the demo, or take it back</span></div>
+                <button type="button" onClick={undoTrial} className="rounded-lg bg-white/15 hover:bg-white/25 px-3 py-1.5 text-sm font-semibold" data-trial-undo>Undo</button>
+                <button type="button" onClick={keepTrial} className="rounded-lg bg-white text-zinc-900 px-3 py-1.5 text-sm font-semibold" data-trial-keep>Keep</button>
+              </div>
+            )}
             {demo.dealAsk && mode === "edit" && demo.blueprint.base === "base.marketplace" && (
               <div className={"max-w-5xl mx-auto mb-4 " + (phone ? "px-3 pt-3" : "")}><DealQuestion value={null} onPick={answerDeal} note="One question to fit the demo to your idea" onSkip={() => answerDeal("skip")} /></div>
             )}
@@ -845,7 +931,7 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
             ) : drawer === "design" ? (
               <>
                 <div className="text-xs text-zinc-500 mb-4">A starting look for the whole demo. Switch any time; your content stays.</div>
-                {DESIGNS.map((x) => <DesignCard key={x.id} d={x} on={getDesign(demo.blueprint.design).id === x.id} pick={() => { mutate((y) => { y.blueprint.design = x.id; y.changes = (y.changes || 0) + 1; }); say(`Design changed to ${x.name}`); }} />)}
+                {DESIGNS.map((x) => <DesignCard key={x.id} d={x} on={getDesign(demo.blueprint.design).id === x.id} pick={() => { remember(`Design: ${x.name}`); mutate((y) => { y.blueprint.design = x.id; y.changes = (y.changes || 0) + 1; }); say(`Design changed to ${x.name}`); }} />)}
               </>
             ) : drawer === "outbox" ? (
               <>
