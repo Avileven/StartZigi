@@ -1,5 +1,7 @@
 "use client";
 // StartZig Demo Lab - the demo's home page (the product's website)
+// Changed: 2027-01-01: marketplace steps follow how a deal happens (pay / request / messages).
+// Changed: 2027-01-01: a peek card with a picture is the photo itself (round corners, no box).
 // Changed: 2026-12-31: under each quote, the record it is about, also when the AI wrote a category (matchRecord).
 // Changed: 2026-12-30: in Edit mode each feature, step, peek card and quote has an X that removes it from the home page
 //   (with Undo; never the last one).
@@ -28,7 +30,14 @@ const PART_ICON = {
 };
 
 /** Three steps, by the kind of product, with the app's own words. */
-function stepsOf(bp) {
+// 1.1.2027: on a marketplace, the steps follow how a deal happens (the question asked while building)
+const DEAL_STEPS = {
+  pay: (many) => [["Find", `Browse ${many} and pick the one that fits you.`], ["Book and pay", "Pick your dates and pay in the app. The other side is paid automatically."], ["Enjoy", "Get it done, then leave a review for the next person."]],
+  request: (many) => [["Find", `Browse ${many} and pick the one that fits you.`], ["Send a request", "Ask for your dates with a short note. The owner approves it."], ["Meet and settle", "Agree where to meet and settle the payment directly."]],
+  messages: (many) => [["Browse", `See all the ${many} and what each one offers.`], ["Message", "Write to the owner and ask anything."], ["Arrange it yourselves", "Agree on the details, the time and the payment between you."]],
+};
+function stepsOf(bp, deal) {
+  if (bp.base === "base.marketplace" && DEAL_STEPS[deal]) { const e0 = mainEntity(bp) || { plural: "items" }; return DEAL_STEPS[deal](String(e0.plural || "items").toLowerCase()); }
   const e = mainEntity(bp) || { name: "item", plural: "items" };
   const one = String(e.name).toLowerCase(), many = String(e.plural || `${e.name}s`).toLowerCase();
   const result = (bp.ai && bp.ai.resultName) || "result";
@@ -72,7 +81,7 @@ export default function Home() {
   const parts = [...usable.filter((id) => levelOf(id, c.demo.base) === "advanced"), ...usable.filter((id) => levelOf(id, c.demo.base) !== "advanced")].slice(0, 6);
   // 30.12: what was removed in Edit mode is not shown
   const shownParts = parts.filter((id) => !isHidden(c, `home.feat.${id}`));
-  const steps = stepsOf(bp).map(([t, d], i) => [t, d, i]).filter(([, , i]) => !isHidden(c, `home.step.${i}`));
+  const steps = stepsOf(bp, c.demo && c.demo.deal).map(([t, d], i) => [t, d, i]).filter(([, , i]) => !isHidden(c, `home.step.${i}`));
   const peek = recs.filter((r) => !isHidden(c, `home.peek.${r.id}`));
   // 31.12: under each quote, the record it is about (also when the AI wrote a category or part of the name)
   const allRecs = e ? ((c.data.records || {})[e.id] || []) : [];
@@ -131,10 +140,18 @@ export default function Home() {
             {peek.map((r, i) => (
               <div key={r.id} className="relative" data-home-peekcard={r.id}>
               <RemoveX k={`home.peek.${r.id}`} count={peek.length} />
-              <button type="button" onClick={enter} className="w-full h-full text-left rounded-2xl border border-zinc-200 bg-white overflow-hidden hover:shadow-md transition-shadow">
-                {hasPicture(c, `rec.${r.id}`) ? <Img k={`rec.${r.id}`} word={e.name} n={i} className="aspect-[4/3] w-full" /> : <div className="px-4 pt-4"><TopicIcon words={[titleOf(r), e.name]} className="w-10 h-10" /></div>}
-                <div className="p-4"><div className="font-bold truncate">{titleOf(r)}</div>{subOf(r) && <div className="text-sm text-zinc-500 truncate">{subOf(r)}</div>}</div>
-              </button>
+              {hasPicture(c, `rec.${r.id}`) ? (
+                // 1.1.2027: with a picture, the photo is the card (round corners, no box); the name and details under it
+                <button type="button" onClick={enter} className="w-full text-left group/peek" data-peek-photo>
+                  <div className="rounded-[22px] overflow-hidden"><Img k={`rec.${r.id}`} word={e.name} n={i} className="aspect-[4/3] w-full transition-transform duration-500 group-hover/peek:scale-[1.03]" /></div>
+                  <div className="pt-3 px-0.5"><div className="sz-display font-bold truncate">{titleOf(r)}</div>{subOf(r) && <div className="text-xs text-zinc-500 truncate mt-0.5">{subOf(r)}</div>}</div>
+                </button>
+              ) : (
+                <button type="button" onClick={enter} className="w-full h-full text-left rounded-2xl border border-zinc-200 bg-white overflow-hidden hover:shadow-md transition-shadow">
+                  <div className="px-4 pt-4"><TopicIcon words={[titleOf(r), e.name]} className="w-10 h-10" /></div>
+                  <div className="p-4"><div className="font-bold truncate">{titleOf(r)}</div>{subOf(r) && <div className="text-sm text-zinc-500 truncate">{subOf(r)}</div>}</div>
+                </button>
+              )}
               </div>
             ))}
           </div>

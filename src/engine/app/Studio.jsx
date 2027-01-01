@@ -4,6 +4,8 @@
 // Changed: 2026-12-27: a request with several things builds each one (tabs first, then screens that can show their records).
 // Changed: 2026-12-26: the live builder – while the demo is built, the app is drawn as it is decided (BuildPreview.jsx).
 // Created: 2026-12-21. Changed 2026-12-25: Share (a link, the owner's question, email invites, the feedback that came in).
+// Changed: 2027-01-01: while a marketplace is built, one question: how does a deal happen (pay / request / messages only).
+//   Unanswered -> asked once at the top of the editor. The answer sets payments, the booking box and the home steps. No AI.
 // Changed: 2026-12-31 (later): signed-in people's demos are saved on the server too (cloud prop, app/api/lab-demos):
 //   the same "My demos" on every device; demos made before signing in go up on the next visit. Guests stay local.
 // Changed: 2026-12-31: directions come from the engine (compose/directions.js): the same idea as other templates, built from the
@@ -154,6 +156,10 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
   const screenRef = useRef("loading"); screenRef.current = screen;
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(null);
+  // 1.1.2027 (founder): one question while a marketplace is being built: how does a deal happen?
+  const [deal, setDealState] = useState(null);
+  const dealRef = useRef(null);
+  const setDeal = (v) => { dealRef.current = v; setDealState(v); };
   const [error, setError] = useState("");
   const [demo, setDemoState] = useState(null);
   const demoRef = useRef(null);
@@ -259,7 +265,7 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
     // 30.12: opts.text / opts.family / opts.label / opts.no / opts.idea: a new VERSION of a venture, built from a direction
     const text = (opts.text || idea).trim();
     if (!text) { setError("Write your idea first"); return; }
-    setBusy(true); setError(""); setProgress(interpretStream ? { at: 0, details: {} } : null);
+    setBusy(true); setError(""); setProgress(interpretStream ? { at: 0, details: {} } : null); setDeal(null);
     // the AI is told the names of the other demos, so it does not give this one the same name
     setIdeaContext({ avoidNames: demos.map((d) => (d.texts && d.texts["app.name"]) || (d.blueprint && d.blueprint.names && d.blueprint.names.app)).filter(Boolean) });
     try {
@@ -276,6 +282,8 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
       } else r = await interpret(text);
       const built = r.blueprint ? r : { ...blueprintFromContent(r.content, r.words), words: r.words };
       const d = newDemo({ ...built, idea: opts.idea || text });
+      // the answer to "how does a deal happen?" (a marketplace only): given while building, or asked in the editor
+      if (d.blueprint.base === "base.marketplace") { if (dealRef.current && dealRef.current !== "skip") applyDeal(d, dealRef.current); else if (!dealRef.current) d.dealAsk = true; }
       if (opts.family) { d.family = opts.family; d.versionNo = opts.no; d.versionLabel = opts.label; d.direction = opts.direction || null; }
       else { d.family = d.id; d.versionNo = 1; d.versionLabel = baseLabel(d.blueprint.base); }
       if (streamed) {
@@ -328,6 +336,17 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
     say("Version deleted");
   }
   function openDemo(d) { setFocus(null); setFlashF(null); const m0 = migrateDemo(d); const m = m0 && m0.parts.some((p) => RETIRED.has(p)) ? { ...m0, parts: m0.parts.filter((p) => !RETIRED.has(p)) } : m0; demoRef.current = m; setDemoState(m); setMode("edit"); setSide("customer"); setScreen("editor"); }
+  // pay: payments on; request: no payment, the owner approves; messages: no booking, only messages
+  function applyDeal(x, v) {
+    x.deal = v; x.dealAsk = false;
+    const keep = (list) => list.filter((p) => IMPLEMENTED.has(p) || p.startsWith("c.") || p.startsWith("s."));
+    if (v === "pay") { const r = addPart(x.parts, "f.payment", x.base); if (!r.error) x.parts = keep(r.list); }
+    else { if (x.parts.includes("f.payment")) { const r = removePart(x.parts, "f.payment", x.base); if (!r.error) x.parts = keep(r.list); } }
+    if (v === "messages" && !x.parts.includes("f.messages")) { const r = addPart(x.parts, "f.messages", x.base); if (!r.error) x.parts = keep(r.list); }
+    x.changes = (x.changes || 0) + 1;
+  }
+  function answerDeal(v) { mutate((x) => { if (v === "skip") x.dealAsk = false; else applyDeal(x, v); }); }
+
   async function backToDemos() {
     if (demoRef.current) await saveDemo({ ...demoRef.current, updatedAt: Date.now() });
     setDemos(await loadDemos()); setScreen("demos");
@@ -554,6 +573,9 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
             })}
           </ol>
           </div>
+          {progress.live && progress.live.base === "base.marketplace" && (
+            <div className="mt-6 w-full max-w-6xl"><DealQuestion value={deal} onPick={setDeal} note="Answer while we build, or skip" /></div>
+          )}
           <style>{`
             @keyframes szPop { 0% { transform: scale(0.4); opacity: 0 } 70% { transform: scale(1.15) } 100% { transform: scale(1); opacity: 1 } }
             .sz-pop { animation: szPop 0.35s ease-out }
@@ -757,6 +779,9 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
           onDragOver={(e) => { if (dragging) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; } }}
           onDrop={(e) => { if (!dragging) return; e.preventDefault(); const id = e.dataTransfer.getData("text/plain") || dragging; setDragging(null); if (id) add(id); }}>
           <div className={"rounded-2xl transition " + (dragging ? "outline outline-[3px] outline-dashed outline-rose-500 outline-offset-4" : "")}>
+            {demo.dealAsk && mode === "edit" && demo.blueprint.base === "base.marketplace" && (
+              <div className={"max-w-5xl mx-auto mb-4 " + (phone ? "px-3 pt-3" : "")}><DealQuestion value={null} onPick={answerDeal} note="One question to fit the demo to your idea" onSkip={() => answerDeal("skip")} /></div>
+            )}
             {dragging && <div className="text-center text-sm font-semibold text-rose-600 mb-2">Drop here to add {getPart(dragging)?.name}</div>}
             {phone ? <DemoApp ctx={ctx} /> : <DeviceFrame device={device}><DemoApp ctx={ctx} /></DeviceFrame>}
           </div>
@@ -891,3 +916,30 @@ function Seg({ value, onChange, options }) {
   return <div className="flex bg-zinc-100 rounded-xl p-1">{options.map(([k, l]) => <button key={k} type="button" aria-pressed={value === k} onClick={() => onChange(k)} className={"px-4 py-1.5 rounded-lg font-bold text-sm whitespace-nowrap " + (value === k ? "bg-white shadow-sm" : "text-zinc-500")}>{l}</button>)}</div>;
 }
 function Soon({ dark }) { return <span className={"text-[10px] font-bold px-1.5 py-0.5 rounded " + (dark ? "bg-zinc-700 text-zinc-300" : "bg-zinc-100 text-zinc-500")}>SOON</span>; }
+
+// 1.1.2027: the one question that changes how a marketplace works
+const DEALS = [
+  { k: "pay", label: "Book and pay in the app", line: "People pick dates and pay online; the other side is paid automatically" },
+  { k: "request", label: "Request, then approve", line: "People send a request; the owner approves; money is settled in person" },
+  { k: "messages", label: "Listings and messages only", line: "People browse and message; they arrange everything between themselves" },
+];
+function DealQuestion({ value, onPick, note, onSkip }) {
+  return (
+    <div className="rounded-2xl border border-zinc-200 bg-white p-4 md:p-5" data-deal-question>
+      <div className="flex items-baseline justify-between gap-3 mb-3">
+        <div className="font-bold">How should a deal happen?</div>
+        {note && <div className="text-xs text-zinc-500">{note}</div>}
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+        {DEALS.map((x) => (
+          <button key={x.k} type="button" onClick={() => onPick(x.k)} aria-pressed={value === x.k} data-deal={x.k}
+            className={"text-left rounded-xl border p-3 transition-colors " + (value === x.k ? "border-zinc-900 bg-zinc-900 text-white" : "border-zinc-200 hover:border-zinc-400")}>
+            <div className="font-semibold text-sm flex items-center gap-2">{value === x.k && <Check size={14} />}{x.label}</div>
+            <div className={"text-xs mt-1 " + (value === x.k ? "text-zinc-300" : "text-zinc-500")}>{x.line}</div>
+          </button>
+        ))}
+      </div>
+      <div className="mt-3 text-right"><button type="button" onClick={() => (onSkip ? onSkip() : onPick("skip"))} className={"text-sm " + (value === "skip" ? "font-semibold text-zinc-900" : "text-zinc-500 hover:text-zinc-900")} data-deal="skip">Skip</button></div>
+    </div>
+  );
+}

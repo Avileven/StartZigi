@@ -1,5 +1,7 @@
 "use client";
 // StartZig Language - Detail section v0.3 (the full page of one record)
+// Changed 2027-01-01: the booking box follows how a deal happens: Book (pay), Send a request, or Message only.
+// Changed 2027-01-01: the record's photo is bigger, with soft round corners (the modern look, no frame).
 // Changed 2026-12-30 (later): no big picture unless the person added one (Add picture in Edit mode).
 // Created: 2026-12-22
 // Target path in the project: src/engine/app/sections/Detail.jsx
@@ -49,7 +51,7 @@ function Plain({ entity, rec, embedded }) {
   return (
     <div className={embedded ? "" : "max-w-6xl"}>
       {!embedded && <Back />}
-      {hasPicture(c, `rec.${rec.id}`) ? <Img k={`rec.${rec.id}`} word={entity.name} n={rec.n} className="h-56 rounded-2xl mb-5" />
+      {hasPicture(c, `rec.${rec.id}`) ? <Img k={`rec.${rec.id}`} word={entity.name} n={rec.n} className="h-64 sm:h-80 rounded-[28px] mb-6" />
         : <div className="mb-3"><AddPicture k={`rec.${rec.id}`} word={entity.name} /></div>}
       <div className="flex items-start justify-between gap-4">
         <div>
@@ -140,7 +142,9 @@ function MarketItem({ entity, item, embedded }) {
   const fav = d.favs.some((f) => f.userId === c.meId && f.itemId === item.id);
   const price = Number(val(item, R.price)) || 0;
   const title = titleOf(entity, item);
-  const actionLabel = bp.names.action || "Book";
+  // 1.1.2027: how a deal happens (asked while building): pay in the app / request then approve / messages only
+  const deal = (c.demo && c.demo.deal) || null;
+  const actionLabel = deal === "request" ? "Send a request" : bp.names.action || "Book";
   const proceed = () => {
     const draft = { dateId: chosenDate, qty, note };
     if (has("f.payment")) go({ screen: "checkout", id: item.id, draft });
@@ -152,7 +156,7 @@ function MarketItem({ entity, item, embedded }) {
       {!embedded && <Back />}
       <div className="grid grid-cols-[1fr_340px] gap-8">
         <div>
-          {hasPicture(c, `rec.${item.id}`) ? <Img k={`rec.${item.id}`} word={entity.name} n={item.n} className="h-72 rounded-2xl" /> : <AddPicture k={`rec.${item.id}`} word={entity.name} />}
+          {hasPicture(c, `rec.${item.id}`) ? <Img k={`rec.${item.id}`} word={entity.name} n={item.n} className="h-72 sm:h-[26rem] rounded-[28px]" /> : <AddPicture k={`rec.${item.id}`} word={entity.name} />}
           <div className="flex items-start justify-between mt-5 gap-4">
             <div>
               {R.cat && <div className="text-sm text-zinc-500"><EditableValue entityId={entity.id} rec={item} field={R.cat}>{val(item, R.cat)}</EditableValue></div>}
@@ -245,7 +249,12 @@ function MarketItem({ entity, item, embedded }) {
                   </div>
                 )}
               </Zone>
-              {left > 0 ? (
+              {deal === "messages" ? (
+                <div className="space-y-2" data-deal-messages>
+                  <div className="text-sm text-zinc-600">Write to {prov.name} to ask anything and arrange the details and payment between you.</div>
+                  <Btn className="w-full h-12" onClick={() => { const t = A.openThread(c.meId, prov.id, item.id); go({ page: "messages", id: t }); }}><MessageCircle size={16} />Message {prov.name}</Btn>
+                </div>
+              ) : left > 0 ? (
                 <>
                   <div className="flex items-center justify-between">
                     <span className="text-sm font-semibold flex items-center gap-1"><Users size={14} />How many</span>
@@ -255,7 +264,7 @@ function MarketItem({ entity, item, embedded }) {
                   <Zone f="f.note"><textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder={`Note for ${prov.name} (optional)`} className="w-full h-20 rounded-xl border border-zinc-200 p-3 text-sm" /></Zone>
                   {R.price && <div className="flex justify-between text-sm"><span>Total</span><b>{money(price * qty)}</b></div>}
                   <Btn className="w-full h-12" onClick={proceed}><Text p="label.action" d={actionLabel} dbl /></Btn>
-                  <div className="text-xs text-zinc-500 text-center">{prov.name} confirms the booking</div>
+                  <div className="text-xs text-zinc-500 text-center">{deal === "request" ? `${prov.name} approves the request · you settle the payment directly` : `${prov.name} confirms the booking`}</div>
                   <Zone f="f.payment"><div className="text-xs text-zinc-500 text-center">You pay now by card · refunded if declined</div></Zone>
                   <Zone f="f.receipts"><div className="text-xs text-zinc-500 text-center">You get a receipt for every booking, in My bookings</div></Zone>
                 </>
@@ -267,7 +276,7 @@ function MarketItem({ entity, item, embedded }) {
                 </Zone>
               )}
               <BuyBlocks item={item} />
-              <Zone f="f.messages"><Btn kind="ghost" className="w-full" onClick={() => { const t = A.openThread(c.meId, prov.id, item.id); go({ page: "messages", id: t }); }}><MessageCircle size={16} />Message {prov.name}</Btn></Zone>
+              {deal !== "messages" && <Zone f="f.messages"><Btn kind="ghost" className="w-full" onClick={() => { const t = A.openThread(c.meId, prov.id, item.id); go({ page: "messages", id: t }); }}><MessageCircle size={16} />Message {prov.name}</Btn></Zone>}
             </>
           )}
         </aside>
