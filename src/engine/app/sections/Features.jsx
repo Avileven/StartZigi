@@ -1,6 +1,7 @@
 "use client";
 // StartZig Language - Screens of the features added after the 774-idea test v0.3
 // Created: 2026-12-22
+// Changed: 2027-01-01: Pricing plans stack on a phone (2 per row on a tablet) instead of squeezing into one row.
 // Target path in the project: src/engine/app/sections/Features.jsx
 //
 // Pages: Cart, Orders, Applications, Matches, Pricing, Approvals.
@@ -175,6 +176,8 @@ export function Inline({ value, onSave, className = "", number = false, label })
   return <span ref={shown} role="button" tabIndex={0} title="Click to edit" data-edit={label} onClick={() => setOn(true)} onKeyDown={(e) => { if (e.key === "Enter") setOn(true); }} className={className + " cursor-text rounded hover:outline hover:outline-2 hover:outline-dashed hover:outline-rose-400"}>{value}</span>;
 }
 
+// the plan columns by count (written out so the styles are kept): 1 column on a phone, up to 2 on a tablet
+const COLS = { 1: "", 2: "sm:grid-cols-2", 3: "sm:grid-cols-2 lg:grid-cols-3", 4: "sm:grid-cols-2 lg:grid-cols-4" };
 function PricingPage() {
   const c = useDemo();
   const { data: d } = c;
@@ -200,13 +203,14 @@ function PricingPage() {
   };
   return (
     <div>
-      <div className="flex items-center justify-center gap-3 mb-8">
+      <div className="flex flex-wrap items-center justify-center gap-3 mb-8">
         <div className="inline-flex rounded-full border border-zinc-200 bg-white p-1">
           {[["Monthly", false], ["Yearly", true]].map(([l, v]) => <button key={l} type="button" onClick={() => setYearly(v)} className={"rounded-full px-5 h-9 text-sm font-semibold " + (yearly === v ? "bg-zinc-900 text-white" : "")}>{l}</button>)}
         </div>
         <span className="text-sm font-semibold text-emerald-700">Save <Inline label="Yearly discount" number value={P.yearlyOff} onSave={(v) => save((x) => { x.yearlyOff = Math.min(90, v); x.plans = x.plans.map((q) => { const { yearMonth, ...rest } = q; return rest; }); })} />% yearly</span>
       </div>
-      <div className="grid gap-5" style={{ gridTemplateColumns: `repeat(${Math.min(4, P.plans.length + (edit ? 1 : 0))}, minmax(0, 1fr))` }}>
+      {/* 1.1.2027: on a phone the plans stack, on a tablet two in a row, on a computer all in one row */}
+      <div className={"grid gap-5 grid-cols-1 " + (COLS[Math.min(4, P.plans.length + (edit ? 1 : 0))] || COLS[3])} data-plans-grid>
         {P.plans.map((p) => (
           <div key={p.id} data-plan={p.name} className={"relative rounded-2xl bg-white p-6 flex flex-col " + (p.highlight ? "border-2 border-zinc-900 shadow-md" : "border border-zinc-200")}>
             {p.highlight && <span className="absolute -top-3 left-6 rounded-full bg-rose-600 text-white text-xs font-bold px-3 py-1"><Inline label="Badge" value={P.badge} onSave={(v) => save((x) => { x.badge = v; })} /></span>}

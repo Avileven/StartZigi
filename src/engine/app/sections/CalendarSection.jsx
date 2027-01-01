@@ -1,6 +1,7 @@
 "use client";
 // StartZig Language - Calendar section v0.3
 // Created: 2026-12-22
+// Changed: 2027-01-01: phone view: short day letters, low cells with dots, tapping a day lists it under the month with an Add box.
 // Target path in the project: src/engine/app/sections/CalendarSection.jsx
 //
 // Marketplace: the provider's dates with how many are booked. Any other app: a month view of the
@@ -51,7 +52,7 @@ function Month({ entity }) {
     if (!text.trim() || !R.title) return;
     const v = { [R.title.id]: text.trim(), [R.date.id]: day };
     for (const f of entity.fields) if (f.type === "choice" && !v[f.id]) v[f.id] = f.options[0];
-    c.A.saveRecord(entity.id, v); setText(""); setQuick(null);
+    c.A.saveRecord(entity.id, v); setText(""); // the day stays open, so the new one shows in its list
   };
   return (
     <div className="rounded-2xl border border-zinc-200 bg-white p-4">
@@ -60,25 +61,42 @@ function Month({ entity }) {
         <div className="font-bold">{label}</div>
         <button type="button" aria-label="Next month" onClick={() => move(1)} className="p-2 rounded-lg hover:bg-zinc-100"><ChevronRight size={18} /></button>
       </div>
-      <div className="grid grid-cols-7 gap-1 text-xs text-zinc-500 mb-1">{["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((x) => <div key={x} className="px-1">{x}</div>)}</div>
-      <div className="grid grid-cols-7 gap-1">
+      {/* 1.1.2027: on a phone the days are short letters, the cells low, and a day shows dots; tapping a day lists
+          its records under the month, with a box to add one. On a tablet or computer it stays as it was. */}
+      <div className="grid grid-cols-7 gap-1 text-xs text-zinc-500 mb-1">{["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((x) => <div key={x} className="px-1 text-center sm:text-left"><span className="sm:hidden">{x[0]}</span><span className="hidden sm:inline">{x}</span></div>)}</div>
+      <div className="grid grid-cols-7 gap-1" data-month-grid>
         {Array.from({ length: lead }, (_, i) => <div key={`x${i}`} />)}
         {Array.from({ length: days }, (_, i) => {
           const day = iso(ym.y, ym.m, i + 1);
           const here = dated.filter((r) => String(val(r, R.date)).slice(0, 10) === day);
           return (
-            <div key={day} className="min-h-[84px] rounded-lg border border-zinc-100 p-1 text-xs hover:border-zinc-300" onClick={() => { setQuick(day); setText(""); }}>
-              <div className="text-zinc-400">{i + 1}</div>
-              {here.map((r) => <button key={r.id} type="button" onClick={(e) => { e.stopPropagation(); c.go({ screen: "record", id: r.id }); }} className="block w-full truncate text-left rounded bg-rose-50 text-rose-800 px-1 py-0.5 mt-0.5">{titleOf(entity, r)}</button>)}
-              {quick === day && (
-                <form onClick={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); add(day); }} className="mt-1">
-                  <input autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder={`New ${entity.name.toLowerCase()}`} className="w-full rounded border border-zinc-300 px-1 py-0.5" />
-                </form>
-              )}
+            <div key={day} data-day={day} className={"min-w-0 min-h-[46px] sm:min-h-[84px] rounded-lg border p-1 text-xs hover:border-zinc-300 " + (quick === day ? "border-zinc-900" : "border-zinc-100")} style={quick === day ? { outline: "2px solid #18181b", outlineOffset: "-1px" } : undefined} onClick={() => { setQuick(day); setText(""); }}>
+              <div className="text-zinc-400 text-center sm:text-left">{i + 1}</div>
+              {here.length > 0 && <div className="flex justify-center gap-0.5 mt-1 sm:hidden" data-day-dots>{here.slice(0, 3).map((r) => <span key={r.id} className="w-1.5 h-1.5 rounded-full bg-rose-500" />)}</div>}
+              <div className="hidden sm:block">
+                {here.map((r) => <button key={r.id} type="button" onClick={(e) => { e.stopPropagation(); c.go({ screen: "record", id: r.id }); }} className="block w-full truncate text-left rounded bg-rose-50 text-rose-800 px-1 py-0.5 mt-0.5">{titleOf(entity, r)}</button>)}
+                {quick === day && (
+                  <form onClick={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); add(day); }} className="mt-1">
+                    <input autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder={`New ${entity.name.toLowerCase()}`} className="w-full rounded border border-zinc-300 px-1 py-0.5" />
+                  </form>
+                )}
+              </div>
             </div>
           );
         })}
       </div>
+      {quick && (
+        <div className="sm:hidden mt-3 rounded-xl border border-zinc-200 p-3" data-day-panel>
+          <div className="font-semibold text-sm mb-2">{new Date(quick + "T12:00:00").toLocaleString("en-US", { weekday: "long", month: "long", day: "numeric" })}</div>
+          {dated.filter((r) => String(val(r, R.date)).slice(0, 10) === quick).map((r) => (
+            <button key={r.id} type="button" onClick={() => c.go({ screen: "record", id: r.id })} className="block w-full text-left rounded-lg bg-rose-50 text-rose-800 px-3 py-2 mb-2 text-sm">{titleOf(entity, r)}</button>
+          ))}
+          <form onSubmit={(e) => { e.preventDefault(); add(quick); }} className="flex gap-2">
+            <input value={text} onChange={(e) => setText(e.target.value)} placeholder={`New ${entity.name.toLowerCase()}`} className="flex-1 min-w-0 rounded-lg border border-zinc-300 px-3 h-10 text-sm" />
+            <button type="submit" className="h-10 px-4 rounded-lg bg-zinc-900 text-white text-sm font-semibold">Add</button>
+          </form>
+        </div>
+      )}
       {!dated.length && <div className="text-sm text-zinc-500 mt-3">Click a day to add a {entity.name.toLowerCase()} on it.</div>}
     </div>
   );
