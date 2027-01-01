@@ -2,6 +2,7 @@
 // FILE DESTINATION: app/api/gemini-stream/route.js  (NEW file)
 // Changed: 2026-12-27: the owner may send longer prompts (up to 200K characters) for the comparison page.
 // Created: 2026-12-24. Changed 2026-12-25: each build also records which template fit (column "fit").
+// Changed 2027-01-01: a quiet daily limit on builds (BUILD_LIMIT), the numbers in app/api/_ai/zigs.js.
 // Changed 2026-12-28: builds run on 3.1 Flash Lite; fallback: true runs the old model (3.8 Flash) once when Lite's answer cannot be read.
 //
 // The lab's Gemini call, sent back in pieces while Gemini writes, so the build screen can show real progress
@@ -22,6 +23,7 @@
 import { validateBlueprint } from "@/engine/compose/blueprint.js";
 import { parseJson } from "@/engine/compose/recipe.js";
 import { OWNERS, MAX_PROMPT, GUEST_MONTH, USER_MONTH, GOOGLE, TRY_MODELS, whoIs, takeTicket, logCall, costOf, kindOf } from "../_ai/common.js";
+import { takeBuild } from "../_ai/zigs.js";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300; // 27.12: the owner's "same app" comparison lets the AI write a whole working app
@@ -66,6 +68,8 @@ export async function POST(req) {
   const owner = !!(user && OWNERS.includes(user.email));
   // 27.12: the owner's comparison page sends a whole app back to the AI to change it (longer than a Blueprint prompt)
   if (prompt.length > (owner ? 200000 : MAX_PROMPT)) return fail(413, "The request is too long.");
+  // 1.1.2027: building is free, with a quiet limit against abuse (app/api/_ai/zigs.js, about 20 demos a day)
+  if (!owner && !(await takeBuild(req, user))) return fail(429, "BUILD_LIMIT");
   if (!owner) {
     const t = await takeTicket(user ? `user:${user.id}` : "guests", user ? USER_MONTH : GUEST_MONTH);
     if (t === "LIMIT") return fail(429, "AI_LIMIT");

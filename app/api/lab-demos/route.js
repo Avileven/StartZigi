@@ -9,10 +9,14 @@
 //   POST   { demo }     -> save one demo (new or newer)
 //   DELETE ?id=<id>     -> delete one demo (or one version)
 // Needs the table from the SQL of 31.12 (lab_demos). No AI, no cost.
+// 1.1.2027: at most ZIGS.openDemos demos at the same time (the versions of one demo count as one): a new demo
+// beyond that answers 409 FIVE. The column "family" (the SQL of 1.1.2027) says which demo a version belongs to;
+// until it exists, nothing is stopped.
 // ============================================================
 import { NextResponse } from "next/server";
 import { db } from "../_ai/common.js";
-import { userOf, s, MAX_DEMO_BYTES } from "../_ai/share.js";
+import { userOf, s, MAX_DEMO_BYTES, dbNew } from "../_ai/share.js";
+import { ZIGS, isOwner } from "../_ai/zigs.js";
 
 export const dynamic = "force-dynamic";
 
@@ -48,14 +52,20 @@ export async function POST(req) {
   if (!id || !demo.blueprint || !demo.data) return fail(400, "No demo.");
   const updated = new Date(Number(demo.updatedAt) || Date.now()).toISOString();
   const app = s(demo.blueprint && demo.blueprint.names && demo.blueprint.names.app, 60);
-  const row = { demo, updated_at: updated, app };
+  const family = idOf(demo.family) || id;
+  const row = { demo, updated_at: updated, app, family };
   // update it if it is already here; otherwise add it (when the account is not full)
-  const up = await db(`lab_demos?user_id=eq.${user.id}&demo_id=eq.${encodeURIComponent(id)}`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify(row) });
+  const up = await dbNew(`lab_demos?user_id=eq.${user.id}&demo_id=eq.${encodeURIComponent(id)}`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify(row) }, ["family"]);
   if (!up.ok) return fail(503, "NO_TABLE");
   if (Array.isArray(up.data) && up.data.length) return NextResponse.json({ ok: true, updatedAt: Date.parse(updated), who: user.id });
   const n = await db(`lab_demos?user_id=eq.${user.id}&select=demo_id&limit=${MAX_DEMOS}`);
   if (n.ok && Array.isArray(n.data) && n.data.length >= MAX_DEMOS) return fail(409, "FULL");
-  const add = await db("lab_demos", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ user_id: user.id, demo_id: id, ...row }) });
+  const fams = await db(`lab_demos?user_id=eq.${user.id}&select=demo_id,family&limit=${MAX_DEMOS}`);
+  if (fams.ok && Array.isArray(fams.data) && !isOwner(user)) {
+    const have = new Set(fams.data.map((x) => x.family || x.demo_id));
+    if (!have.has(family) && have.size >= ZIGS.openDemos) return fail(409, "FIVE");
+  }
+  const add = await dbNew("lab_demos", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ user_id: user.id, demo_id: id, ...row }) }, ["family"]);
   if (!add.ok) return fail(500, "SAVE_FAILED");
   return NextResponse.json({ ok: true, updatedAt: Date.parse(updated), who: user.id });
 }

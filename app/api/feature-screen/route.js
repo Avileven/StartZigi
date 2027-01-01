@@ -6,7 +6,7 @@
 //
 // Builds (or changes) a screen the AI writes for one request, when nothing in the app really fits (founder, 26.12:
 // the first build uses only the engine; after that, if it doesn't see something that fits, it makes it itself).
-//   POST { spec:{name,blurb,what}, summary, look, data, html?, instruction?, error? } -> { html }
+//   POST { spec:{name,blurb,what}, summary, look, data, html?, instruction?, error?, pass? } -> { html, zigs?, pass? }
 // One Gemini call, same model as building a demo. The answer is checked by the engine (src/engine/compose/screen.js);
 // the Studio then loads it in a closed box and checks it works before it goes into the demo.
 // The cost of each call is written to ai_call_log (variant "screen") like every other call.
@@ -15,6 +15,7 @@
 // A screen made before 28.12 (a whole page the AI wrote) is still changed the old way.
 // ============================================================
 import { NextResponse } from "next/server";
+import { zigsOf, spendZig, passFor, passOk, isOwner } from "../_ai/zigs.js";
 import { TRY_MODELS, OWNERS, GOOGLE, USER_MONTH, GUEST_MONTH, whoIs, takeTicket, logCall, costOf, kindOf, answerText } from "../_ai/common.js";
 import { buildScreenPrompt, validateScreen, SCREEN_LIMITS } from "@/engine/compose/screen.js";
 import { buildPlanPrompt, validatePlan, renderPlan, planOf } from "@/engine/compose/plan.js";
@@ -51,6 +52,19 @@ export async function POST(req) {
   // 28.12: the owner's test page can try another model (Lite); everyone else gets MODEL
   const model = user && OWNERS.includes(user.email) && TRY_MODELS.includes(body.model) ? body.model : MODEL;
   const genOf = (m) => (m === STRONG ? { thinkingConfig: { thinkingLevel: "low" } } : {});
+  // 1.1.2027: Pro. A screen built for a feature request comes with its pass (already paid). Changing a screen
+  // pays one Zig, only when it worked; the answer carries a pass, so its second try does not pay again.
+  let paid = isOwner(user) || passOk(body.pass, user), zigs = null;
+  if (!paid) {
+    if (!user) return fail(401, "SIGN_IN");
+    const z = await zigsOf(user);
+    if (!z.ok) return fail(503, "ZIGS_UNAVAILABLE");
+    if (z.state.left <= 0) return NextResponse.json({ error: "NO_ZIGS", zigs: z.state }, { status: 402 });
+  }
+  const done = async (out) => {
+    if (!paid) { const z = await spendZig(user); if (z.state) zigs = z.state; paid = true; }
+    return NextResponse.json({ ...out, ...(zigs ? { zigs } : {}), ...(user ? { pass: isOwner(user) ? undefined : passOk(body.pass, user) ? body.pass : passFor(user) } : {}) });
+  };
   if (!(user && OWNERS.includes(user.email))) {
     const t = await takeTicket(user ? `user:${user.id}` : "guests", user ? USER_MONTH : GUEST_MONTH);
     if (t === "LIMIT") return fail(429, "AI_LIMIT");
@@ -82,12 +96,12 @@ export async function POST(req) {
       if (!res.ok || !answer) { last = { status: 502, error: "The AI did not answer." }; continue; }
       if (byPlan) {
         const pv = validatePlan(answer);
-        if (pv.plan) return NextResponse.json({ html: renderPlan(pv.plan), plan: pv.plan, cost: spent });
+        if (pv.plan) return done({ html: renderPlan(pv.plan), plan: pv.plan, cost: spent });
         last = { error: pv.error };
         continue;
       }
       const v = validateScreen(answer);
-      if (v.html) return NextResponse.json({ html: v.html, cost: spent });
+      if (v.html) return done({ html: v.html, cost: spent });
       last = { error: v.error };
     } catch {
       await logCall({ ...base, ...(KEEP_TEXT ? { prompt: prompt.slice(0, 20000) } : {}), duration_ms: Date.now() - started, ok: false });

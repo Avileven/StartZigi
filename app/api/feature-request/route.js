@@ -15,9 +15,13 @@
 //   GET   ?list=all                 -> every request (owners only, for /lab/features)
 //   PATCH { id, status, note }      -> approve or reject (owners only)
 // The cost of each call is written to ai_call_log like every other call.
+// 1.1.2027: this is Pro. It needs an account and a Zig (app/api/_ai/zigs.js); the Zig is taken only when the AI
+// answered. The answer carries zigs (what is left) and pass (the screens it builds are part of the same Zig).
+// No Zig left: 402 { error: "NO_ZIGS", zigs }. Not signed in: 401 SIGN_IN.
 // ============================================================
 import { NextResponse } from "next/server";
 import { TRY_MODELS, OWNERS, GOOGLE, USER_MONTH, GUEST_MONTH, whoIs, ownerOf, takeTicket, logCall, costOf, kindOf, answerText, db } from "../_ai/common.js";
+import { zigsOf, spendZig, passFor, isOwner } from "../_ai/zigs.js";
 import { buildRecipePrompt, validateRecipe, recipeFromText } from "@/engine/compose/recipe.js";
 
 export const dynamic = "force-dynamic";
@@ -53,7 +57,14 @@ export async function POST(req) {
   const genOf = (m) => (m === STRONG ? { thinkingConfig: { thinkingLevel: "low" } } : {});
   const key = process.env.GEMINI_API_KEY;
 
-  let use = null, recipe = null, screen = null, parts = [], source = "ai", cost = 0;
+  let use = null, recipe = null, screen = null, parts = [], source = "ai", cost = 0, zigs = null;
+  if (key && !isOwner(user)) {
+    if (!user) return fail(401, "SIGN_IN");
+    const z = await zigsOf(user);
+    if (!z.ok) return fail(503, "ZIGS_UNAVAILABLE");
+    if (z.state.left <= 0) return NextResponse.json({ error: "NO_ZIGS", zigs: z.state }, { status: 402 });
+    zigs = z.state;
+  }
   if (key && !(user && OWNERS.includes(user.email))) {
     const t = await takeTicket(user ? `user:${user.id}` : "guests", user ? USER_MONTH : GUEST_MONTH);
     if (t === "LIMIT") return fail(429, "AI_LIMIT");
@@ -88,6 +99,8 @@ export async function POST(req) {
     }
   }
   if (!use && !recipe && !screen) { recipe = recipeFromText(text); source = "local"; parts = [{ asked: text, kind: "recipe", recipe }]; }
+  // the Zig: only when the AI built it (a local recipe from the words is free)
+  if (key && user && source === "ai") { const z = await spendZig(user); if (z.state) zigs = z.state; }
   if (recipe) recipe.source = source;
 
   // a screen the AI will build is kept in the same column, marked kind "screen" (no table change)
@@ -96,7 +109,7 @@ export async function POST(req) {
     use_feature: use, source, status: use && !recipe && !screen ? "ready" : "new" };
   const saved = await db("feature_requests", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(row) });
   const id = saved.ok && Array.isArray(saved.data) && saved.data[0] ? saved.data[0].id : null;
-  return NextResponse.json({ id, use, recipe, screen, parts, cost });
+  return NextResponse.json({ id, use, recipe, screen, parts, cost, zigs, ...(user && !isOwner(user) && (screen || parts.some((p) => p.kind === "screen")) ? { pass: passFor(user) } : {}) });
 }
 
 export async function GET(req) {

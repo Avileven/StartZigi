@@ -4,6 +4,9 @@
 // Changed: 2026-12-27: a request with several things builds each one (tabs first, then screens that can show their records).
 // Changed: 2026-12-26: the live builder – while the demo is built, the app is drawn as it is decided (BuildPreview.jsx).
 // Created: 2026-12-21. Changed 2026-12-25: Share (a link, the owner's question, email invites, the feedback that came in).
+// Changed: 2027-01-01 (evening, founder): free vs Pro. Everything is free except Pro, which is its own tab: the
+//   feature request in words, "Try it" on AI ideas that are not in the library, changing an AI screen. Each shows "1 Zig".
+//   The counter comes from the server (zigs prop, app/api/lab-zigs). At most 5 demos at the same time (versions count once).
 // Changed: 2027-01-01 (later): "For your idea" in the Features panel (the AI's 4-5 ideas for THIS product): Try it adds
 //   it (library: free; otherwise the feature request builds it), then Keep or Undo. History button: every real change, Go back.
 // Changed: 2027-01-01: while a marketplace is built, one question: how does a deal happen (pay / request / messages only).
@@ -151,7 +154,7 @@ const nameOf = (id) => (getEntry(id) && getEntry(id).name) || id;
 // requestFeature({ text, summary, ready }) -> { id, use, recipe, screen }   (the server: app/api/feature-request)
 // generateScreen({ spec, summary, look, data, html?, instruction?, error? }) -> { html } (the server: app/api/feature-screen, 26.12)
 // loadApproved() -> [{ id, recipe }]   (recipes the founder approved for the library)
-export default function Studio({ interpret, interpretStream = null, ask = null, examples = [], requestFeature = null, generateScreen = null, loadApproved = null, share = null, directions = null, cloud = null }) {
+export default function Studio({ interpret, interpretStream = null, ask = null, examples = [], requestFeature = null, generateScreen = null, loadApproved = null, share = null, directions = null, cloud = null, zigs = null }) {
   CLOUD = cloud; // 31.12: demos on the server for signed-in people
   const [screen, setScreen] = useState("loading");
   const [demos, setDemos] = useState([]);
@@ -184,6 +187,13 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
   const [reqBusy, setReqBusy] = useState(false);
   const [reqNote, setReqNote] = useState("");
   const [approved, setApproved] = useState([]);
+  // 1.1.2027 (founder): everything is free except Pro. zig = { plan, left, limit, renews, openDemos, plans } from the server
+  const [zig, setZigState] = useState(null);
+  const setZig = (z) => { if (z && typeof z === "object") setZigState((o) => ({ ...(o || {}), ...z })); };
+  const [proNote, setProNote] = useState("");
+  const [wanted, setWanted] = useState("");
+  const proStop = useRef("");
+  const refreshZig = () => { if (zigs) zigs.get().then((r) => { if (r && !r.error) setZig(r); }).catch(() => {}); };
   // 29.12: how many answers came since the owner last opened the Feedback tab, and the left panel's width
   const [unseen, setUnseen] = useState(0);
   // 29.12: a phone (below 768px): the panel is a sheet, opened by the Edit button
@@ -201,6 +211,7 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
   const timers = useRef({});
   sideRef.current = side;
 
+  useEffect(() => { refreshZig(); }, [screen === "editor"]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { loadFonts(); (async () => {
     let list = await loadDemos(); setDemos(list);
     // the link in the "new feedback" email: /lab?demo=<id>&tab=feedback
@@ -301,6 +312,7 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
     // 30.12: opts.text / opts.family / opts.label / opts.no / opts.idea: a new VERSION of a venture, built from a direction
     const text = (opts.text || idea).trim();
     if (!text) { setError("Write your idea first"); return; }
+    if (!opts.family && atDemoLimit()) return; // 1.1.2027: at most 5 demos at the same time
     setBusy(true); setError(""); setProgress(interpretStream ? { at: 0, details: {} } : null); setDeal(null);
     // the AI is told the names of the other demos, so it does not give this one the same name
     setIdeaContext({ avoidNames: demos.map((d) => (d.texts && d.texts["app.name"]) || (d.blueprint && d.blueprint.names && d.blueprint.names.app)).filter(Boolean) });
@@ -332,7 +344,7 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
       setDemo(d); setMode("edit"); setSide("customer"); setTab("features"); setScreen("editor");
       await saveDemo({ ...d, updatedAt: Date.now() }); setDemos(await loadDemos());
     } catch (e) {
-      setError(e && e.message === "NO_CREDITS" ? "You have no credits left." : e && e.message === "AI_LIMIT" ? "The AI limit for this month was reached." : (e && e.message) || "Something went wrong. Try again.");
+      setError(e && e.message === "BUILD_LIMIT" ? "You built many demos today. You can build again tomorrow." : e && e.message === "NO_CREDITS" ? "You have no credits left." : e && e.message === "AI_LIMIT" ? "The AI limit for this month was reached." : (e && e.message) || "Something went wrong. Try again.");
     } finally { setBusy(false); setProgress(null); }
   }
   // 31.12 (founder): a direction is the SAME idea as another kind of product. No AI: the engine builds it from
@@ -383,6 +395,11 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
   }
   function answerDeal(v) { if (v !== "skip") remember("How a deal happens"); mutate((x) => { if (v === "skip") x.dealAsk = false; else applyDeal(x, v); }); }
 
+  // 1.1.2027 (founder): at most 5 demos at the same time, so the system is not loaded; the versions of one count once
+  const openLimit = () => (zig && zig.openDemos) || 5;
+  const demoCount = () => new Set(demos.map((x) => familyOf(x))).size;
+  const atDemoLimit = () => !(zig && zig.plan === "owner") && demoCount() >= openLimit();
+
   async function backToDemos() {
     if (demoRef.current) await saveDemo({ ...demoRef.current, updatedAt: Date.now() });
     setDemos(await loadDemos()); setScreen("demos");
@@ -427,6 +444,23 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
     mutate((x) => { x.parts = r.list; if (x.why) delete x.why[id]; x.changes = (x.changes || 0) + 1; });
   }
 
+  /* ---------------- Pro (1.1.2027): what the server says when a Pro call cannot run ---------------- */
+  const PRO_CODES = ["NO_ZIGS", "SIGN_IN", "ZIGS_UNAVAILABLE"];
+  function proBlocked(e) {
+    const code = e && e.message;
+    if (!PRO_CODES.includes(code)) return false;
+    proStop.current = code;
+    if (e.zigs) setZig(e.zigs);
+    const z = { ...(zig || {}), ...(e.zigs || {}) };
+    const when = z.renews ? new Date(z.renews).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "next month";
+    setProNote(code === "SIGN_IN" ? "Pro needs an account. Sign in to get 3 free Zigs every month."
+      : code === "ZIGS_UNAVAILABLE" ? "Pro is not available right now. Try again later."
+      : z.plan === "pro" ? `You used all ${z.limit || ""} Zigs this month. They renew on ${when}.`
+      : `You used your ${z.limit || 3} free Zigs this month. They renew on ${when}, or go Pro for more.`);
+    setTab("pro"); setSheet(true);
+    return true;
+  }
+
   /* ---------------- features the person asked for (24.12) ---------------- */
   function addRecipe(recipe) {
     remember(`Added ${recipe.name || "a feature"}`);
@@ -440,10 +474,12 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
     if (!text || reqBusy) return;
     const d = demoRef.current;
     const ready = FEATURES.filter((p) => levelOf(p.id, d.base) === "advanced" && fits(d, p.id) && !d.parts.includes(p.id)).map((p) => ({ id: p.id, name: p.name, blurb: blurbOf(p.id, d.base) }));
-    setReqBusy(true);
+    setReqBusy(true); proStop.current = ""; setProNote("");
     let out = null;
-    try { if (requestFeature) out = await requestFeature({ text, summary: demoSummary(d, pagesFor(d, "customer")), ready }); } catch { out = null; }
+    try { if (requestFeature) out = await requestFeature({ text, summary: demoSummary(d, pagesFor(d, "customer")), ready }); } catch (e) { out = null; if (proBlocked(e)) { setReqBusy(false); return; } }
     setReqBusy(false); if (typeof asked !== "string") setReqText("");
+    if (out && out.zigs) setZig(out.zigs);
+    const pass = (out && out.pass) || "";
     if (out) remember(`Added ${label || text.slice(0, 40)}`); // 1.1.2027: one step back takes the whole request back
     // 27.12: one request can ask for several things – each part in order: ready features and tabs first, then screens
     // (a screen sees the records of a tab made for the same request, e.g. a store page that shows "my branded products")
@@ -457,7 +493,7 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
           let made = null;
           if (generateScreen) {
             setReqBusy(true); setReqNote(`Building a new screen for "${p.screen.name}" – a few seconds…`);
-            made = await makeScreen({ spec: p.screen });
+            made = await makeScreen({ spec: p.screen, pass });
             setReqBusy(false); setReqNote("");
           }
           const k = made
@@ -472,7 +508,7 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
     // 26.12: nothing in the app really fits -> the AI builds this screen (founder: after the first build, it makes it itself)
     if (out && out.screen && generateScreen) {
       setReqBusy(true); setReqNote("Building a new screen for it – a few seconds…");
-      const made = await makeScreen({ spec: out.screen });
+      const made = await makeScreen({ spec: out.screen, pass });
       setReqBusy(false); setReqNote("");
       if (made) {
         const kept = mutate((x) => { const k = applyScreen(x, { ...out.screen, html: made, request: text }); x.changes = (x.changes || 0) + 1; return k; });
@@ -483,21 +519,23 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
     addRecipe(out && out.recipe ? out.recipe : recipeFromText(text));
   }
   /** Asks the AI for a screen, checks it loads in the box, and gives it one more try with the error. html or null. */
-  async function makeScreen({ spec, html = "", instruction = "" }) {
+  async function makeScreen({ spec, html = "", instruction = "", pass = "" }) {
     const d = demoRef.current;
     const look = getDesign(d.blueprint.design).c;
     const data = screenData(d, look);
     const summary = demoSummary(d, pagesFor(d, "customer"));
-    let ask = { spec, summary, look, data, html, instruction };
+    let ask = { spec, summary, look, data, html, instruction, pass };
     for (let i = 0; i < 2; i++) {
       let out = null;
-      try { out = await generateScreen(ask); } catch { out = null; }
+      try { out = await generateScreen(ask); } catch (e) { out = null; if (proBlocked(e)) return null; }
+      if (out && out.zigs) setZig(out.zigs);
+      if (out && out.pass) ask = { ...ask, pass: out.pass }; // its second try is part of the same Zig
       const v = validateScreen(out && out.html);
       if (!v.html) { ask = { ...ask, error: v.error || "No answer" }; continue; }
       const st = await checkScreen(v.html, data);
       if (st.ok) return v.html;
       // it came back but failed in the box: the second try fixes that page
-      ask = { spec, summary, look, data, html: v.html, instruction: "", error: st.message || "It did not load" };
+      ask = { spec, summary, look, data, html: v.html, instruction: "", error: st.message || "It did not load", pass: ask.pass };
     }
     return null;
   }
@@ -505,7 +543,9 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
     const d = demoRef.current;
     const sc = (d.custom || []).find((x) => x.id === id);
     if (!sc || !generateScreen) return;
+    proStop.current = "";
     const made = await makeScreen({ spec: { name: sc.name, blurb: sc.blurb, what: sc.what }, html: sc.html, instruction });
+    if (!made && proStop.current) return;
     if (!made) { say("Could not change it – the screen stays as it was"); return; }
     mutate((x) => { applyScreen(x, { id, name: sc.name, what: sc.what, html: made, request: instruction }); x.changes = (x.changes || 0) + 1; });
     say("Changed");
@@ -535,9 +575,10 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
       hideItem: (k) => removeWithUndo(() => mutate((x) => { x.hiddenItems = { ...(x.hiddenItems || {}), [k]: true }; x.changes = (x.changes || 0) + 1; })),
       removeWithUndo,
       changeScreen: generateScreen ? changeScreen : null,
+      zigLabel: zig && zig.plan === "owner" ? "" : "1 Zig", // 1.1.2027: changing an AI screen is Pro
       setSide,
     };
-  }, [demo, mode, side, focus, flashF]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [demo, mode, side, focus, flashF, zig && zig.plan]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ===================================== screens ===================================== */
 
@@ -556,7 +597,10 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
       <Frame>
         <div className="max-w-4xl mx-auto pt-8 md:pt-14 px-4 md:px-6">
           <div className="flex items-center justify-between gap-3 mb-6">
-            <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight">My demos</h1>
+            <div>
+              <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight">My demos</h1>
+              {!(zig && zig.plan === "owner") && <div className="text-sm text-zinc-500 mt-1" data-demo-count>{families.length} of {openLimit()} demos · free</div>}
+            </div>
             <button type="button" onClick={() => { setIdea(""); setError(""); setScreen("idea"); }} className="h-11 md:h-12 px-4 md:px-6 rounded-2xl bg-zinc-900 text-white font-bold flex items-center gap-2 whitespace-nowrap shrink-0"><Plus size={18} />New idea</button>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4" data-demo-list>
@@ -645,7 +689,13 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
             </div>
           )}
           {error && <div className="text-rose-700 mt-3">{error}</div>}
-          <button type="button" disabled={busy} onClick={build} className="mt-6 h-14 px-9 rounded-2xl bg-zinc-900 text-white text-lg font-bold disabled:opacity-60">{busy ? "Building your demo…" : "Build my demo →"}</button>
+          {atDemoLimit() && (
+            <div className="w-full max-w-3xl mt-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 flex flex-wrap items-center gap-3" data-demo-limit>
+              <div className="flex-1 min-w-[200px] text-sm"><b>You have {openLimit()} demos.</b> Delete one to build a new one. Versions of a demo count as one.</div>
+              <button type="button" onClick={() => setScreen("demos")} className="h-10 px-4 rounded-xl border border-zinc-300 bg-white font-semibold text-sm">Go to My demos</button>
+            </div>
+          )}
+          <button type="button" disabled={busy || atDemoLimit()} onClick={build} className="mt-6 h-14 px-9 rounded-2xl bg-zinc-900 text-white text-lg font-bold disabled:opacity-60">{busy ? "Building your demo…" : "Build my demo →"}</button>
         </div>
       </Frame>
     );
@@ -713,22 +763,40 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
     document.body.style.cursor = "col-resize"; document.body.style.userSelect = "none";
     window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
   }
+  // 1.1.2027: the AI's ideas for THIS product, minus the ones kept or already in the demo
+  const ideasLeft = ((demo.blueprint && demo.blueprint.ideas) || []).filter((x) => !(demo.ideasDone || {})[x.name] && !(x.part && demo.parts.includes(x.part)) && !(trial && trial.name === x.name));
+  // 1.1.2027: ideas the library already has are free (Features); ideas the AI must build are Pro
+  const readyIds = new Set(FEATURES.filter((p) => fits(demo, p.id) && !demo.parts.includes(p.id)).map((p) => p.id));
+  const ideasFree = ideasLeft.filter((x) => x.part && readyIds.has(x.part));
+  const ideasPro = ideasLeft.filter((x) => !(x.part && readyIds.has(x.part)));
+  const owner = !!(zig && zig.plan === "owner");
+  const proReady = owner || !!(zig && zig.plan !== "guest" && !zig.unavailable && zig.left > 0);
+  const zigTag = owner ? "" : " · 1 Zig";
+  const ideaCard = (x, pro) => (
+    <div key={x.name} className="rounded-xl border border-zinc-200 bg-white p-3" data-idea={x.name}>
+      <div className="flex items-start gap-2">
+        {pro ? <Sparkles size={16} className="text-violet-500 mt-0.5 shrink-0" /> : <Lightbulb size={16} className="text-amber-500 mt-0.5 shrink-0" />}
+        <div className="flex-1 min-w-0"><div className="font-semibold text-sm">{x.name}</div><div className="text-xs text-zinc-500 mt-0.5">{x.line}</div></div>
+      </div>
+      <button type="button" disabled={!!tryBusy || !!trial || (pro && !proReady)} onClick={() => tryIdea(x)} className="mt-2 w-full h-8 rounded-lg bg-zinc-900 text-white text-xs font-semibold disabled:opacity-50" data-try>
+        {tryBusy === x.name ? "Building it…" : pro ? `Try it${zigTag}` : "Try it · Free"}
+      </button>
+    </div>
+  );
   const requestBox = (
     <div data-request className="mt-6 rounded-2xl border border-dashed border-zinc-300 p-3">
-      <div className="text-xs font-bold text-zinc-500 uppercase tracking-wide mb-1">Missing something?</div>
-      <div className="text-xs text-zinc-500 mb-2">Describe the feature and it is built into your demo.</div>
+      <div className="text-xs font-bold text-zinc-500 uppercase tracking-wide mb-1">Describe a feature</div>
+      <div className="text-xs text-zinc-500 mb-2">The AI builds it into your demo, even if it is not in the library.</div>
       <form onSubmit={(e) => { e.preventDefault(); requestNew(); }}>
-        <textarea ref={reqRef} value={reqText} onChange={(e) => setReqText(e.target.value.slice(0, 300))} disabled={reqBusy} rows={3} placeholder="e.g. Let friends split the costs of a trip"
+        <textarea ref={reqRef} value={reqText} onChange={(e) => setReqText(e.target.value.slice(0, 300))} disabled={reqBusy || !proReady} rows={3} placeholder="e.g. Let friends split the costs of a trip"
           className="w-full rounded-xl border border-zinc-200 p-2 text-sm resize-none outline-none focus:border-zinc-900" />
-        <button type="submit" disabled={!reqText.trim() || reqBusy} className="mt-2 w-full h-10 rounded-xl bg-zinc-900 text-white text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-40">
-          {reqBusy ? <><span className="w-4 h-4 rounded-full border-2 border-white/30 border-t-white animate-spin" />Building your feature…</> : <><Wand2 size={16} />Add feature</>}
+        <button type="submit" disabled={!reqText.trim() || reqBusy || !proReady} className="mt-2 w-full h-10 rounded-xl bg-zinc-900 text-white text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-40">
+          {reqBusy ? <><span className="w-4 h-4 rounded-full border-2 border-white/30 border-t-white animate-spin" />Building your feature…</> : <><Wand2 size={16} />Build it{zigTag}</>}
         </button>
         {reqNote && <div data-req-note className="mt-2 text-xs text-zinc-500">{reqNote}</div>}
       </form>
     </div>
   );
-  // 1.1.2027: the AI's ideas for THIS product, minus the ones kept or already in the demo
-  const ideasLeft = ((demo.blueprint && demo.blueprint.ideas) || []).filter((x) => !(demo.ideasDone || {})[x.name] && !(x.part && demo.parts.includes(x.part)) && !(trial && trial.name === x.name));
   const panel = (all, withCore = false) => {
     const list = offered(all);
     const on = list.filter((p) => demo.parts.includes(p.id));
@@ -737,27 +805,15 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
       <>
         <div className="text-xs font-bold text-zinc-500 uppercase tracking-wide mb-2">In your demo</div>
         <div className="grid grid-cols-[repeat(auto-fill,minmax(84px,1fr))] gap-2 mb-5">{core.map(coreTile)}{on.map((p) => tile(p, true))}{customOn.map((r) => customTile(r, true))}</div>
-        {ideasLeft.length > 0 && (
+        {ideasFree.length > 0 && (
           <div className="mb-5" data-ideas>
             <div className="text-xs font-bold text-zinc-500 uppercase tracking-wide mb-2">For your idea</div>
-            <div className="space-y-2">
-              {ideasLeft.map((x) => (
-                <div key={x.name} className="rounded-xl border border-zinc-200 bg-white p-3" data-idea={x.name}>
-                  <div className="flex items-start gap-2">
-                    <Lightbulb size={16} className="text-amber-500 mt-0.5 shrink-0" />
-                    <div className="flex-1 min-w-0"><div className="font-semibold text-sm">{x.name}</div><div className="text-xs text-zinc-500 mt-0.5">{x.line}</div></div>
-                  </div>
-                  <button type="button" disabled={!!tryBusy || !!trial} onClick={() => tryIdea(x)} className="mt-2 w-full h-8 rounded-lg bg-zinc-900 text-white text-xs font-semibold disabled:opacity-50" data-try>
-                    {tryBusy === x.name ? "Building it…" : "Try it"}
-                  </button>
-                </div>
-              ))}
-            </div>
+            <div className="space-y-2">{ideasFree.map((x) => ideaCard(x, false))}</div>
           </div>
         )}
         <div className="text-xs font-bold text-zinc-500 uppercase tracking-wide mb-2">Add · drag or click</div>
         {off.length || customOff.length ? <div className="grid grid-cols-[repeat(auto-fill,minmax(84px,1fr))] gap-2">{off.map((p) => tile(p, false))}{customOff.map((r) => customTile(r, false))}</div> : <div className="text-sm text-zinc-500">Everything is in your demo.</div>}
-        {requestBox}
+        {requestFeature && <button type="button" onClick={() => setTab("pro")} className="mt-5 w-full text-left text-xs text-zinc-500 hover:text-zinc-900 flex items-center gap-1.5" data-to-pro><Sparkles size={13} className="text-violet-500" />Need a feature that is not here? The AI builds it in <b>Pro</b></button>}
       </>
     );
     return (
@@ -769,6 +825,54 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
     );
   };
 
+  // 1.1.2027 (founder): Pro is its own tab. Everything outside it is free; here every AI build says what it costs.
+  const renewsOn = zig && zig.renews ? new Date(zig.renews).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "";
+  const proPanel = (
+    <div data-pro>
+      <div className="rounded-2xl bg-zinc-900 text-white p-4">
+        <div className="flex items-center gap-2 font-bold"><Sparkles size={16} className="text-violet-300" />Pro</div>
+        <div className="text-xs text-zinc-300 mt-1">The AI builds new features made for your idea, even ones that are not in the library. Everything else in StartZig is free.</div>
+        <div className="mt-3 rounded-xl bg-white/10 px-3 py-2.5" data-zig-counter>
+          {!zig ? <div className="text-sm text-zinc-300">Loading…</div>
+            : owner ? <div className="text-sm font-semibold">Unlimited · owner</div>
+            : zig.plan === "guest" ? (
+              <div className="text-sm"><div className="font-semibold">Sign in to get {zig.limit || 3} free Zigs every month</div>
+                {share && share.signInHref && <a href={share.signInHref} className="mt-2 inline-flex h-8 px-3 rounded-lg bg-white text-zinc-900 text-xs font-bold items-center" data-pro-signin>Sign in</a>}</div>
+            ) : (
+              <div className="flex items-baseline gap-2"><span className="text-3xl font-extrabold" data-zig-left>{zig.left}</span>
+                <span className="text-sm text-zinc-300">of {zig.limit} Zigs left this month<br /><span className="text-xs text-zinc-400">{zig.plan === "pro" ? "Pro plan" : "Free plan"}{renewsOn ? ` · renews ${renewsOn}` : ""}</span></span></div>
+            )}
+        </div>
+        <div className="text-[11px] text-zinc-400 mt-2">1 Zig = one feature the AI builds. It is taken only when the feature is built.</div>
+      </div>
+      {proNote && <div className="mt-3 rounded-xl bg-amber-50 border border-amber-200 p-3 text-sm" data-pro-note>{proNote}</div>}
+      {ideasPro.length > 0 && (
+        <div className="mt-5" data-ideas-pro>
+          <div className="text-xs font-bold text-zinc-500 uppercase tracking-wide mb-2">Ideas the AI can build for you</div>
+          <div className="space-y-2">{ideasPro.map((x) => ideaCard(x, true))}</div>
+        </div>
+      )}
+      {requestBox}
+      {zig && (zig.plan === "free") && (
+        <div className="mt-6" data-upgrade>
+          <div className="text-xs font-bold text-zinc-500 uppercase tracking-wide mb-2">Go Pro{zig.proZigs ? ` · ${zig.proZigs} Zigs a month` : ""}</div>
+          <div className="space-y-2">
+            {(zig.plans || []).map((pl) => (
+              <div key={pl.id} className="rounded-xl border border-zinc-200 bg-white p-3 flex items-center gap-3" data-plan={pl.id}>
+                <div className="flex-1 min-w-0"><div className="font-semibold text-sm">{pl.name}{pl.note && <span className="ml-2 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-bold px-2 py-0.5">{pl.note}</span>}</div>
+                  <div className="text-xs text-zinc-500"><b className="text-zinc-900">{pl.price}</b> {pl.per}</div></div>
+                <button type="button" disabled={!!wanted} onClick={async () => { const r = await zigs.want(pl.id); if (r && !r.error) setWanted(pl.id); else say("Could not save. Try again."); }}
+                  className="h-9 px-3 rounded-lg bg-zinc-900 text-white text-xs font-bold disabled:opacity-40" data-choose>{wanted === pl.id ? "Saved" : "Choose"}</button>
+              </div>
+            ))}
+          </div>
+          {wanted && <div className="mt-2 text-xs text-zinc-600" data-wanted>Thanks. Pro payments open soon. We saved your choice.</div>}
+          <div className="mt-2 text-[11px] text-zinc-400">No yearly commitment.</div>
+        </div>
+      )}
+    </div>
+  );
+
   // 30.12: the versions of this venture, and the directions not built yet (kept on the first version)
   const fam = versionsOf(demos.filter((x) => x.id !== demo.id).concat(demo), demo);
   // 31.12: the engine's directions (same idea, other templates), minus templates already built in this venture
@@ -778,15 +882,16 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
   const panelBody = (
     <>
             <div className="flex gap-1 bg-zinc-100 rounded-xl p-1 mb-4">
-              {[["features", "Features", Puzzle], ["modules", "Modules", Boxes], ...(share ? [["feedback", "Feedback", MessageSquareHeart]] : [])].map(([k, l, Icon]) => (
+              {[["features", "Features", Puzzle], ["modules", "Modules", Boxes], ...(share ? [["feedback", "Feedback", MessageSquareHeart]] : []), ...(requestFeature ? [["pro", "Pro", Sparkles]] : [])].map(([k, l, Icon]) => (
                 <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)} className={"relative flex-1 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1 " + (tab === k ? "bg-white shadow-sm" : "text-zinc-500")}><Icon size={14} />{l}{k === "feedback" && unseen > 0 && <Dot n={unseen} />}</button>
               ))}
             </div>
             {tab === "features" && panel(FEATURES, true)}
+            {tab === "pro" && proPanel}
             {tab === "modules" && <><div className="text-xs text-zinc-500 mb-3">How the app reaches people outside it.</div>{panel(MODULES.filter((m) => m.id === "mod.email" || m.id === "mod.sms"))}</>}
             {tab === "feedback" && share && (
               <FeedbackPanel demo={demo} api={share} say={say} onSeen={() => setUnseen(0)} openShare={() => setDrawer("share")}
-                onAddFeature={(t) => { setReqText(t.slice(0, 300)); setReqNote(""); setTab("features"); setSheet(true); setTimeout(() => { const el = reqRef.current; if (el) { el.scrollIntoView({ block: "center", behavior: "smooth" }); el.focus(); } }, 50); }} />
+                onAddFeature={(t) => { setReqText(t.slice(0, 300)); setReqNote(""); setTab("pro"); setSheet(true); setTimeout(() => { const el = reqRef.current; if (el) { el.scrollIntoView({ block: "center", behavior: "smooth" }); el.focus(); } }, 50); }} />
             )}
     </>
   );

@@ -79,7 +79,7 @@ export default function AiScreen({ section }) {
           <input value={text} onChange={(e) => setText(e.target.value.slice(0, 400))} disabled={busy} placeholder="Ask to change this screen, e.g. add a filter by date"
             className="flex-1 h-10 rounded-xl border border-zinc-200 px-3 text-sm outline-none focus:border-zinc-900 bg-white" />
           <button type="submit" disabled={!text.trim() || busy} className="h-10 px-4 rounded-xl bg-zinc-900 text-white text-sm font-semibold flex items-center gap-2 disabled:opacity-40">
-            {busy ? <><span className="w-4 h-4 rounded-full border-2 border-white/30 border-t-white animate-spin" />Changing…</> : <><Wand2 size={16} />Change</>}
+            {busy ? <><span className="w-4 h-4 rounded-full border-2 border-white/30 border-t-white animate-spin" />Changing…</> : <><Wand2 size={16} />Change{c.zigLabel ? ` · ${c.zigLabel}` : ""}</>}
           </button>
         </form>
       )}

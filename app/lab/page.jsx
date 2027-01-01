@@ -6,6 +6,7 @@
 // Changed 2026-12-24 evening: "Request a feature" (app/api/feature-request) and the features the founder approved.
 // Changed 2026-12-25: Share a demo (app/api/lab-share, lab-invite); the shared page is app/d/[code].
 // Changed 2026-12-31: cloud: the demos of signed-in people are saved on the server too (app/api/lab-demos).
+// Changed 2027-01-01: zigs (the Pro tab, app/api/lab-zigs); Pro calls throw NO_ZIGS / SIGN_IN.
 // Target path in the project: app/lab/page.jsx  ->  startzig.com/lab
 "use client";
 import Studio from "@/engine/app/Studio";
@@ -18,15 +19,22 @@ import { supabase } from "@/lib/supabase";
 const authHeader = async () => {
   try { const { data: s } = await supabase.auth.getSession(); const t = s && s.session && s.session.access_token; return t ? { Authorization: `Bearer ${t}` } : {}; } catch { return {}; }
 };
+// 1.1.2027: Pro calls answer NO_ZIGS (none left) or SIGN_IN; the error carries what is left (e.zigs)
+const proError = async (res, other) => {
+  const out = await res.json().catch(() => ({}));
+  const e = new Error(["NO_ZIGS", "SIGN_IN", "ZIGS_UNAVAILABLE"].includes(out.error) ? out.error : other);
+  e.zigs = out.zigs || null;
+  return e;
+};
 const requestFeature = async (payload) => {
   const res = await fetch("/api/feature-request", { method: "POST", headers: { "Content-Type": "application/json", ...(await authHeader()) }, body: JSON.stringify(payload) });
-  if (!res.ok) throw new Error("FEATURE_REQUEST_FAILED");
+  if (!res.ok) throw await proError(res, "FEATURE_REQUEST_FAILED");
   return res.json();
 };
 // 26.12: a screen the AI builds when nothing in the app really fits (and changes to it)
 const generateScreen = async (payload) => {
   const res = await fetch("/api/feature-screen", { method: "POST", headers: { "Content-Type": "application/json", ...(await authHeader()) }, body: JSON.stringify(payload) });
-  if (!res.ok) throw new Error("FEATURE_SCREEN_FAILED");
+  if (!res.ok) throw await proError(res, "FEATURE_SCREEN_FAILED");
   return res.json();
 };
 // 30.12: "More directions for this demo" (app/api/lab-directions)
@@ -67,6 +75,12 @@ const cloud = {
   remove: (id) => call(`/api/lab-demos?id=${encodeURIComponent(id)}`, "DELETE"),
 };
 
+// 1.1.2027: the Pro tab: how many Zigs are left, and "I want Pro" until payments exist (app/api/lab-zigs)
+const zigs = {
+  get: () => call("/api/lab-zigs", "GET"),
+  want: (plan) => call("/api/lab-zigs", "POST", { want: plan }),
+};
+
 const ask = async (prompt) => {
   const res = await InvokeLLM({ prompt, creditType: "sys" });
   return res && res.response;
@@ -85,6 +99,7 @@ export default function LabPage() {
       share={share}
       directions={directions}
       cloud={cloud}
+      zigs={zigs}
     />
   );
 }
