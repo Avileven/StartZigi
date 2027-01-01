@@ -5,6 +5,7 @@
 // Changed 2026-12-30: "More directions for this demo" (app/api/lab-directions), passed to the Studio as directions.
 // Changed 2026-12-24 evening: "Request a feature" (app/api/feature-request) and the features the founder approved.
 // Changed 2026-12-25: Share a demo (app/api/lab-share, lab-invite); the shared page is app/d/[code].
+// Changed 2026-12-31: cloud: the demos of signed-in people are saved on the server too (app/api/lab-demos).
 // Target path in the project: app/lab/page.jsx  ->  startzig.com/lab
 "use client";
 import Studio from "@/engine/app/Studio";
@@ -58,6 +59,14 @@ const share = {
   signInHref: "/lab/join?next=/lab", // 29.12: the Lab's own sign-in (app/lab/join)
 };
 
+// 31.12: a signed-in person's demos are kept on the server too (app/api/lab-demos); every call answers { error } when not signed in
+const cloud = {
+  list: () => call("/api/lab-demos", "GET"),
+  get: (id) => call(`/api/lab-demos?id=${encodeURIComponent(id)}`, "GET"),
+  save: (demo) => call("/api/lab-demos", "POST", { demo }),
+  remove: (id) => call(`/api/lab-demos?id=${encodeURIComponent(id)}`, "DELETE"),
+};
+
 const ask = async (prompt) => {
   const res = await InvokeLLM({ prompt, creditType: "sys" });
   return res && res.response;
@@ -75,6 +84,7 @@ export default function LabPage() {
       loadApproved={loadApproved}
       share={share}
       directions={directions}
+      cloud={cloud}
     />
   );
 }

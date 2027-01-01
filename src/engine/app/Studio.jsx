@@ -4,6 +4,8 @@
 // Changed: 2026-12-27: a request with several things builds each one (tabs first, then screens that can show their records).
 // Changed: 2026-12-26: the live builder – while the demo is built, the app is drawn as it is decided (BuildPreview.jsx).
 // Created: 2026-12-21. Changed 2026-12-25: Share (a link, the owner's question, email invites, the feedback that came in).
+// Changed: 2026-12-31 (later): signed-in people's demos are saved on the server too (cloud prop, app/api/lab-demos):
+//   the same "My demos" on every device; demos made before signing in go up on the next visit. Guests stay local.
 // Changed: 2026-12-31: directions come from the engine (compose/directions.js): the same idea as other templates, built from the
 //   same blueprint with no AI call. The AI directions call is no longer used.
 // Changed: 2026-12-30 (later): "More directions for this demo" (3 other ways to build the same idea, a small AI
@@ -81,8 +83,51 @@ const PANEL_MIN = 320, PANEL_KEY = "sz-panel-w";
 const clampW = (w) => Math.round(Math.max(PANEL_MIN, Math.min(w, (typeof window !== "undefined" ? window.innerWidth : 1400) - 420, 900)));
 const Dot = ({ n }) => <span data-new-feedback aria-hidden="true" title={`${n} new`} className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white" />;
 const loadDemos = async () => { const x = await db(); return x ? (await x.table("demos").orderBy("updatedAt").reverse().toArray()).map(migrateDemo) : []; };
-const saveDemo = async (demo) => { const x = await db(); if (x) await x.table("demos").put(demo); };
-const deleteDemo = async (id) => { const x = await db(); if (x) await x.table("demos").delete(id); };
+/* 31.12: a signed-in person's demos are kept on the server too (app/api/lab-demos), so "My demos" is the same on
+   every computer and phone. The browser stays the working copy; the server gets each saved demo a moment later.
+   Guests (not signed in) keep everything in the browser, as before. "syncedAt" = the last copy the server has. */
+let CLOUD = null, CLOUD_OFF = false, WHO = null; // WHO = the signed-in account (from the server)
+const upTimers = {};
+const putLocal = async (demo) => { const x = await db(); if (x) await x.table("demos").put(demo); };
+function upload(demo) {
+  if (!CLOUD || CLOUD_OFF || !demo || !demo.id) return;
+  clearTimeout(upTimers[demo.id]);
+  upTimers[demo.id] = setTimeout(async () => {
+    if (demo.syncedBy && WHO && demo.syncedBy !== WHO) return; // another account's demo on this browser: leave it alone
+    const { syncedAt, syncedBy, ...clean } = demo; // eslint-disable-line no-unused-vars
+    const r = await CLOUD.save(clean).catch(() => ({ error: "FAILED" }));
+    if (r && r.error === "SIGN_IN") { CLOUD_OFF = true; return; }
+    if (r && r.ok) { if (r.who) WHO = r.who; const x = await db(); const cur = x && (await x.table("demos").get(demo.id)); if (cur && cur.updatedAt === demo.updatedAt) await putLocal({ ...cur, syncedAt: demo.updatedAt, syncedBy: r.who || WHO }); }
+  }, 1200);
+}
+const saveDemo = async (demo) => { await putLocal(demo); upload(demo); };
+const deleteDemo = async (id) => { const x = await db(); if (x) await x.table("demos").delete(id); clearTimeout(upTimers[id]); if (CLOUD && !CLOUD_OFF) CLOUD.remove(id).catch(() => {}); };
+// bring this device and the server to the same list: newer copies win; a demo deleted on another device goes here too
+async function syncCloud() {
+  if (!CLOUD || CLOUD_OFF) return false;
+  const idx = await CLOUD.list().catch(() => ({ error: "FAILED" }));
+  if (!idx || idx.error) { if (idx && idx.error === "SIGN_IN") CLOUD_OFF = true; return false; }
+  if (idx.who) WHO = idx.who;
+  const x = await db(); if (!x) return false;
+  const local = await x.table("demos").toArray();
+  const remote = Array.isArray(idx.list) ? idx.list : [];
+  let changed = false;
+  for (const r of remote) {
+    const L = local.find((d) => d.id === r.id);
+    if (L && (L.updatedAt || 0) >= r.updatedAt) { if (L.syncedAt !== L.updatedAt && L.updatedAt === r.updatedAt) await putLocal({ ...L, syncedAt: L.updatedAt, syncedBy: WHO }); continue; }
+    const got = await CLOUD.get(r.id).catch(() => null);
+    if (got && got.demo && got.demo.id === r.id) { await putLocal({ ...got.demo, updatedAt: r.updatedAt, syncedAt: r.updatedAt, syncedBy: WHO }); changed = true; }
+  }
+  for (const L of local) {
+    if (L.syncedBy && L.syncedBy !== WHO) continue; // another account's demo on this browser: leave it alone
+    const R = remote.find((r) => r.id === L.id);
+    if (!R) {
+      if (L.syncedAt) { await x.table("demos").delete(L.id); changed = true; } // the server had it, so it was deleted elsewhere
+      else upload(L); // made before signing in, or before this update: send it up
+    } else if ((L.updatedAt || 0) > R.updatedAt) upload(L);
+  }
+  return changed;
+}
 
 const ICONS = {
   "f.profiles": User, "f.items": List, "f.catalog": LayoutGrid, "f.categories": Tags, "f.images": Image, "f.booking": CalendarCheck, "f.search": Search,
@@ -100,10 +145,13 @@ const nameOf = (id) => (getEntry(id) && getEntry(id).name) || id;
 // requestFeature({ text, summary, ready }) -> { id, use, recipe, screen }   (the server: app/api/feature-request)
 // generateScreen({ spec, summary, look, data, html?, instruction?, error? }) -> { html } (the server: app/api/feature-screen, 26.12)
 // loadApproved() -> [{ id, recipe }]   (recipes the founder approved for the library)
-export default function Studio({ interpret, interpretStream = null, ask = null, examples = [], requestFeature = null, generateScreen = null, loadApproved = null, share = null, directions = null }) {
+export default function Studio({ interpret, interpretStream = null, ask = null, examples = [], requestFeature = null, generateScreen = null, loadApproved = null, share = null, directions = null, cloud = null }) {
+  CLOUD = cloud; // 31.12: demos on the server for signed-in people
   const [screen, setScreen] = useState("loading");
   const [demos, setDemos] = useState([]);
   const [idea, setIdea] = useState("");
+  const ideaRef = useRef(""); ideaRef.current = idea; // 31.12: read by the background sync
+  const screenRef = useRef("loading"); screenRef.current = screen;
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(null);
   const [error, setError] = useState("");
@@ -144,18 +192,26 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
   sideRef.current = side;
 
   useEffect(() => { loadFonts(); (async () => {
-    const list = await loadDemos(); setDemos(list);
+    let list = await loadDemos(); setDemos(list);
     // the link in the "new feedback" email: /lab?demo=<id>&tab=feedback
     let want = null, wantTab = null;
     try { const q = new URLSearchParams(window.location.search); want = q.get("demo"); wantTab = q.get("tab"); } catch {}
-    const hit = want && list.find((d) => d.id === want);
-    if (hit) {
+    const openWanted = (l) => {
+      const hit = want && l.find((d) => d.id === want);
+      if (!hit) return false;
       openDemo(hit);
       if (wantTab === "feedback" && share) setTab("feedback");
       try { window.history.replaceState(null, "", window.location.pathname); } catch {}
-      return;
+      want = null; return true;
+    };
+    if (!openWanted(list)) setScreen(list.length ? "demos" : "idea");
+    // 31.12: then, in the background, the demos from the person's other devices. The screen changes only if the
+    // person has not started anything yet (an empty idea page becomes My demos; the email's demo opens).
+    if (cloud && (await syncCloud())) {
+      list = await loadDemos(); setDemos(list);
+      if (want && (screenRef.current === "demos" || screenRef.current === "idea")) openWanted(list);
+      else if (list.length && screenRef.current === "idea" && !ideaRef.current.trim()) setScreen("demos");
     }
-    setScreen(list.length ? "demos" : "idea");
   })(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { try { const w = Number(localStorage.getItem(PANEL_KEY)); if (w) setPanelW(clampW(w)); } catch {} }, []);
   // the dot: asked when a shared demo is opened, and every 2 minutes while it is open
@@ -272,7 +328,11 @@ export default function Studio({ interpret, interpretStream = null, ask = null, 
     say("Version deleted");
   }
   function openDemo(d) { setFocus(null); setFlashF(null); const m0 = migrateDemo(d); const m = m0 && m0.parts.some((p) => RETIRED.has(p)) ? { ...m0, parts: m0.parts.filter((p) => !RETIRED.has(p)) } : m0; demoRef.current = m; setDemoState(m); setMode("edit"); setSide("customer"); setScreen("editor"); }
-  async function backToDemos() { if (demoRef.current) await saveDemo({ ...demoRef.current, updatedAt: Date.now() }); setDemos(await loadDemos()); setScreen("demos"); }
+  async function backToDemos() {
+    if (demoRef.current) await saveDemo({ ...demoRef.current, updatedAt: Date.now() });
+    setDemos(await loadDemos()); setScreen("demos");
+    if (await syncCloud()) setDemos(await loadDemos()); // 31.12: changes from other devices
+  }
 
   /* ---------------- parts ---------------- */
   function show(id) {
